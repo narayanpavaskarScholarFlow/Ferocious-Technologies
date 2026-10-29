@@ -26,7 +26,8 @@ import {
   Paperclip,
   Smile,
   Mic,
-  Settings2
+  Settings2,
+  Zap
 } from 'lucide-react';
 import { ChatRoom, ChatMessage, SystemUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
 import { collection, query, where, orderBy, doc, addDoc } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface MessagingHubProps {

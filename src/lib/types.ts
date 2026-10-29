@@ -92,6 +92,9 @@ export type ViewType =
   | 'weekly-plan'
   | 'work-log'
   | 'billing'
+  | 'messages'
+  | 'messages-important'
+  | 'messages-archived'
   | 'dash-billing' | 'dash-outstanding' | 'dash-po' | 'dash-production' | 'dash-health' | 'dash-ai' | 'dash-alerts' | 'dash-approvals' | 'dash-personnel' | 'dash-flow'
   | 'report-sales' | 'report-quality' | 'report-production' | 'report-dispatch' | 'report-machine' | 'report-financial'
   | 'approve-quotation' | 'approve-wo' | 'approve-dispatch' | 'approve-invoice' | 'approve-payment';
@@ -668,4 +671,24 @@ export interface CatalogFilter {
   search: string;
   category: string;
   status: 'all' | ToolStatus;
+}
+
+export interface ChatMessage {
+  id: string;
+  roomId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface ChatRoom {
+  id: string;
+  name: string;
+  type: 'group' | 'private';
+  participants: string[]; 
+  lastMessage?: string;
+  lastMessageTime?: string;
+  isImportant?: boolean;
+  isArchived?: boolean;
 }

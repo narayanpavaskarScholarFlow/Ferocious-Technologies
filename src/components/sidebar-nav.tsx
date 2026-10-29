@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -45,7 +44,10 @@ import {
   Lock,
   Target,
   Activity,
-  Zap
+  Zap,
+  MessageCircleMore,
+  Star,
+  Archive
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -110,6 +112,15 @@ export function SidebarNav({
         ]
       },
       {
+        name: 'MESSAGING',
+        mobileVisible: true,
+        items: [
+          { id: 'messages', icon: MessageCircleMore, label: 'Inbox', badge: '0/13' },
+          { id: 'messages-important', icon: Star, label: 'Important' },
+          { id: 'messages-archived', icon: Archive, label: 'Archived' },
+        ]
+      },
+      {
         name: 'PRODUCTION HUB',
         mobileVisible: true,
         items: [
@@ -158,7 +169,7 @@ export function SidebarNav({
           if (isMasterAdmin) return true;
           const level = permissions[item.id];
           if (level === 'none') return false;
-          if (item.id === 'my-portal' || item.id === 'overview' || item.id === 'financial-hub' || item.id === 'institutional-intelligence' || item.id === 'operational-quick-links') return true;
+          if (['my-portal', 'overview', 'financial-hub', 'institutional-intelligence', 'operational-quick-links', 'messages', 'messages-important', 'messages-archived'].includes(item.id)) return true;
           return level && level !== 'none';
         })
       }))
@@ -198,8 +209,9 @@ export function SidebarNav({
           {menuSections.map((section) => (
             <div key={section.name} className="space-y-2">
               {(!isSlim || isMobile) && (
-                <div className="px-3 py-2">
+                <div className="px-3 py-2 flex items-center justify-between group cursor-pointer">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{section.name}</span>
+                  <ChevronDown className="h-3 w-3 text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               )}
               <div className="space-y-0.5">
@@ -214,14 +226,21 @@ export function SidebarNav({
                           <button
                             onClick={() => onViewChange(item.id as ViewType)}
                             className={cn(
-                              "w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all group",
+                              "w-full flex items-center justify-between px-3 h-10 rounded-full transition-all group relative",
                               isActive 
                                 ? "bg-blue-600 text-white font-semibold shadow-lg shadow-blue-900/20" 
                                 : "text-slate-400 hover:bg-white/5 hover:text-white"
                             )}
                           >
-                            <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-white" : "text-slate-500 group-hover:text-slate-300")} />
-                            {(!isSlim || isMobile) && <span className="text-[11px] font-medium tracking-wide truncate">{customTitles[item.id] || item.label}</span>}
+                            <div className="flex items-center gap-3">
+                              <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-white" : "text-slate-500 group-hover:text-slate-300")} />
+                              {(!isSlim || isMobile) && <span className="text-[11px] font-medium tracking-wide truncate">{customTitles[item.id] || item.label}</span>}
+                            </div>
+                            {(item as any).badge && !isSlim && (
+                              <Badge className="bg-amber-500 text-[#001F3D] border-none text-[8px] font-black h-4 px-1.5 rounded-full">
+                                {(item as any).badge}
+                              </Badge>
+                            )}
                           </button>
                         </TooltipTrigger>
                         {isSlim && !isMobile && <TooltipContent side="right" className="bg-slate-900 text-white border-none text-[10px] font-bold uppercase">{item.label}</TooltipContent>}

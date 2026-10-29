@@ -16,7 +16,6 @@ import { BillingManagement } from '@/modules/financial/billing-management';
 import { ProductRegistry } from '@/modules/financial/product-registry';
 import { CustomerOrders } from '@/modules/financial/customer-orders';
 import { VendorManagement } from '@/modules/financial/vendor-management';
-import { DocumentTemplateManager } from '@/modules/financial/document-template-manager';
 import { InstitutionalIntelligence } from '@/modules/financial/institutional-intelligence';
 import { OperationalQuickLinks } from '@/modules/financial/operational-quick-links';
 
@@ -37,6 +36,9 @@ import { MachineUtilization } from '@/modules/resources/machine-utilization';
 import { PersonnelPortal } from '@/modules/resources/personnel-portal';
 import { HRManagement } from '@/modules/resources/hr-management';
 
+// MESSAGING MODULE
+import { MessagingHub } from '@/modules/messaging/messaging-hub';
+
 // ADMINISTRATION MODULES
 import { UserManagement } from '@/modules/administration/user-management';
 import { UserDetailView } from '@/modules/administration/user-detail-view';
@@ -46,12 +48,11 @@ import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix'
 // STRATEGIC HUB MODULES
 import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
 import { LoanProjectHub } from '@/modules/strategic/loan-project-hub';
-import { ExternalDashboard } from '@/modules/strategic/external-dashboard';
 
 import { LoginScreen } from '@/components/login-screen';
 import { Toaster } from '@/components/ui/toaster';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { LogOut, User, ChevronRight, Lock, Menu } from 'lucide-react';
+import { LogOut, User, ChevronRight, Menu } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -105,7 +106,6 @@ const VIEW_CONFIG: Record<ViewType | string, ViewMetadata> = {
   analytics: { title: 'Analytics Dashboard', category: 'Command Center' },
   activity: { title: 'Performance Hub', category: 'Command Center' },
   sqcdp: { title: 'Quality Metrics', category: 'Command Center' },
-  'financial-hub': { title: 'Financial Control Center', category: 'Financial Hub' },
   'institutional-intelligence': { title: 'Institutional Intelligence', category: 'Financial Hub' },
   'operational-quick-links': { title: 'Operational Quick Links', category: 'Financial Hub' },
   'customer-master': { title: 'Customer Master', category: 'Financial Hub' },
@@ -115,6 +115,9 @@ const VIEW_CONFIG: Record<ViewType | string, ViewMetadata> = {
   'sale-invoice': { title: 'Sales Invoice Ledger', category: 'Financial Hub' },
   'purchase-order': { title: 'Purchase Order Ledger', category: 'Financial Hub' },
   payments: { title: 'Payment Ledger', category: 'Financial Hub' },
+  messages: { title: 'Inbox Matrix', category: 'Messaging Hub' },
+  'messages-important': { title: 'Critical Protocols', category: 'Messaging Hub' },
+  'messages-archived': { title: 'Legacy Archives', category: 'Messaging Hub' },
   orders: { title: 'Work Orders', category: 'Production Hub' },
   'order-details': { title: 'Order Identity', category: 'Production Hub' },
   operations: { title: 'Operations Status', category: 'Production Hub' },
@@ -191,7 +194,7 @@ function IndustrialERPInternal() {
 
   const isAuthorizedToView = useMemo(() => {
     if (isMasterAdmin) return true;
-    if (['overview', 'settings', 'my-portal'].includes(currentView)) return true;
+    if (['overview', 'settings', 'my-portal', 'messages', 'messages-important', 'messages-archived'].includes(currentView)) return true;
     const level = permissions[currentView];
     return level && level !== 'none';
   }, [permissions, currentView, isMasterAdmin]);
@@ -202,7 +205,6 @@ function IndustrialERPInternal() {
     setCurrentUser(null);
   }, []);
 
-  // Stabilize handlers to prevent unnecessary re-renders of data-heavy children
   const handleSaveCustomer = useCallback((c: Customer) => {
     setDocumentNonBlocking(doc(db, 'customers', c.id), c, { merge: true });
   }, [db]);
@@ -325,14 +327,13 @@ function IndustrialERPInternal() {
         </header>
 
         <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide">
-          <div className="max-w-[1600px] mx-auto">
+          <div className="max-w-[1600px] mx-auto h-full">
             {!isAuthorizedToView ? <div className="p-20 text-center opacity-30 text-xs font-bold uppercase tracking-widest">Access Protocol Restricted</div> : (
               <>
                 {currentView === 'overview' && <ShopFloorOverview orders={orders || []} reports={reports || []} logs={logs || []} machines={machines || []} inventory={inventory || []} billing={billing || []} permissions={permissions} isMasterAdmin={isMasterAdmin} />}
                 {currentView === 'analytics' && <AnalyticsDashboard orders={orders || []} billing={billing || []} reports={reports || []} logs={logs || []} machines={machines || []} users={usersData || []} />}
                 {currentView === 'sqcdp' && <ShopFloorSQCDP orders={orders || []} reports={reports || []} logs={logs || []} users={usersData || []} assignments={assignments || []} />}
                 {currentView === 'activity' && <ActivityFeed orders={orders || []} billing={billing || []} reports={reports || []} assignments={assignments || []} users={usersData || []} logs={logs || []} leaves={leaves || []} currentUser={currentUser} />}
-                {currentView === 'financial-hub' && <FinancialHub currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} orders={orders || []} logs={logs || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} />}
                 {currentView === 'institutional-intelligence' && <InstitutionalIntelligence records={billing || []} customers={customers || []} orders={orders || []} logs={logs || []} />}
                 {currentView === 'operational-quick-links' && <OperationalQuickLinks currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} />}
                 {currentView === 'customer-master' && <CustomerOrders customers={customers || []} vendors={vendors || []} billing={billing || []} orders={orders || []} users={usersData || []} currentUser={currentUser} onSaveCustomer={handleSaveCustomer} onSaveVendor={handleSaveVendor} />}
@@ -358,7 +359,7 @@ function IndustrialERPInternal() {
                 {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} />}
                 {currentView === 'smart-quote' && <SmartQuotingAssistant machines={machines || []} />}
                 {currentView === 'strategy-hub' && <LoanProjectHub />}
-                {currentView === 'print-templates' && <DocumentTemplateManager />}
+                {['messages', 'messages-important', 'messages-archived'].includes(currentView) && <MessagingHub currentUser={currentUserData} users={usersData || []} initialFilter={currentView === 'messages' ? 'all' : currentView === 'messages-important' ? 'important' : 'archived'} />}
               </>
             )}
           </div>

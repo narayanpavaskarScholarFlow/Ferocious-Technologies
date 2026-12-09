@@ -66,7 +66,8 @@ import {
   Eye,
   Fingerprint,
   EyeOff,
-  AlertTriangle
+  AlertTriangle,
+  Archive
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -589,7 +590,14 @@ export function BillingManagement({
       )}
 
       {/* SECURE PURGE PROTOCOL DIALOG */}
-      <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => !open && setIsDeleteDialogOpen(false)}>
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
+        setIsDeleteDialogOpen(open);
+        if (!open) {
+          setShowDeletePassword(false);
+          setPasswordAttempt('');
+          setDeleteStep(1);
+        }
+      }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
            <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 shrink-0">
               <div className="p-3 bg-white/20 rounded-xl"><Trash2 className="h-8 w-8" /></div>

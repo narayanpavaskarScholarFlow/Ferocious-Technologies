@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -72,7 +73,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
           </div>
           <div className="space-y-2">
             <h1 className="text-4xl font-display font-bold text-[#0F172A] tracking-tighter uppercase">
-              FEROCIOUS<span className="text-blue-600">TECH</span>
+              DATUM<span className="text-blue-600">AXIS</span>
             </h1>
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.4em] ml-2">Enterprise Resource Platform</p>
           </div>

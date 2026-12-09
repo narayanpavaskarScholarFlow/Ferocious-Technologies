@@ -72,12 +72,12 @@ export function DocumentTemplateManager() {
     {
       id: 'lh-1',
       name: 'Main Corporate Letterhead',
-      companyName: 'Ferocious Tech',
+      companyName: 'DATUM AXIS',
       tagline: 'Precision Engineering & Tooling Excellence',
       address: 'Plot No. 45, Industrial Estate, Sector 12, Pune, MH 411026',
       contactNumber: '+91 98765 43210',
-      email: 'contact@ferocious.tech',
-      website: 'www.ferocious.tech',
+      email: 'contact@datum-axis.com',
+      website: 'www.datum-axis.com',
       gstNumber: '27AAAAF0000A1Z5',
       headerLayout: 1,
       bankDetails: {
@@ -320,7 +320,7 @@ export function DocumentTemplateManager() {
                              <h4 className="font-bold text-[#001F3D] uppercase text-[11px] tracking-tight">{layout.label}</h4>
                              <p className="text-[9px] text-slate-400 font-medium leading-relaxed">{layout.desc}</p>
                              {!isDefault && (
-                               <Button variant="ghost" className="w-full mt-4 h-9 rounded-xl border border-slate-100 text-[8px] font-bold uppercase tracking-widest text-slate-400 group-hover:text-primary transition-all">Set As Default</Button>
+                               <Button variant="ghost" className="w-full mt-4 h-9 rounded-xl border border-slate-100 text-8px font-bold uppercase tracking-widest text-slate-400 group-hover:text-primary transition-all">Set As Default</Button>
                              )}
                           </div>
                        </Card>

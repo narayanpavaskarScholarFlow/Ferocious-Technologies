@@ -1,6 +1,6 @@
 # Git Synchronization Protocol v2.5
 
-This document serves as the master authority for maintaining the connection between the **Ferocious Technologies ERP** workspace and the remote GitHub repository.
+This document serves as the master authority for maintaining the connection between the **DATUM AXIS ERP** workspace and the remote GitHub repository.
 
 ## 01. Diagnostic Matrix
 Status check performed at the industrial gateway. 
@@ -14,7 +14,7 @@ If you need to establish a new link to a verified GitHub node, execute the follo
 
 1. **Initialize Real Identity**:
    ```bash
-   git remote add origin https://github.com/<your-username>/FerociousTechnologies.git
+   git remote add origin https://github.com/<your-username>/DatumAxis.git
    ```
 
 2. **Synchronize Master Branch**:
@@ -22,7 +22,7 @@ If you need to establish a new link to a verified GitHub node, execute the follo
    git push -u origin main
    ```
 
-## 03. Maintenance Rules
+3. **Maintenance Rules**:
 - **Do NOT** force push unless authorized by the system lead.
 - **Always** pull latest changes before starting an engineering session to avoid matrix collisions.
 - **Stage** all core nodes (`src`, `docs`, `config`) for every commit to ensure the remote reflects the full industrial state.

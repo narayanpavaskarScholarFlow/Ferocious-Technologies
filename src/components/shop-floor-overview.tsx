@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useMemo } from 'react';
@@ -299,7 +300,7 @@ export function ShopFloorOverview({ orders, reports, logs, machines, inventory, 
           <Card className="p-6 bg-[#071427] border-[#0F2745] space-y-6">
              <div className="flex items-center gap-2 mb-4">
                 <BrainCircuit className="h-4 w-4 text-primary" />
-                <h3 className="text-[10px] font-black uppercase text-white tracking-[0.3em]">AI Business Insights</h3>
+                <h3 className="text-10px font-black uppercase text-white tracking-[0.3em]">AI Business Insights</h3>
              </div>
              <div className="space-y-3">
                 {[
@@ -320,7 +321,7 @@ export function ShopFloorOverview({ orders, reports, logs, machines, inventory, 
              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                    <Bell className="h-4 w-4 text-red-500" />
-                   <h3 className="text-[10px] font-black uppercase text-white tracking-[0.3em]">Alert Command</h3>
+                   <h3 className="text-10px font-black uppercase text-white tracking-[0.3em]">Alert Command</h3>
                 </div>
                 <Badge className="bg-red-500 text-white border-none text-[7px] font-black">ACTIVE</Badge>
              </div>
@@ -340,7 +341,7 @@ export function ShopFloorOverview({ orders, reports, logs, machines, inventory, 
              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                    <UserCheck className="h-4 w-4 text-primary" />
-                   <h3 className="text-[10px] font-black uppercase text-white tracking-[0.3em]">Approval Gateway</h3>
+                   <h3 className="text-10px font-black uppercase text-white tracking-[0.3em]">Approval Gateway</h3>
                 </div>
              </div>
              <div className="space-y-3">
@@ -357,7 +358,7 @@ export function ShopFloorOverview({ orders, reports, logs, machines, inventory, 
           <Card className="p-6 bg-[#071427] border-[#0F2745] space-y-6 flex-grow">
              <div className="flex items-center gap-2 mb-4">
                 <History className="h-4 w-4 text-primary" />
-                <h3 className="text-[10px] font-black uppercase text-white tracking-[0.3em]">Personnel Feed</h3>
+                <h3 className="text-10px font-black uppercase text-white tracking-[0.3em]">Personnel Feed</h3>
              </div>
              <ScrollArea className="h-64">
                 <div className="space-y-6 pr-2">

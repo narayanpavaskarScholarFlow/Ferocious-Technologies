@@ -23,7 +23,7 @@ export function Navbar() {
             <Box className="h-6 w-6 text-primary" />
           </div>
           <span className="text-xl font-headline font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-primary to-accent">
-            FEROCIOUS<span className="text-foreground">TECH</span>
+            DATUM<span className="text-foreground">AXIS</span>
           </span>
         </Link>
 
@@ -53,7 +53,7 @@ export function Navbar() {
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
                   <p className="text-sm font-medium leading-none">John Doe</p>
-                  <p className="text-xs leading-none text-muted-foreground">john.doe@ferocious.tech</p>
+                  <p className="text-xs leading-none text-muted-foreground">john.doe@datum-axis.com</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-white/5" />

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -108,10 +109,9 @@ export function LoanProjectHub({ brandLogo = '' }: { brandLogo?: string }) {
   const strategyRef = useMemoFirebase(() => doc(db, 'settings', 'loan_strategy'), [db]);
   const { data: savedStrategy } = useDoc<any>(strategyRef);
 
-  // Default values cleared for fresh installation
   const [foundationalData, setFormData] = useState<any>({
     projectName: '',
-    businessFirmName: '',
+    businessFirmName: 'DATUM AXIS',
     businessIndustry: '',
     executiveSummary: '',
     visionMission: '',

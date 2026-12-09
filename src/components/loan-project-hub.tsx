@@ -551,7 +551,7 @@ export function LoanProjectHub({ brandLogo = '' }: LoanProjectHubProps) {
     projectName: 'Establishment of High-Precision VMC Tool Room',
     reportMainTitle: 'Techno-Economic Feasibility Analysis',
     reportSubTitle: 'Detailed Project Report (DPR)',
-    businessFirmName: 'Ferocious Tech',
+    businessFirmName: 'DATUM AXIS',
     businessIndustry: 'Precision Engineering & Tool Manufacturing',
     natureOfBusiness: 'Design and manufacturing of high-precision moulds, dies, jigs, and aerospace components.',
     legalConstitution: 'Proprietorship',
@@ -562,10 +562,10 @@ export function LoanProjectHub({ brandLogo = '' }: LoanProjectHubProps) {
     promoterName: 'Jayant Patil',
     location: 'Pune, MH',
     totalLoanRequirement: '5500000',
-    executiveSummary: `<p><b>Executive Summary:</b> This project report details the establishment of a state-of-the-art VMC Tool Room under the banner of <b>Ferocious Tech</b>. The project is strategically located in Pune's industrial belt, targeting the high-growth automotive and aerospace tool-room markets.</p><p>The unit will leverage <b>Haas VF-2</b> vertical machining centers and high-fidelity <b>CAD/CAM</b> software to deliver precision moulds and aerospace components with tolerances as low as 5 microns.</p>`,
+    executiveSummary: `<p><b>Executive Summary:</b> This project report details the establishment of a state-of-the-art VMC Tool Room under the banner of <b>DATUM AXIS</b>. The project is strategically located in Pune's industrial belt, targeting the high-growth automotive and aerospace tool-room markets.</p><p>The unit will leverage <b>Haas VF-2</b> vertical machining centers and high-fidelity <b>CAD/CAM</b> software to deliver precision moulds and aerospace components with tolerances as low as 5 microns.</p>`,
     visionMission: `<p><b>Vision:</b> To become the leading high-fidelity precision manufacturing node in Western India.</p><p><b>Mission:</b> To deliver absolute dimensional compliance and rapid industrial prototyping through advanced technology and skilled craftsmanship.</p>`,
     promoterProfile: `<p><b>Jayant Patil</b> is a veteran precision engineer with over 15 years of experience in CNC VMC operations and tool design. He has previously served as Head of Tooling at multiple Tier-1 automotive firms.</p>`,
-    techIntegration: `<p>The facility is powered by the <b>Ferocious Matrix v2.4</b> ERP, integrating real-time shop floor telemetry via <b>Firebase Firestore</b> and high-fidelity visual scheduling with <b>Next.js</b>.</p>`,
+    techIntegration: `<p>The facility is powered by the <b>Matrix v2.4</b> ERP, integrating real-time shop floor telemetry via <b>Firebase Firestore</b> and high-fidelity visual scheduling with <b>Next.js</b>.</p>`,
     swotAnalysis: `<ul><li><b>Strengths:</b> Advanced Haas machinery, skilled technical lead, Prime industrial location.</li><li><b>Weaknesses:</b> High initial CAPEX, Competitive market pricing.</li><li><b>Opportunities:</b> Export orders for aerospace jigs, Localized tooling for EV manufacturers.</li><li><b>Threats:</b> Fluctuating raw material prices, Rapid technology obsolescence.</li></ul>`,
     roadmap: `<p><b>Year 1:</b> Establishment and ISO Certification.</p><p><b>Year 3:</b> Expansion to 5 VMC nodes.</p><p><b>Year 5:</b> International Aerospace Accreditation.</p>`,
     coverLogoSize: 192,
@@ -798,7 +798,7 @@ export function LoanProjectHub({ brandLogo = '' }: LoanProjectHubProps) {
                  <ScrollArea className="flex-1 pr-4 -mr-4">
                   <div className="space-y-3 pb-6">
                       {REPORT_SEQUENCE.map((item) => (
-                        <div key={item.id} className={cn("flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer group", activeEditingSection === item.id ? "bg-white/10 border-white/30" : "bg-white/5 border-white/10 hover:bg-white/10")} onClick={() => setActiveEditingSection(item.id)}>
+                        <div key={item.id} className={cn("flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer", activeEditingSection === item.id ? "bg-white/10 border-white/30" : "bg-white/5 border-white/10 hover:bg-white/10")} onClick={() => setActiveEditingSection(item.id)}>
                             <Checkbox checked={checklist[item.id]} onCheckedChange={() => setChecklist({...checklist, [item.id]: !checklist[item.id]})} />
                             <span className={cn("text-[10px] font-bold uppercase tracking-widest transition-colors", activeEditingSection === item.id ? "text-white" : "text-white/60 group-hover:text-white")}>{item.label}</span>
                         </div>
@@ -1090,36 +1090,6 @@ export function LoanProjectHub({ brandLogo = '' }: LoanProjectHubProps) {
                            </div>
                          )}
 
-                         {section.id === 'amortizationSchedule' && (
-                           <div className="space-y-8">
-                             <h3 className="text-sm font-bold uppercase tracking-widest text-[#001F3D]">84-Month Debt Settlement Schedule</h3>
-                             <div className="grid grid-cols-2 gap-10">
-                               {[0, 42].map(offset => (
-                                 <UITable key={offset} className="border border-slate-200 text-[9px]">
-                                   <UITableHeader className="bg-slate-50">
-                                     <UITableRow>
-                                       <UITableHead className="font-bold text-[8px] uppercase py-2">Mth</UITableHead>
-                                       <UITableHead className="font-bold text-[8px] uppercase py-2">Prin.</UITableHead>
-                                       <UITableHead className="font-bold text-[8px] uppercase py-2">Int.</UITableHead>
-                                       <UITableHead className="font-bold text-[8px] uppercase py-2 text-right">Bal.</UITableHead>
-                                     </UITableRow>
-                                   </UITableHeader>
-                                   <UITableBody>
-                                     {calculations.monthlySchedule.slice(offset, offset + 42).map(s => (
-                                       <UITableRow key={s.month} className="h-6">
-                                         <UITableCell className="font-bold">{s.month}</UITableCell>
-                                         <UITableCell>{Math.round(s.principal).toLocaleString()}</UITableCell>
-                                         <UITableCell>{Math.round(s.interest).toLocaleString()}</UITableCell>
-                                         <UITableCell className="text-right font-medium">{Math.round(s.balance).toLocaleString()}</UITableCell>
-                                       </UITableRow>
-                                     ))}
-                                   </UITableBody>
-                                 </UITable>
-                               ))}
-                             </div>
-                           </div>
-                         )}
-
                          {foundationalData[section.id] && (
                             <div className="editor-content-preview" dangerouslySetInnerHTML={{ __html: foundationalData[section.id] }} />
                          )}
@@ -1158,56 +1128,6 @@ export function LoanProjectHub({ brandLogo = '' }: LoanProjectHubProps) {
           </div>
         </DialogContent>
       </Dialog>
-
-      <Dialog open={isCostBreakupOpen} onOpenChange={setIsCostBreakupOpen}>
-        <DialogContent className="max-w-2xl bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
-          <DialogHeader className="p-10 bg-[#001F3D] text-white flex items-center justify-between shrink-0">
-             <div className="flex items-center gap-4">
-                <div className="p-3 bg-primary rounded-2xl"><Calculator className="h-8 w-8" /></div>
-                <div>
-                   <DialogTitle className="text-2xl font-display font-bold uppercase tracking-tight">Total Project Breakup</DialogTitle>
-                   <DialogDescription className="text-[10px] text-white/40 font-bold uppercase tracking-widest mt-1">Capital & Operational Investment Matrix</DialogDescription>
-                </div>
-             </div>
-             <Button variant="ghost" size="icon" onClick={() => setIsCostBreakupOpen(false)} className="text-white/40 hover:text-white"><X className="h-6 w-6" /></Button>
-          </DialogHeader>
-          <ScrollArea className="max-h-[500px] p-10">
-             <div className="space-y-10">
-                <div className="space-y-6">
-                   <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest border-l-4 border-primary pl-4">Fixed Capital (CAPEX)</h4>
-                   <div className="space-y-3">
-                      {[
-                        { label: 'Machinery & Equipment', val: financials.investMachinery },
-                        { label: 'Civil & Interior Works', val: financials.investCivil },
-                        { label: 'Electrical Infrastructure', val: financials.investElectrical },
-                        { label: 'Industrial Furniture', val: financials.investFurniture },
-                        { label: 'Engineering Software (CAD/CAM)', val: financials.investSoftware },
-                        { label: 'Pre-operative Expenses', val: financials.investPreOp },
-                        { label: 'Shed/Security Deposit', val: financials.investShedAdvance },
-                      ].map(item => (
-                        <div key={item.label} className="flex justify-between items-center p-4 bg-slate-50 rounded-xl border border-slate-100">
-                           <span className="text-[11px] font-bold text-slate-600 uppercase">{item.label}</span>
-                           <span className="text-xs font-display font-bold text-[#001F3D]">₹ {item.val.toLocaleString()}</span>
-                        </div>
-                      ))}
-                   </div>
-                </div>
-                <div className="space-y-6">
-                   <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest border-l-4 border-accent pl-4">Operational Liquidity (OPEX Buffer)</h4>
-                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 flex justify-between items-center">
-                      <span className="text-[11px] font-bold text-slate-600 uppercase">Working Capital Margin (3 Months)</span>
-                      <span className="text-xs font-display font-bold text-[#001F3D]">₹ {calculations.workingCapitalRequirement.toLocaleString()}</span>
-                   </div>
-                </div>
-             </div>
-          </ScrollArea>
-          <div className="p-10 border-t bg-slate-50/50 flex justify-between items-center shrink-0">
-             <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Aggregate Investment</span>
-             <span className="text-2xl font-display font-bold text-[#001F3D]">₹ {calculations.totalProjectCost.toLocaleString()}</span>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
-

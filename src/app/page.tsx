@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -92,7 +93,7 @@ const DEFAULT_UI_SETTINGS: UISettings = {
   dashboardLayout: 'executive',
   currencySymbol: '₹',
   taxLabel: 'GST',
-  erpCompanyName: 'Ferocious Tech',
+  erpCompanyName: 'DATUM AXIS',
   erpTagline: 'Advanced Tool Management Platform',
   enableNotifications: true,
   billingTableSettings: {
@@ -314,7 +315,7 @@ function IndustrialERPInternal() {
                 <DropdownMenuTrigger asChild>
                    <Avatar className="h-8 w-8 md:h-9 md:w-9 border border-slate-200 dark:border-border cursor-pointer hover:ring-4 ring-blue-50 transition-all">
                       <AvatarImage src={currentUserData?.image} />
-                      <AvatarFallback className="bg-slate-100 text-slate-400 text-[10px] font-bold">FT</AvatarFallback>
+                      <AvatarFallback className="bg-slate-100 text-slate-400 text-[10px] font-bold">DA</AvatarFallback>
                    </Avatar>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 p-1 rounded-xl shadow-2xl border-slate-100 dark:border-border">

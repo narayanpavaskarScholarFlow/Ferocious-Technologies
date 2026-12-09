@@ -5,7 +5,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "UserProfile",
       "type": "object",
-      "description": "Represents a user's profile within the Ferocious Tech application.",
+      "description": "Represents a user's profile within the DATUM AXIS application.",
       "properties": {
         "id": { "type": "string" },
         "username": { "type": "string" },

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -196,7 +197,7 @@ export function SidebarNav({
         </div>
         {(!isSlim || isMobile) && (
           <div className="flex flex-col">
-            <span className="text-white font-bold text-xs tracking-tight uppercase">Ferocious Tech</span>
+            <span className="text-white font-bold text-xs tracking-tight uppercase">DATUM AXIS</span>
             <span className="text-slate-400 text-[8px] font-bold uppercase tracking-widest mt-0.5">Enterprise Matrix</span>
           </div>
         )}

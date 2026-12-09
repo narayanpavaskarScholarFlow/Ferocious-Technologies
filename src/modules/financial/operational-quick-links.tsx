@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from 'react';
@@ -28,7 +27,7 @@ import {
   Filter,
   PackageCheck
 } from 'lucide-react';
-import { BillingRecord, Customer, ProductMaster, WorkLogEntry } from '@/lib/types';
+import { BillingRecord, Customer, ProductMaster, WorkLogEntry, Vendor, Order, SystemUser, InventoryItem, PermissionLevel, UISettings } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { BillingManagement } from '@/modules/financial/billing-management';
 
@@ -36,7 +35,7 @@ const QUICK_LINKS = [
   { id: 'sale-invoice', label: 'Sale Invoice', icon: Receipt, type: 'invoice' },
   { id: 'purchase-invoice', label: 'Purchase Invoice', icon: ShoppingCart, type: 'purchase_invoice' },
   { id: 'quotation', label: 'Quotation', icon: FileText, type: 'quotation' },
-  { id: 'delivery-challan', label: 'Delivery Challan', icon: Truck, type: 'delivery_challan' },
+  { id: 'delivery_challan', label: 'Delivery Challan', icon: Truck, type: 'delivery_challan' },
   { id: 'proforma', label: 'Proforma', icon: FileCheck, type: 'proforma' },
   { id: 'purchase-order', label: 'Purchase Order', icon: ShoppingCart, type: 'purchase_order' },
   { id: 'sale-order', label: 'Sale Order', icon: ClipboardList, type: 'sale_order' },
@@ -51,19 +50,31 @@ const QUICK_LINKS = [
 interface OperationalQuickLinksProps {
   currentUser: string | null;
   customers: Customer[];
+  vendors: Vendor[];
   records: BillingRecord[];
+  orders: Order[];
+  users: SystemUser[];
+  inventory: InventoryItem[];
   products: ProductMaster[];
+  permissions: Record<string, PermissionLevel>;
   onSaveRecord: (record: BillingRecord) => void;
   onDeleteRecord: (id: string) => void;
+  uiSettings: UISettings;
 }
 
 export function OperationalQuickLinks({ 
   currentUser, 
   customers, 
+  vendors,
   records, 
+  orders,
+  users,
+  inventory,
   products, 
+  permissions,
   onSaveRecord, 
-  onDeleteRecord 
+  onDeleteRecord,
+  uiSettings
 }: OperationalQuickLinksProps) {
   const [selectedDocType, setSelectedDocType] = useState<string | null>(null);
 
@@ -86,7 +97,7 @@ export function OperationalQuickLinks({
            </div>
            <div className="flex gap-4">
               <Button variant="outline" className="rounded-xl h-10 px-6 font-bold uppercase text-[9px] tracking-widest gap-2"><Download className="h-3.5 w-3.5" /> Export Matrix</Button>
-              <Button className="rounded-xl h-10 px-8 bg-[#001F3D] text-white font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-2" onClick={() => setSelectedDocType(null)}><X className="h-3.5 w-3.5" /> Exit Workspace</Button>
+              <Button className="rounded-xl h-10 px-8 bg-[#001F3D] text-white font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-3" onClick={() => setSelectedDocType(null)}><X className="h-3.5 w-3.5" /> Exit Workspace</Button>
            </div>
         </div>
 
@@ -94,10 +105,16 @@ export function OperationalQuickLinks({
           <BillingManagement 
             currentUser={currentUser} 
             customers={customers} 
+            vendors={vendors}
             records={records} 
+            orders={orders}
+            users={users}
+            inventory={inventory}
             products={products} 
+            permissions={permissions}
             onSaveRecord={onSaveRecord} 
             onDeleteRecord={onDeleteRecord} 
+            uiSettings={uiSettings}
             initialTab={selectedDocType} 
           />
         </div>

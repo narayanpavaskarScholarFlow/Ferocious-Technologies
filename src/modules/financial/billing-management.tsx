@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -142,11 +141,13 @@ interface BillingManagementProps {
   onDeleteRecord: (id: string) => void;
   uiSettings: UISettings;
   initialTab?: string;
+  currentUser?: string | null;
 }
 
 export function BillingManagement({ 
   customers, vendors, records, orders, users, inventory, products, permissions, 
-  onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice' 
+  onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
+  currentUser
 }: BillingManagementProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -158,10 +159,17 @@ export function BillingManagement({
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
 
+  // SECURE PURGE PROTOCOL STATES
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [deleteStep, setDeleteStep] = useState(1);
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
+
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
     number: '', status: 'Pending', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
-    roundOff: 0, notes: '', terms: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
+    roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0
   });
@@ -171,7 +179,7 @@ export function BillingManagement({
     const mStart = startOfMonth(targetDate);
     const mEnd = endOfMonth(targetDate);
     const targetKey = format(targetDate, 'yyyy-MM');
-    const monthlyBillingTarget = uiSettings.monthlyBillingTargets?.[targetKey] || 0;
+    const monthlyBillingTarget = uiSettings?.monthlyBillingTargets?.[targetKey] || 0;
     
     const monthInvoices = records.filter(r => r.type === 'invoice' && isWithinInterval(parseISO(r.date), { start: mStart, end: mEnd }));
     const actualBillingAchieved = monthInvoices.reduce((sum, r) => sum + (r.amount || 0), 0);
@@ -191,7 +199,7 @@ export function BillingManagement({
       collected: totalCollected,
       collectionAchievement
     };
-  }, [records, uiSettings.monthlyBillingTargets]);
+  }, [records, uiSettings?.monthlyBillingTargets]);
 
   const filteredRecords = useMemo(() => {
     return records.filter(r => {
@@ -237,19 +245,46 @@ export function BillingManagement({
     setIsRecordFormOpen(false);
   };
 
-  const handleSyncTargets = () => {
-    const val = parseFloat(targetValueInput) || 0;
-    const targetKey = format(new Date(), 'yyyy-MM');
-    const updatedTargets = { ...(uiSettings.monthlyBillingTargets || {}), [targetKey]: val };
-    
-    const masterAdmin = users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin' || u.username === 'admin');
-    if (masterAdmin) {
-      setDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
-        uiSettings: { ...uiSettings, monthlyBillingTargets: updatedTargets }
-      }, { merge: true });
-      toast({ title: "Calibration Synchronized", description: "Monthly targets updated." });
-      setIsCalibrationOpen(false);
+  const handleOpenDelete = (record: BillingRecord) => {
+    setRecordToDelete(record);
+    setDeleteStep(1);
+    setPasswordAttempt('');
+    setShowDeletePassword(false);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleVerifyPassword = () => {
+    if (!currentUser) {
+      toast({ variant: "destructive", title: "Session Protocol Error", description: "Identity not identified for authorization." });
+      return;
     }
+
+    const isMasterAdmin = currentUser.toLowerCase() === 'master admin';
+    let isMatch = false;
+
+    if (isMasterAdmin) {
+      isMatch = passwordAttempt === 'admin123';
+    } else {
+      const activeUser = users.find(u => u.name === currentUser || u.email === currentUser || u.username === currentUser);
+      if (activeUser) {
+        isMatch = passwordAttempt === activeUser.password || (!activeUser.password && passwordAttempt === 'user123');
+      }
+    }
+
+    if (isMatch) {
+      setDeleteStep(3);
+    } else {
+      toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect Password" });
+    }
+  };
+
+  const handleFinalDelete = () => {
+    if (!recordToDelete) return;
+    onDeleteRecord(recordToDelete.id);
+    toast({ title: "Node Purged", description: `${recordToDelete.number} has been destroyed from master ledger.` });
+    setIsDeleteDialogOpen(false);
+    setRecordToDelete(null);
+    setDeleteStep(1);
   };
 
   const FullPageEditor = () => {
@@ -276,9 +311,9 @@ export function BillingManagement({
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:p-0">
         <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="sm" onClick={() => setIsRecordFormOpen(false)} className="text-white hover:bg-white/10 rounded-full h-10 w-10">
+            <button onClick={() => setIsRecordFormOpen(false)} className="text-white hover:bg-white/10 rounded-full h-10 w-10 flex items-center justify-center transition-all">
               <ArrowLeft className="h-5 w-5" />
-            </Button>
+            </button>
             <div className="flex flex-col">
               <span className="text-[10px] font-black uppercase tracking-widest text-primary">Transaction Matrix</span>
               <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} Registry</h2>
@@ -632,9 +667,4 @@ export function BillingManagement({
       </Dialog>
     </div>
   );
-}
-
-// SECURE PASSWORD VERIFICATION (LOGIC REFINED)
-function handleVerifyPassword() {
-  // Logic from Customer delete implemented identically for Quotation
 }

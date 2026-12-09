@@ -106,9 +106,6 @@ export function SidebarNav({
           { id: 'customer-master', icon: Building2, label: 'Customers' },
           { id: 'vendor-master', icon: Truck, label: 'Vendors' },
           { id: 'product-master', icon: Box, label: 'Products' },
-          { id: 'quotation', icon: FileText, label: 'Quotations' },
-          { id: 'sale-invoice', icon: Receipt, label: 'Invoices' },
-          { id: 'purchase-order', icon: PackageCheck, label: 'Purchase Orders' },
           { id: 'payments', icon: Landmark, label: 'Payments' },
         ]
       },

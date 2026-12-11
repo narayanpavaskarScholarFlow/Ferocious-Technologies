@@ -69,7 +69,8 @@ import {
   AlertTriangle,
   Fingerprint,
   EyeOff,
-  Archive
+  Archive,
+  ImageIcon
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -117,22 +118,25 @@ const DOCUMENT_TYPES = [
 ];
 
 function numberToWords(num: number): string {
-  if (num === 0) return "ZERO RUPEES ONLY";
+  const n = Math.floor(Math.abs(num));
+  if (isNaN(n) || !isFinite(n)) return "INVALID AMOUNT";
+  if (n === 0) return "ZERO RUPEES ONLY";
+
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
-  function convert(n: number): string {
-    const whole = Math.floor(n);
-    function internalConvert(val: number): string {
-      if (val < 20) return single[val];
-      if (val < 100) return double[Math.floor(val / 10)] + (val % 10 !== 0 ? " " + single[val % 10] : "");
-      if (val < 1000) return single[Math.floor(val / 100)] + " HUNDRED" + (val % 100 !== 0 ? " AND " + internalConvert(val % 100) : "");
-      if (val < 100000) return internalConvert(Math.floor(val / 1000)) + " THOUSAND" + (val % 1000 !== 0 ? " " + internalConvert(val % 1000) : "");
-      if (val < 10000000) return internalConvert(Math.floor(val / 100000)) + " LAKH" + (val % 100000 !== 0 ? " " + internalConvert(val % 100000) : "");
-      return internalConvert(Math.floor(val / 10000000)) + " CRORE" + (val % 10000000 !== 0 ? " " + internalConvert(val % 10000000) : "");
-    }
-    return (internalConvert(whole) + " RUPEES ONLY").trim().toUpperCase();
+
+  function internalConvert(val: number): string {
+    if (val === 0) return "";
+    if (val < 20) return single[val];
+    if (val < 100) return double[Math.floor(val / 10)] + (val % 10 !== 0 ? " " + single[val % 10] : "");
+    if (val < 1000) return single[Math.floor(val / 100)] + " HUNDRED" + (val % 100 !== 0 ? " AND " + internalConvert(val % 100) : "");
+    if (val < 100000) return internalConvert(Math.floor(val / 1000)) + " THOUSAND" + (val % 1000 !== 0 ? " " + internalConvert(val % 1000) : "");
+    if (val < 10000000) return internalConvert(Math.floor(val / 100000)) + " LAKH" + (val % 100000 !== 0 ? " " + internalConvert(val % 100000) : "");
+    return internalConvert(Math.floor(val / 10000000)) + " CRORE" + (val % 10000000 !== 0 ? " " + internalConvert(val % 10000000) : "");
   }
-  return convert(num);
+
+  const prefix = num < 0 ? "NEGATIVE " : "";
+  return (prefix + internalConvert(n) + " RUPEES ONLY").trim().toUpperCase();
 }
 
 interface BillingManagementProps {

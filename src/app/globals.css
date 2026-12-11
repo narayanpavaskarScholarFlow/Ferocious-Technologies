@@ -49,6 +49,12 @@
   }
 }
 
+@layer base {
+  * {
+    border-radius: 0 !important;
+  }
+}
+
 @layer components {
   .enterprise-card {
     @apply bg-white border border-slate-200 shadow-sm rounded-none overflow-hidden;

@@ -81,14 +81,14 @@ export function OperationalQuickLinks({
   if (selectedDocType) {
     return (
       <div className="space-y-8 animate-in zoom-in-95 duration-500">
-        <div className="flex justify-between items-center bg-white p-6 rounded-[2rem] shadow-xl border border-slate-100">
+        <div className="flex justify-between items-center bg-white p-6 rounded-none shadow-xl border border-slate-100">
            <div className="flex items-center gap-6">
-              <Button variant="ghost" size="icon" onClick={() => setSelectedDocType(null)} className="rounded-full h-12 w-12 hover:bg-slate-100 group transition-all">
+              <Button variant="ghost" size="icon" onClick={() => setSelectedDocType(null)} className="rounded-none h-12 w-12 hover:bg-slate-100 group transition-all">
                  <X className="h-6 w-6 text-slate-400 group-hover:text-red-500" />
               </Button>
               <div className="flex flex-col">
                  <div className="flex items-center gap-2 mb-0.5">
-                    <Badge className="bg-[#001F3D] text-white border-none text-[8px] font-black uppercase px-2 tracking-widest">Operational_Node_Active</Badge>
+                    <Badge className="bg-[#001F3D] text-white border-none text-[8px] font-black uppercase px-2 tracking-widest rounded-none">Operational_Node_Active</Badge>
                  </div>
                  <h3 className="text-2xl font-display font-black text-[#001F3D] uppercase tracking-tight leading-none">
                     {QUICK_LINKS.find(l => l.type === selectedDocType)?.label} Workspace
@@ -96,12 +96,12 @@ export function OperationalQuickLinks({
               </div>
            </div>
            <div className="flex gap-4">
-              <Button variant="outline" className="rounded-xl h-10 px-6 font-bold uppercase text-[9px] tracking-widest gap-2"><Download className="h-3.5 w-3.5" /> Export Matrix</Button>
-              <Button className="rounded-xl h-10 px-8 bg-[#001F3D] text-white font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-3" onClick={() => setSelectedDocType(null)}><X className="h-3.5 w-3.5" /> Exit Workspace</Button>
+              <Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px] tracking-widest gap-2"><Download className="h-3.5 w-3.5" /> Export Matrix</Button>
+              <Button className="rounded-none h-10 px-8 bg-[#001F3D] text-white font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-3" onClick={() => setSelectedDocType(null)}><X className="h-3.5 w-3.5" /> Exit Workspace</Button>
            </div>
         </div>
 
-        <div className="bg-white rounded-[3rem] border border-slate-200 shadow-2xl overflow-hidden min-h-[800px]">
+        <div className="bg-white rounded-none border border-slate-200 shadow-2xl overflow-hidden min-h-[800px]">
           <BillingManagement 
             currentUser={currentUser} 
             customers={customers} 
@@ -138,10 +138,10 @@ export function OperationalQuickLinks({
             <button 
               key={link.id}
               onClick={() => setSelectedDocType(link.type)}
-              className="p-10 bg-white border border-slate-100 rounded-[3rem] flex flex-col items-center justify-center gap-6 text-center group hover:border-primary hover:shadow-2xl hover:translate-y-[-4px] transition-all relative overflow-hidden"
+              className="p-10 bg-white border border-slate-100 rounded-none flex flex-col items-center justify-center gap-6 text-center group hover:border-primary hover:shadow-2xl hover:translate-y-[-4px] transition-all relative overflow-hidden"
             >
               <div className="absolute inset-0 bg-primary/0 group-hover:bg-primary/5 transition-all duration-700 pointer-events-none" />
-              <div className="p-6 bg-slate-50 rounded-[1.5rem] text-slate-400 group-hover:bg-[#001F3D] group-hover:text-white transition-all duration-700 shadow-sm relative z-10">
+              <div className="p-6 bg-slate-50 rounded-none text-slate-400 group-hover:bg-[#001F3D] group-hover:text-white transition-all duration-700 shadow-sm relative z-10">
                 <Icon className="h-10 w-10" />
               </div>
               <div className="space-y-1 relative z-10">

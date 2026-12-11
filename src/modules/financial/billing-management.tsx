@@ -216,6 +216,15 @@ export function BillingManagement({
     setActiveTab(initialTab);
   }, [initialTab]);
 
+  const calculateFYNode = (dateStr: string) => {
+    const date = parseISO(dateStr);
+    if (!isValid(date)) return 'FY26-27';
+    const month = date.getMonth(); // 0-11
+    const year = date.getFullYear();
+    const startYear = month < 3 ? year - 1 : year; // FY starts in April
+    return `FY${startYear.toString().slice(-2)}-${(startYear + 1).toString().slice(-2)}`;
+  };
+
   const handleOpenForm = (type: string, record?: BillingRecord, readOnly = false) => {
     setViewOnly(readOnly);
     if (record) {
@@ -224,9 +233,24 @@ export function BillingManagement({
     } else {
       setEditingRecordId(null);
       const prefix = DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
+      const today = new Date().toISOString().split('T')[0];
+      const fy = calculateFYNode(today);
+      
+      // Auto-generate sequential number for new quotations
+      let finalNumber = `${prefix}-${Date.now().toString().slice(-4)}`;
+      if (type === 'quotation') {
+        const fyQuotes = records.filter(r => r.type === 'quotation' && calculateFYNode(r.date) === fy);
+        const lastNum = fyQuotes.reduce((max, r) => {
+          const parts = r.number.split('/');
+          const seq = parseInt(parts[parts.length - 1]) || 0;
+          return Math.max(max, seq);
+        }, 0);
+        finalNumber = `QUO/${fy}/${(lastNum + 1).toString().padStart(4, '0')}`;
+      }
+
       setFormData({
-        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
-        number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Pending', 
+        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: today,
+        number: finalNumber, status: 'Pending', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
@@ -312,7 +336,7 @@ export function BillingManagement({
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:p-0">
         <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
           <div className="flex items-center gap-4">
-            <button onClick={() => setIsRecordFormOpen(false)} className="text-white hover:bg-white/10 rounded-full h-10 w-10 flex items-center justify-center transition-all">
+            <button onClick={() => setIsRecordFormOpen(false)} className="text-white hover:bg-white/10 rounded-none h-10 w-10 flex items-center justify-center transition-all">
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div className="flex flex-col">
@@ -321,12 +345,12 @@ export function BillingManagement({
             </div>
           </div>
           <div className="flex gap-3">
-             <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-xl px-6 h-10 font-bold uppercase text-[9px] tracking-widest" onClick={() => setIsRecordFormOpen(false)}>Back</Button>
-             <Button className="bg-[#10b981] hover:bg-emerald-600 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={() => window.print()}>
+             <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-none px-6 h-10 font-bold uppercase text-[9px] tracking-widest" onClick={() => setIsRecordFormOpen(false)}>Back</Button>
+             <Button className="bg-[#10b981] hover:bg-emerald-600 text-white h-10 px-8 rounded-none text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={() => window.print()}>
                <Printer className="h-4 w-4" /> Print Matrix
              </Button>
              {!viewOnly && (
-               <Button className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>
+               <Button className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-none text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>
                  <Save className="h-4 w-4 mr-2" /> Save
                </Button>
              )}
@@ -353,7 +377,7 @@ export function BillingManagement({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 print:grid-cols-2">
-            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl print:border-none print:shadow-none print:p-0">
+            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none print:border-none print:shadow-none print:p-0">
                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6 print:text-[8px]">Customer Identification</h3>
                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 print:block">
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Account M/S.<span className="text-red-500">*</span></Label></div>
@@ -362,7 +386,7 @@ export function BillingManagement({
                       const c = customers.find(x => x.id === id); 
                       setFormData({ ...formData, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '' }); 
                     }}>
-                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-lg text-xs font-bold uppercase">
+                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase">
                         <SelectValue placeholder="Identify Account..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -373,31 +397,31 @@ export function BillingManagement({
                   <div className="hidden print:block text-sm font-black uppercase text-[#001F3D] mb-2">{formData.customerName}</div>
                   
                   <div className="md:col-span-1 flex items-start pt-2 print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Address Matrix</Label></div>
-                  <div className="md:col-span-2 print:hidden"><Textarea readOnly={viewOnly} className="bg-slate-50 dark:bg-slate-900 border-none rounded-lg text-xs min-h-[60px]" value={formData.address || ''} onChange={(e)=>setFormData({...formData, address: e.target.value})} /></div>
+                  <div className="md:col-span-2 print:hidden"><Textarea readOnly={viewOnly} className="bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs min-h-[60px]" value={formData.address || ''} onChange={(e)=>setFormData({...formData, address: e.target.value})} /></div>
                   <div className="hidden print:block text-[9px] text-slate-600 leading-relaxed mb-4">{formData.address}</div>
 
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">GSTIN / PAN</Label></div>
                   <div className="md:col-span-2 print:flex print:gap-4">
                     <div className="print:flex print:flex-col">
                       <span className="hidden print:block text-[7px] font-bold text-slate-400 uppercase">GSTIN</span>
-                      <Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-lg text-xs font-black uppercase print:bg-white print:p-0 print:h-auto" value={formData.gstNumber} />
+                      <Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-black uppercase print:bg-white print:p-0 print:h-auto" value={formData.gstNumber} />
                     </div>
                   </div>
                </div>
             </Card>
 
-            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl print:border-none print:shadow-none print:p-0">
+            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none print:border-none print:shadow-none print:p-0">
                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6 print:text-[8px]">Document Metadata</h3>
                <div className="grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-4 print:block print:space-y-4">
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Doc. Number<span className="text-red-500">*</span></Label></div>
-                  <div className="md:col-span-2 print:hidden"><Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-lg text-xs font-bold text-center" value={formData.number} /></div>
+                  <div className="md:col-span-2 print:hidden"><Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold text-center" value={formData.number} /></div>
                   <div className="md:col-span-1 print:hidden"><DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData({...formData, date: val})} className="h-10" /></div>
                   
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Status Node</Label></div>
                   <div className="md:col-span-3 print:hidden">
                     <Select disabled={viewOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
-                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold uppercase"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl">
+                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase"><SelectValue /></SelectTrigger>
+                      <SelectContent className="rounded-none">
                         <SelectItem value="Draft">Draft Protocol</SelectItem>
                         <SelectItem value="Authorized">Authorized Node</SelectItem>
                         <SelectItem value="Paid">Settled Matrix</SelectItem>
@@ -408,7 +432,7 @@ export function BillingManagement({
             </Card>
           </div>
 
-          <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl overflow-hidden print:border-none print:shadow-none print:rounded-none">
+          <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none overflow-hidden print:border-none print:shadow-none print:rounded-none">
             <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 print:bg-slate-100">
               <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Product / Service Execution Matrix</h3>
             </div>
@@ -489,13 +513,13 @@ export function BillingManagement({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:grid-cols-2">
             <div className="lg:col-span-7 print:col-span-1">
-               <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6 print:border-none print:shadow-none print:p-0">
+               <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6 print:border-none print:shadow-none print:p-0">
                   <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Terms & Conditions</h3>
-                  <Textarea readOnly={viewOnly} className="min-h-[100px] bg-slate-50 dark:bg-slate-900 border-none text-[10px] font-bold leading-relaxed print:bg-white print:p-0 print:min-h-0" value={formData.terms} onChange={(e)=>setFormData({...formData, terms: e.target.value})} />
+                  <Textarea readOnly={viewOnly} className="min-h-[100px] bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-bold leading-relaxed print:bg-white print:p-0 print:min-h-0" value={formData.terms} onChange={(e)=>setFormData({...formData, terms: e.target.value})} />
                </Card>
             </div>
             <div className="lg:col-span-5 print:col-span-1">
-               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl print:border-none print:shadow-none print:p-0">
+               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-none print:border-none print:shadow-none print:p-0">
                   <div className="space-y-4">
                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Sub Total</span><span>₹ {totalQuotationVal.toLocaleString()}</span></div>
                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Tax Liability</span><span>₹ {totalTax.toLocaleString()}</span></div>
@@ -520,7 +544,7 @@ export function BillingManagement({
                      </div>
                      <div className="text-right">
                         <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest mb-2">Protocol Verified Sync v2.4</p>
-                        <div className="h-1 w-32 bg-slate-100 rounded-full ml-auto" />
+                        <div className="h-1 w-32 bg-slate-100 rounded-none ml-auto" />
                      </div>
                   </div>
                </div>
@@ -537,22 +561,22 @@ export function BillingManagement({
         <div className="space-y-8">
           <div className="flex justify-between items-end gap-4 px-2">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Matrix Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocols</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status === 'Draft' || r.status === 'Pending').length}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Average Yield</p><p className="text-2xl font-display font-black text-blue-500">₹ {filteredRecords.length > 0 ? (filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0) / filteredRecords.length).toFixed(0) : 0}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Matrix Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocols</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status === 'Draft' || r.status === 'Pending').length}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Average Yield</p><p className="text-2xl font-display font-black text-blue-500">₹ {filteredRecords.length > 0 ? (filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0) / filteredRecords.length).toFixed(0) : 0}</p></Card>
               </div>
-              <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8 transition-all hover:scale-[1.02]" onClick={() => handleOpenForm(activeTab)}>
+              <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8 transition-all hover:scale-[1.02]" onClick={() => handleOpenForm(activeTab)}>
                 <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
               </Button>
           </div>
 
-          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-2xl flex gap-4 no-print">
-              <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH LEDGER NODE..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-[10px] font-black uppercase shadow-inner" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
-              <Button variant="outline" className="h-12 px-8 rounded-xl font-bold uppercase text-[9px] tracking-widest border-slate-100 bg-white hover:bg-slate-50 gap-2"><Filter className="h-4 w-4" /> Filter Matrix</Button>
+          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4 no-print">
+              <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH LEDGER NODE..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase shadow-inner" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+              <Button variant="outline" className="h-12 px-8 rounded-none font-bold uppercase text-[9px] tracking-widest border-slate-100 bg-white hover:bg-slate-50 gap-2"><Filter className="h-4 w-4" /> Filter Matrix</Button>
           </Card>
 
-          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-2xl">
+          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
             <Table>
               <TableHeader className="bg-slate-50 dark:bg-slate-900">
                 <TableRow className="hover:bg-transparent"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Node Identifier</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Net Value</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase w-24"></TableHead></TableRow>
@@ -564,15 +588,15 @@ export function BillingManagement({
                   </TableCell>
                   <TableCell onClick={() => handleOpenForm(r.type, r, true)}><span className="text-[15px] font-black text-[#001F3D] dark:text-white uppercase tracking-tight group-hover:text-primary transition-colors cursor-pointer">{r.customerName}</span></TableCell>
                   <TableCell className="text-right font-display font-black text-lg px-6">₹ {r.amount?.toLocaleString()}</TableCell>
-                  <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-5 py-1.5 rounded-full border-slate-100">{r.status}</Badge></TableCell>
+                  <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-5 py-1.5 rounded-none border-slate-100">{r.status}</Badge></TableCell>
                   <TableCell className="text-right px-8">
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-56 rounded-xl p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5 text-primary" /> Edit Node</DropdownMenuItem>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5 text-primary" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleOpenDelete(r)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOpenDelete(r)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -598,9 +622,9 @@ export function BillingManagement({
           setDeleteStep(1);
         }
       }}>
-        <DialogContent className="max-w-md bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
-           <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 shrink-0">
-              <div className="p-3 bg-white/20 rounded-xl"><Trash2 className="h-8 w-8" /></div>
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
+           <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 shrink-0 rounded-none">
+              <div className="p-3 bg-white/20 rounded-none"><Trash2 className="h-8 w-8" /></div>
               <div>
                  <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
                  <DialogDescription className="text-white/60 text-[10px] font-bold uppercase tracking-widest mt-1">Data Safety Gate</DialogDescription>
@@ -611,21 +635,21 @@ export function BillingManagement({
               {deleteStep === 1 && (
                 <div className="space-y-6 animate-in fade-in duration-500">
                    <p className="text-sm font-bold text-slate-700 leading-relaxed">Confirm intent to permanently destroy this record node from the master ledger?</p>
-                   <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                   <div className="p-6 bg-slate-50 rounded-none border border-slate-100 space-y-2">
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Record Identifier</p>
                       <h4 className="text-lg font-black text-[#001F3D] uppercase leading-tight">{recordToDelete?.number}</h4>
                       <p className="text-xs font-bold text-slate-400 uppercase">{recordToDelete?.customerName}</p>
                    </div>
                    <div className="flex gap-4">
-                      <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
-                      <Button className="flex-1 bg-[#001F3D] text-white rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setDeleteStep(2)}>Confirm Intent</Button>
+                      <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
+                      <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setDeleteStep(2)}>Confirm Intent</Button>
                    </div>
                 </div>
               )}
 
               {deleteStep === 2 && (
                 <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500">
-                   <div className="flex items-center gap-4 p-5 bg-blue-50 border border-blue-100 rounded-2xl">
+                   <div className="flex items-center gap-4 p-5 bg-blue-50 border border-blue-100 rounded-none">
                       <Fingerprint className="h-6 w-6 text-blue-600" />
                       <p className="text-xs font-bold text-blue-700 uppercase leading-relaxed">Authentication required to authorize destructive action.</p>
                    </div>
@@ -635,7 +659,7 @@ export function BillingManagement({
                         <Input 
                           type={showDeletePassword ? "text" : "password"} 
                           placeholder="••••••••" 
-                          className="h-14 bg-slate-50 border-none rounded-xl text-center font-bold text-lg shadow-inner pr-14"
+                          className="h-14 bg-slate-50 border-none rounded-none text-center font-bold text-lg shadow-inner pr-14"
                           value={passwordAttempt}
                           onChange={(e) => setPasswordAttempt(e.target.value)}
                         />
@@ -645,8 +669,8 @@ export function BillingManagement({
                       </div>
                    </div>
                    <div className="flex gap-4">
-                      <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setDeleteStep(1)}>Back</Button>
-                      <Button className="flex-1 bg-blue-600 text-white rounded-xl h-12 uppercase font-bold text-[10px]" onClick={handleVerifyPassword}>Authorize Purge</Button>
+                      <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setDeleteStep(1)}>Back</Button>
+                      <Button className="flex-1 bg-blue-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleVerifyPassword}>Authorize Purge</Button>
                    </div>
                 </div>
               )}
@@ -654,15 +678,15 @@ export function BillingManagement({
               {deleteStep === 3 && (
                 <div className="space-y-8 animate-in zoom-in-95 duration-500">
                    <div className="flex flex-col items-center text-center gap-6">
-                      <div className="p-6 bg-red-50 rounded-full animate-pulse"><AlertTriangle className="h-14 w-14 text-red-600" /></div>
+                      <div className="p-6 bg-red-50 rounded-none animate-pulse"><AlertTriangle className="h-14 w-14 text-red-600" /></div>
                       <div className="space-y-2">
                          <h4 className="text-xl font-display font-black text-red-600 uppercase">Final Destruction Warning</h4>
                          <p className="text-xs font-bold text-slate-500 uppercase tracking-widest leading-relaxed px-6">This action cannot be undone. All node metadata will be permanently purged.</p>
                       </div>
                    </div>
                    <div className="flex gap-4 pt-4">
-                      <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Cancel</Button>
-                      <Button className="flex-1 bg-red-600 hover:bg-red-700 text-white rounded-xl h-12 uppercase font-black text-[10px] tracking-widest shadow-xl" onClick={handleFinalDelete}>Delete Permanently</Button>
+                      <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Cancel</Button>
+                      <Button className="flex-1 bg-red-600 hover:bg-red-700 text-white rounded-none h-12 uppercase font-black text-[10px] tracking-widest shadow-xl" onClick={handleFinalDelete}>Delete Permanently</Button>
                    </div>
                 </div>
               )}

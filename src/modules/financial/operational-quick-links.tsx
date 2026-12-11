@@ -83,9 +83,6 @@ export function OperationalQuickLinks({
       <div className="space-y-8 animate-in zoom-in-95 duration-500">
         <div className="flex justify-between items-center bg-white p-6 rounded-none shadow-xl border border-slate-100">
            <div className="flex items-center gap-6">
-              <Button variant="ghost" size="icon" onClick={() => setSelectedDocType(null)} className="rounded-none h-12 w-12 hover:bg-slate-100 group transition-all">
-                 <X className="h-6 w-6 text-slate-400 group-hover:text-red-500" />
-              </Button>
               <div className="flex flex-col">
                  <div className="flex items-center gap-2 mb-0.5">
                     <Badge className="bg-[#001F3D] text-white border-none text-[8px] font-black uppercase px-2 tracking-widest rounded-none">Operational_Node_Active</Badge>

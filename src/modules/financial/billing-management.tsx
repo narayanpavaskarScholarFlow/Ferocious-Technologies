@@ -670,16 +670,17 @@ export function BillingManagement({
 
           {/* SECTION 4: COMMERCIAL & SUMMARY MATRIX */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start no-print">
-             {/* Left Column: Commercial Terms (Expanded) */}
-             <div className="lg:col-span-7 h-full">
-                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6 h-full min-h-[500px]">
+             {/* Left Column: Commercial Terms & Bank Details */}
+             <div className="lg:col-span-7 space-y-8">
+                {/* COMMERCIAL TERMS */}
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6">
                    <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
                       <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
                       {!viewOnly && (
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/5" onClick={() => handleOpenTemplateManager('terms')}><Plus className="h-4 w-4" /></Button>
                       )}
                    </div>
-                   <div className="flex-1 space-y-4">
+                   <div className="space-y-4">
                       {!viewOnly && (
                         <Select onValueChange={(val) => applyTemplate('terms', val)}>
                            <SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner"><SelectValue placeholder="Identify Template..." /></SelectTrigger>
@@ -693,17 +694,31 @@ export function BillingManagement({
                       <Textarea 
                         readOnly={viewOnly} 
                         placeholder="Enter T&C node..." 
-                        className="flex-1 bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none h-full min-h-[350px]"
+                        className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none min-h-[150px]"
                         value={formData.terms || ''} 
                         onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))}
                       />
                    </div>
                 </Card>
+
+                {/* SETTLEMENT & BANK DETAILS */}
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6">
+                   <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                      <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Settlement & Bank Details</h3>
+                   </div>
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-4 text-[11px] font-medium text-slate-500 pl-4">
+                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Bank:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankName || '---'}</span></p>
+                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">A/C Node:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankAccountNumber || '---'}</span></p>
+                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">IFSC Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankIFSC || '---'}</span></p>
+                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">UPI Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankUPI || '---'}</span></p>
+                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
+                   </div>
+                </Card>
              </div>
 
              {/* Right Column: Billing Summary & Signature */}
-             <div className="lg:col-span-5 space-y-8 h-full flex flex-col">
-                <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between flex-1">
+             <div className="lg:col-span-5 space-y-8 flex flex-col">
+                <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between">
                    <div className="space-y-4">
                       <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
                       <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase">
@@ -736,7 +751,7 @@ export function BillingManagement({
                 </Card>
 
                 {/* AUTHORIZED SIGNATURE */}
-                <div className="flex flex-col items-center justify-end text-center min-w-[240px] space-y-2 pt-10 px-8">
+                <div className="flex flex-col items-center justify-end text-center min-w-[240px] space-y-2 pt-6 px-8">
                    {uiSettings.signatorySignature && (
                      <div className="h-16 w-32 mb-1 relative flex items-center justify-center">
                        <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
@@ -755,22 +770,6 @@ export function BillingManagement({
                 </div>
              </div>
           </div>
-
-          {/* SECTION 5: FOOTER INFORMATION */}
-          <footer className="pt-10 border-t-2 border-slate-100 flex flex-col md:flex-row justify-between gap-12 no-print">
-             <div className="space-y-6 max-w-lg">
-                <div className="flex items-center gap-3 border-l-4 border-slate-300 pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-400 tracking-widest">Settlement & Bank Details</h3>
-                </div>
-                <div className="grid grid-cols-2 gap-x-12 gap-y-3 text-[11px] font-medium text-slate-500">
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Bank:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankName || '---'}</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">A/C Node:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankAccountNumber || '---'}</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">IFSC Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankIFSC || '---'}</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">UPI Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankUPI || '---'}</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
-                </div>
-             </div>
-          </footer>
         </div>
       </div>
     );
@@ -974,7 +973,7 @@ export function BillingManagement({
                           value={passwordAttempt}
                           onChange={(e) => setPasswordAttempt(e.target.value)}
                         />
-                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 transition-colors">
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-50 transition-colors">
                           {showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
                       </div>

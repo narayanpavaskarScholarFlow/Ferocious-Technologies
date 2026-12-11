@@ -32,14 +32,14 @@ function Calendar({
         month: "space-y-2",
         month_caption: "flex justify-center pt-1 relative items-center mb-1",
         caption_label: "text-sm font-bold text-[#001F3D] uppercase tracking-widest",
-        nav: "absolute left-0 flex items-center gap-1 pl-1",
+        nav: "flex items-center",
         button_previous: cn(
           buttonVariants({ variant: "ghost" }),
-          "h-7 w-7 bg-transparent p-0 text-[#001F3D] hover:bg-slate-100 rounded-lg opacity-50 hover:opacity-100"
+          "h-7 w-7 bg-transparent p-0 text-[#001F3D] hover:bg-slate-100 rounded-lg opacity-50 hover:opacity-100 absolute left-1 z-10"
         ),
         button_next: cn(
           buttonVariants({ variant: "ghost" }),
-          "h-7 w-7 bg-transparent p-0 text-[#001F3D] hover:bg-slate-100 rounded-lg opacity-50 hover:opacity-100"
+          "h-7 w-7 bg-transparent p-0 text-[#001F3D] hover:bg-slate-100 rounded-lg opacity-50 hover:opacity-100 absolute right-1 z-10"
         ),
         month_grid: "w-full border-collapse",
         weekdays: "flex border-b border-slate-50 pb-0",

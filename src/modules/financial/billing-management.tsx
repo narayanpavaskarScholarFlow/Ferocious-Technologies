@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -681,10 +681,10 @@ export function BillingManagement({
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

@@ -286,6 +286,13 @@ export interface ProductMaster {
   finalProductScore?: number;
 }
 
+export interface BillingTemplate {
+  id: string;
+  name: string;
+  content: string;
+  type: 'note' | 'terms';
+}
+
 export interface BillingRecord {
   id: string;
   type: string;

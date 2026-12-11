@@ -315,6 +315,7 @@ export interface BillingRecord {
   notesList?: string[];
   termsList?: string[];
   revCharge?: 'Yes' | 'No';
+  address?: string;
   shipTo?: string;
   distanceEWay?: string;
   challanNo?: string;
@@ -501,6 +502,12 @@ export interface UISettings {
   sidebarAutoCollapse?: boolean;
   erpCompanyName?: string;
   erpTagline?: string;
+  erpAddress?: string;
+  erpGstNumber?: string;
+  erpPanNumber?: string;
+  erpContactNumber?: string;
+  erpEmail?: string;
+  erpWebsite?: string;
   billingTableSettings?: {
     colWidths: {
       description: number;

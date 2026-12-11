@@ -73,7 +73,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, deleteDocumentNonBlocking } from '@/firebase';
+import { useFirestore, deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 
 const CUSTOMER_TYPES = [
@@ -101,7 +101,6 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
   const [editingIdentityId, setEditingIdentityId] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   
-  // Delete States
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
@@ -165,15 +164,8 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
   const handleInputChange = (field: string, value: any) => {
     setNewIdentity(prev => {
       const updated = { ...prev, [field]: value };
-      
-      if (field === 'address' && updated.shippingSameAsBilling) {
-        updated.shippingAddress = value;
-      }
-      
-      if (field === 'shippingSameAsBilling' && value === true) {
-        updated.shippingAddress = updated.address;
-      }
-
+      if (field === 'address' && updated.shippingSameAsBilling) updated.shippingAddress = value;
+      if (field === 'shippingSameAsBilling' && value === true) updated.shippingAddress = updated.address;
       return updated;
     });
   };
@@ -182,12 +174,32 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     if (!file) return;
     setNewIdentity(prev => ({
       ...prev,
-      attachments: {
-        ...prev.attachments,
-        [type]: file.name
-      }
+      attachments: { ...prev.attachments, [type]: file.name }
     }));
     toast({ title: "Node Linked", description: `${file.name} acquisition synchronized.` });
+  };
+
+  const handleEditIdentity = (item: Customer) => {
+    setNewIdentity({
+      name: item.name,
+      gstNumber: item.gstNumber,
+      pan: item.pan || '',
+      contactPerson: item.contactPerson,
+      contactNumber: item.contactNumber,
+      email: item.email,
+      address: item.address,
+      shippingAddress: item.shippingAddress,
+      shippingSameAsBilling: item.shippingAddress === item.address,
+      customerType: item.type || 'Corporate',
+      city: item.city || '',
+      state: item.state || '',
+      pincode: item.pincode || '',
+      creditDays: item.creditDays || '30',
+      creditLimit: item.creditLimit || '0',
+      attachments: item.attachments || { gstCert: '', panCard: '', tradeLicense: '', nda: '' }
+    });
+    setEditingIdentityId(item.id);
+    setIsAddIdentityOpen(true);
   };
 
   const handleSaveIdentity = () => {
@@ -201,7 +213,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
       id, 
       name: newIdentity.name, 
       gstNumber: newIdentity.gstNumber.toUpperCase(), 
-      pan: newIdentity.pan.toUpperCase(),
+      pan: (newIdentity.pan || '').toUpperCase(),
       contactPerson: newIdentity.contactPerson, 
       contactNumber: newIdentity.contactNumber, 
       email: newIdentity.email,
@@ -238,6 +250,16 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     setShowDeletePassword(false);
     setIsDeleteDialogOpen(true);
   };
+
+  const selectedCustomerData = useMemo(() => {
+    if (!selectedCustomerId) return null;
+    return customers.find(c => c.id === selectedCustomerId) || null;
+  }, [selectedCustomerId, customers]);
+
+  const selectedIntel = useMemo(() => {
+    if (!selectedCustomerId) return null;
+    return customerIntelMap[selectedCustomerId];
+  }, [selectedCustomerId, customerIntelMap]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700 font-body">
@@ -290,7 +312,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
             {filteredItems.map(item => (
               <TableRow key={item.id} className="hover:bg-slate-50/50 h-20 group rounded-none">
                 <TableCell className="px-8 rounded-none" onClick={() => setSelectedCustomerId(item.id)}>
-                   <div className="flex flex-col"><span className="text-sm font-black text-[#001F3D] uppercase group-hover:text-primary">{item.name}</span><span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">ID: {item.id}</span></div>
+                   <div className="flex flex-col cursor-pointer"><span className="text-sm font-black text-[#001F3D] uppercase group-hover:text-primary">{item.name}</span><span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">ID: {item.id}</span></div>
                 </TableCell>
                 <TableCell><span className="text-[10px] font-bold text-slate-700 uppercase">{item.city || item.location}</span></TableCell>
                 <TableCell><span className="text-xs font-code font-bold text-slate-500 uppercase">{item.gstNumber || '---'}</span></TableCell>
@@ -300,10 +322,10 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                    <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                         <DropdownMenuItem onClick={() => setSelectedCustomerId(item.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
-                         <DropdownMenuItem onClick={() => { setEditingIdentityId(item.id); setIsAddIdentityOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setSelectedCustomerId(item.id); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditIdentity(item); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
                          <DropdownMenuSeparator />
-                         <DropdownMenuItem onClick={() => handleOpenDelete(item)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(item); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                       </DropdownMenuContent>
                    </DropdownMenu>
                 </TableCell>
@@ -313,16 +335,88 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
         </Table>
       </Card>
 
-      {/* ONBOARDING DIALOG */}
-      <Dialog open={isAddIdentityOpen} onOpenChange={setIsAddIdentityOpen}>
+      <Sheet open={!!selectedCustomerId} onOpenChange={(open) => !open && setSelectedCustomerId(null)}>
+        <SheetContent className="sm:max-w-[800px] p-0 border-none shadow-2xl bg-white flex flex-col h-screen font-body overflow-hidden">
+          {selectedCustomerData && (
+            <>
+              <SheetHeader className="p-10 bg-[#001F3D] text-white flex flex-row justify-between items-center shrink-0">
+                 <div className="flex items-center gap-6">
+                    <div className="h-20 w-20 rounded-none bg-white/10 flex items-center justify-center border-2 border-white/20 shadow-2xl backdrop-blur-md">
+                       <Building2 className="h-10 w-10 text-primary" />
+                    </div>
+                    <div>
+                       <SheetTitle className="text-3xl font-display font-black uppercase tracking-tight text-white leading-none mb-2">{selectedCustomerData.name}</SheetTitle>
+                       <SheetDescription className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/40">Identity Node: {selectedCustomerData.id}</SheetDescription>
+                    </div>
+                 </div>
+                 <div className="text-right">
+                    <p className="text-[10px] font-bold text-white/20 uppercase tracking-widest mb-1">Status Node</p>
+                    <Badge className="bg-emerald-500 text-white text-xl font-display font-black py-2 px-6 rounded-none">{selectedCustomerData.status || 'Active'}</Badge>
+                 </div>
+              </SheetHeader>
+
+              <ScrollArea className="flex-1">
+                 <div className="p-10 space-y-12 pb-32">
+                    <div className="grid grid-cols-2 gap-8">
+                       <Card className="p-8 bg-slate-50 border-none shadow-inner rounded-none space-y-6">
+                          <div className="flex items-center gap-3 text-primary"><DollarSign className="h-4 w-4" /><h4 className="text-[10px] font-black uppercase tracking-widest">Financial Yield</h4></div>
+                          <div className="space-y-4">
+                             <div className="flex justify-between items-end"><span className="text-[9px] font-bold text-slate-400 uppercase">PO Value</span><span className="text-2xl font-display font-bold text-slate-900">₹ {selectedIntel?.poVal.toLocaleString()}</span></div>
+                             <div className="flex justify-between items-center"><span className="text-[9px] font-bold text-slate-400 uppercase">Outstanding</span><span className="text-sm font-display font-black text-rose-600">₹ {selectedIntel?.outstanding.toLocaleString()}</span></div>
+                          </div>
+                       </Card>
+                       <Card className="p-8 bg-slate-50 border-none shadow-inner rounded-none space-y-6">
+                          <div className="flex items-center gap-3 text-indigo-600"><Target className="h-4 w-4" /><h4 className="text-[10px] font-black uppercase tracking-widest">Operational Sync</h4></div>
+                          <div className="space-y-6">
+                             <div className="flex justify-between items-end"><span className="text-[9px] font-bold text-slate-400 uppercase">Active Work Orders</span><span className="text-xl font-display font-bold text-primary">{selectedIntel?.activeWO}</span></div>
+                             <div className="flex justify-between items-end"><span className="text-[9px] font-bold text-slate-400 uppercase">Proposals</span><span className="text-xl font-display font-bold text-slate-700">{selectedIntel?.quotes}</span></div>
+                          </div>
+                       </Card>
+                    </div>
+
+                    <div className="space-y-6">
+                       <h3 className="text-xs font-bold uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-4">Account Profile</h3>
+                       <div className="grid grid-cols-1 gap-4 bg-slate-50 p-8 rounded-none">
+                          <div className="flex flex-col gap-1 border-b border-slate-200 pb-4">
+                             <span className="text-[9px] font-bold text-slate-400 uppercase">Primary Contact</span>
+                             <span className="text-sm font-black uppercase text-[#001F3D]">{selectedCustomerData.contactPerson}</span>
+                             <span className="text-xs font-bold text-slate-500">{selectedCustomerData.contactNumber}</span>
+                          </div>
+                          <div className="flex flex-col gap-1 border-b border-slate-200 pb-4">
+                             <span className="text-[9px] font-bold text-slate-400 uppercase">Network Identifier</span>
+                             <span className="text-sm font-bold text-slate-700">{selectedCustomerData.email}</span>
+                          </div>
+                          <div className="flex flex-col gap-1">
+                             <span className="text-[9px] font-bold text-slate-400 uppercase">Registered Address</span>
+                             <span className="text-xs font-medium text-slate-600 leading-relaxed uppercase">{selectedCustomerData.address}</span>
+                          </div>
+                       </div>
+                    </div>
+                 </div>
+              </ScrollArea>
+              <div className="absolute bottom-0 left-0 right-0 p-8 bg-white/80 backdrop-blur-md border-t border-slate-100 flex justify-end gap-4 z-50">
+                 <Button variant="ghost" className="h-12 px-8 rounded-none font-bold uppercase text-[9px] text-slate-400" onClick={() => setSelectedCustomerId(null)}>Exit Matrix</Button>
+                 <Button className="h-12 px-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[9px] shadow-xl" onClick={() => { handleEditIdentity(selectedCustomerData); setSelectedCustomerId(null); }}>Modify Identity</Button>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={isAddIdentityOpen} onOpenChange={(open) => {
+        setIsAddIdentityOpen(open);
+        if (!open) {
+          setEditingIdentityId(null);
+        }
+      }}>
         <DialogContent className="max-w-4xl h-[92vh] bg-white p-0 rounded-none flex flex-col gap-0 border-none">
           <DialogHeader className="p-8 bg-slate-50 border-b border-slate-100 flex flex-row justify-between items-center rounded-none">
              <div className="flex items-center gap-4">
                 <div className="p-3 bg-[#001F3D] text-white rounded-none">
-                   <UserPlus className="h-6 w-6" />
+                   {editingIdentityId ? <Edit2 className="h-6 w-6" /> : <UserPlus className="h-6 w-6" />}
                 </div>
                 <div>
-                   <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">NEW CUSTOMER ONBOARDING</DialogTitle>
+                   <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">{editingIdentityId ? 'MODIFY IDENTITY' : 'NEW CUSTOMER ONBOARDING'}</DialogTitle>
                    <DialogDescription className="text-[10px] font-bold uppercase text-slate-400 tracking-widest mt-1">Institutional Identity Profile Matrix</DialogDescription>
                 </div>
              </div>
@@ -341,7 +435,13 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                       <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">PAN Number</Label><Input className="h-12 bg-slate-50 border-none rounded-none uppercase font-code text-xs" value={newIdentity.pan} onChange={(e)=>handleInputChange('pan', e.target.value)} /></div>
                    </div>
 
-                   {/* ADDRESS MATRIX */}
+                   <div className="grid grid-cols-2 gap-6">
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Contact Person</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={newIdentity.contactPerson} onChange={(e)=>handleInputChange('contactPerson', e.target.value)} /></div>
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Contact Number</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={newIdentity.contactNumber} onChange={(e)=>handleInputChange('contactNumber', e.target.value)} /></div>
+                   </div>
+
+                   <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Network Email</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={newIdentity.email} onChange={(e)=>handleInputChange('email', e.target.value)} /></div>
+
                    <div className="space-y-6 pt-10 border-t border-slate-100">
                       <div className="flex items-center gap-3 mb-6">
                         <div className="h-1 w-8 bg-primary rounded-none" />
@@ -362,7 +462,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                           <div className="flex items-center justify-between px-1">
                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Shipping Address</Label>
                             <div className="flex items-center gap-3 bg-slate-50 px-3 py-1 border border-slate-100">
-                              <span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Shipping same as Billing</span>
+                              <span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Same as Billing</span>
                               <Switch 
                                 checked={newIdentity.shippingSameAsBilling}
                                 onCheckedChange={(v) => handleInputChange('shippingSameAsBilling', v)}
@@ -399,7 +499,6 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                       </div>
                    </div>
 
-                   {/* COMMERCIAL PROTOCOL */}
                    <div className="space-y-6 pt-10 border-t border-slate-100">
                       <div className="flex items-center gap-3 mb-6">
                         <div className="h-1 w-8 bg-primary rounded-none" />
@@ -417,7 +516,6 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                       </div>
                    </div>
 
-                   {/* ATTACHMENTS MATRIX */}
                    <div className="space-y-6 pt-10 border-t border-slate-100">
                       <div className="flex items-center gap-3 mb-8">
                         <div className="h-1 w-8 bg-primary rounded-none" />
@@ -471,9 +569,15 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
         </DialogContent>
       </Dialog>
 
-      {/* DELETE DIALOG */}
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none">
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
+        setIsDeleteDialogOpen(open);
+        if (!open) {
+          setShowDeletePassword(false);
+          setPasswordAttempt('');
+          setDeleteStep(1);
+        }
+      }}>
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none overflow-hidden">
            <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
               <Trash2 className="h-8 w-8" />
               <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>

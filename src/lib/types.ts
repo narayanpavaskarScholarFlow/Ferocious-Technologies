@@ -312,6 +312,8 @@ export interface BillingRecord {
   placeOfSupply?: string;
   vehicleNo?: string;
   terms?: string;
+  notesList?: string[];
+  termsList?: string[];
   revCharge?: 'Yes' | 'No';
   shipTo?: string;
   distanceEWay?: string;

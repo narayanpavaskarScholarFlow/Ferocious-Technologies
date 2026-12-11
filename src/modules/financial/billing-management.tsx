@@ -179,7 +179,8 @@ export function BillingManagement({
     number: '', status: 'Draft', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
     roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-    revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0
+    revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0,
+    notesList: [], termsList: []
   });
 
   const biMetrics = useMemo(() => {
@@ -238,7 +239,9 @@ export function BillingManagement({
       setEditingRecordId(record.id);
       setFormData({
         ...record,
-        isDiscountingActive: record.isDiscountingActive || (record.items || []).some(i => Number(i.discount || 0) > 0)
+        isDiscountingActive: record.isDiscountingActive || (record.items || []).some(i => Number(i.discount || 0) > 0),
+        notesList: record.notesList || [],
+        termsList: record.termsList || []
       });
     } else {
       setEditingRecordId(null);
@@ -263,7 +266,8 @@ export function BillingManagement({
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'amount', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-        revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0
+        revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0,
+        notesList: [], termsList: []
       });
     }
     setIsRecordFormOpen(true);
@@ -373,6 +377,37 @@ export function BillingManagement({
     setIsDeleteDialogOpen(false);
     setRecordToDelete(null);
     setDeleteStep(1);
+  };
+
+  // HANDLERS FOR NOTES AND TERMS
+  const handleAddNote = () => {
+    const list = [...(formData.notesList || [])];
+    list.push('');
+    setFormData(prev => ({ ...prev, notesList: list }));
+  };
+  const handleUpdateNote = (idx: number, val: string) => {
+    const list = [...(formData.notesList || [])];
+    list[idx] = val;
+    setFormData(prev => ({ ...prev, notesList: list }));
+  };
+  const handleRemoveNote = (idx: number) => {
+    const list = (formData.notesList || []).filter((_, i) => i !== idx);
+    setFormData(prev => ({ ...prev, notesList: list }));
+  };
+
+  const handleAddTerm = () => {
+    const list = [...(formData.termsList || [])];
+    list.push('');
+    setFormData(prev => ({ ...prev, termsList: list }));
+  };
+  const handleUpdateTerm = (idx: number, val: string) => {
+    const list = [...(formData.termsList || [])];
+    list[idx] = val;
+    setFormData(prev => ({ ...prev, termsList: list }));
+  };
+  const handleRemoveTerm = (idx: number) => {
+    const list = (formData.termsList || []).filter((_, i) => i !== idx);
+    setFormData(prev => ({ ...prev, termsList: list }));
   };
 
   return (
@@ -611,14 +646,64 @@ export function BillingManagement({
               </div>
             </Card>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:grid-cols-2">
-              <div className="lg:col-span-7 print:col-span-1">
-                 <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6 print:border-none print:shadow-none print:p-0">
-                    <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Institutional Terms</h3>
-                    <Textarea readOnly={viewOnly} className="min-h-[100px] bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-bold leading-relaxed print:bg-white print:p-0 print:min-h-0" value={formData.terms} onChange={(e)=>setFormData(prev => ({...prev, terms: e.target.value}))} />
-                 </Card>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 no-print">
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6">
+                <div className="flex justify-between items-center border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Notes</h3>
+                  {!viewOnly && <Button variant="ghost" size="sm" onClick={handleAddNote} className="h-8 text-[9px] font-black uppercase text-primary hover:bg-primary/5 rounded-none gap-2"><Plus className="h-3 w-3" /> New Note</Button>}
+                </div>
+                <div className="space-y-4">
+                   {(formData.notesList || []).map((note, idx) => (
+                     <div key={idx} className="flex gap-3 items-start group">
+                        <Textarea readOnly={viewOnly} placeholder="Enter quotation notes, delivery information, special instructions, thank you note, customer-specific remarks, or other commercial information." className="min-h-[80px] bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-bold leading-relaxed flex-1" value={note} onChange={(e) => handleUpdateNote(idx, e.target.value)} />
+                        {!viewOnly && <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 opacity-0 group-hover:opacity-100 transition-all" onClick={() => handleRemoveNote(idx)}><X className="h-3.5 w-3.5" /></Button>}
+                     </div>
+                   ))}
+                   {(!formData.notesList || formData.notesList.length === 0) && (
+                     <p className="text-[10px] text-slate-300 italic text-center py-4">No notes appended to matrix.</p>
+                   )}
+                </div>
+              </Card>
+
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6">
+                <div className="flex justify-between items-center border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Terms & Conditions</h3>
+                  {!viewOnly && <Button variant="ghost" size="sm" onClick={handleAddTerm} className="h-8 text-[9px] font-black uppercase text-primary hover:bg-primary/5 rounded-none gap-2"><Plus className="h-3 w-3" /> New Term</Button>}
+                </div>
+                <div className="space-y-4">
+                   {(formData.termsList || []).map((term, idx) => (
+                     <div key={idx} className="flex gap-3 items-start group">
+                        <Textarea readOnly={viewOnly} placeholder="Enter quotation Terms & Conditions." className="min-h-[80px] bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-bold leading-relaxed flex-1" value={term} onChange={(e) => handleUpdateTerm(idx, e.target.value)} />
+                        {!viewOnly && <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 opacity-0 group-hover:opacity-100 transition-all" onClick={() => handleRemoveTerm(idx)}><X className="h-3.5 w-3.5" /></Button>}
+                     </div>
+                   ))}
+                   {(!formData.termsList || formData.termsList.length === 0) && (
+                     <p className="text-[10px] text-slate-300 italic text-center py-4">No terms appended to matrix.</p>
+                   )}
+                </div>
+              </Card>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:grid-cols-1">
+              <div className="lg:col-span-7 hidden print:block space-y-8">
+                 {formData.notesList && formData.notesList.length > 0 && (
+                   <div className="space-y-2">
+                     <h3 className="text-[10px] font-black uppercase text-slate-400 border-b pb-1">Notes</h3>
+                     <ul className="list-disc pl-4 space-y-1">
+                       {formData.notesList.map((n, i) => <li key={i} className="text-[9px] text-slate-600 font-medium leading-relaxed">{n}</li>)}
+                     </ul>
+                   </div>
+                 )}
+                 {formData.termsList && formData.termsList.length > 0 && (
+                   <div className="space-y-2">
+                     <h3 className="text-[10px] font-black uppercase text-slate-400 border-b pb-1">Terms & Conditions</h3>
+                     <ul className="list-decimal pl-4 space-y-1">
+                       {formData.termsList.map((t, i) => <li key={i} className="text-[9px] text-slate-600 font-medium leading-relaxed">{t}</li>)}
+                     </ul>
+                   </div>
+                 )}
               </div>
-              <div className="lg:col-span-5 print:col-span-1">
+              <div className="lg:col-span-5 print:col-span-1 print:mt-10">
                  <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-none print:border-none print:shadow-none print:p-0">
                     <div className="space-y-4">
                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
@@ -654,6 +739,11 @@ export function BillingManagement({
                  </Card>
               </div>
             </div>
+
+            <div className="hidden print:grid grid-cols-2 gap-40 pt-24">
+              <div className="text-center border-t border-slate-900 pt-2"><p className="text-[9px] font-black uppercase text-[#001F3D]">Prepared By</p></div>
+              <div className="text-center border-t border-slate-900 pt-2"><p className="text-[9px] font-black uppercase text-[#001F3D]">Authorized Signatory</p></div>
+            </div>
           </div>
         </div>
       ) : (
@@ -678,7 +768,13 @@ export function BillingManagement({
           <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
             <Table>
               <TableHeader className="bg-slate-50 dark:bg-slate-900">
-                <TableRow className="hover:bg-transparent"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Node Identifier</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Net Value</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase w-24"></TableHead></TableRow>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="px-8 py-5 font-black text-[9px] uppercase">Node Identifier</TableHead>
+                  <TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead>
+                  <TableHead className="text-right font-black text-[9px] uppercase">Net Value</TableHead>
+                  <TableHead className="text-center font-black text-[9px] uppercase">State</TableHead>
+                  <TableHead className="text-right px-8 font-black text-[9px] uppercase w-24"></TableHead>
+                </TableRow>
               </TableHeader>
               <TableBody>{filteredRecords.map(r => (
                 <TableRow key={r.id} className="h-24 border-b border-slate-50 dark:border-border hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-all group">
@@ -692,10 +788,10 @@ export function BillingManagement({
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer rounded-none focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer rounded-none focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

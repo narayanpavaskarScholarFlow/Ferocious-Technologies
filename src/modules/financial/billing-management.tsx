@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -153,7 +154,7 @@ interface BillingManagementProps {
 }
 
 export function BillingManagement({ 
-  customers, vendors, records, orders, users, inventory, products, permissions, 
+  customers, vendors, records, orders, users, inventory, products = [], permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
   currentUser
 }: BillingManagementProps) {
@@ -187,11 +188,11 @@ export function BillingManagement({
     const targetKey = format(targetDate, 'yyyy-MM');
     const monthlyBillingTarget = uiSettings?.monthlyBillingTargets?.[targetKey] || 0;
     
-    const monthInvoices = records.filter(r => r.type === 'invoice' && isWithinInterval(parseISO(r.date), { start: mStart, end: mEnd }));
+    const monthInvoices = (records || []).filter(r => r.type === 'invoice' && isWithinInterval(parseISO(r.date), { start: mStart, end: mEnd }));
     const actualBillingAchieved = monthInvoices.reduce((sum, r) => sum + (r.amount || 0), 0);
     const achievementPercent = monthlyBillingTarget > 0 ? (actualBillingAchieved / monthlyBillingTarget) * 100 : 0;
     
-    const monthInward = records.filter(r => r.type === 'inward_payment' && isWithinInterval(parseISO(r.date), { start: mStart, end: mEnd }));
+    const monthInward = (records || []).filter(r => r.type === 'inward_payment' && isWithinInterval(parseISO(r.date), { start: mStart, end: mEnd }));
     const totalCollected = monthInward.reduce((acc, r) => acc + (r.amount || 0), 0);
     const collectionAchievement = actualBillingAchieved > 0 ? (totalCollected / actualBillingAchieved) * 100 : 100;
 
@@ -208,7 +209,7 @@ export function BillingManagement({
   }, [records, uiSettings?.monthlyBillingTargets]);
 
   const filteredRecords = useMemo(() => {
-    return records.filter(r => {
+    return (records || []).filter(r => {
       const isTab = r.type === activeTab;
       if (!isTab) return false;
       const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -246,7 +247,7 @@ export function BillingManagement({
       
       let finalNumber = `${prefix}-${Date.now().toString().slice(-4)}`;
       if (type === 'quotation') {
-        const fyQuotes = records.filter(r => r.type === 'quotation' && calculateFYNode(r.date) === fy);
+        const fyQuotes = (records || []).filter(r => r.type === 'quotation' && calculateFYNode(r.date) === fy);
         const lastNum = fyQuotes.reduce((max, r) => {
           const parts = r.number.split('/');
           const seq = parseInt(parts[parts.length - 1]) || 0;
@@ -476,18 +477,26 @@ export function BillingManagement({
                           <div className="space-y-2">
                              <div className="print:hidden">
                                <Select disabled={viewOnly} value={item.productId} onValueChange={(pId) => {
-                                 const p = products.find(x => x.id === pId);
-                                 handleUpdateItemField(idx, 'productId', pId);
-                                 handleUpdateItemField(idx, 'description', p?.name || '');
-                                 handleUpdateItemField(idx, 'hsn', p?.hsn || '');
-                                 handleUpdateItemField(idx, 'price', p?.saleRate || 0);
-                                 handleUpdateItemField(idx, 'gstRate', p?.gstRate || 18);
-                                 handleUpdateItemField(idx, 'unit', p?.uom || 'Nos');
+                                 const p = (products || []).find(x => x.id === pId);
+                                 if (p) {
+                                   handleUpdateItemField(idx, 'productId', pId);
+                                   handleUpdateItemField(idx, 'description', p.name);
+                                   handleUpdateItemField(idx, 'hsn', p.hsn);
+                                   handleUpdateItemField(idx, 'price', p.saleRate);
+                                   handleUpdateItemField(idx, 'gstRate', p.gstRate);
+                                   handleUpdateItemField(idx, 'unit', p.uom || 'Nos');
+                                 }
                                }}>
                                  <SelectTrigger className="border-none bg-slate-50 dark:bg-slate-900 h-10 text-[10px] font-black uppercase rounded-none focus:ring-primary/20 shadow-inner">
                                    <SelectValue placeholder="Identify Product Node..." />
                                  </SelectTrigger>
-                                 <SelectContent className="rounded-none">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)}</SelectContent>
+                                 <SelectContent className="rounded-none">
+                                   {(products || []).length > 0 ? (
+                                      products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)
+                                   ) : (
+                                      <div className="p-4 text-center text-[10px] font-bold uppercase text-slate-400">No Products Discovered</div>
+                                   )}
+                                 </SelectContent>
                                </Select>
                              </div>
                              <div className="hidden print:block text-[9px] font-black uppercase text-[#001F3D]">{item.description}</div>

@@ -170,13 +170,11 @@ export function BillingManagement({
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
 
-  // TEMPLATE MANAGEMENT STATES
   const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
   const [isTemplateManagerOpen, setIsTemplateManagerOpen] = useState(false);
   const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
 
-  // SECURE PURGE PROTOCOL STATES
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
@@ -388,7 +386,6 @@ export function BillingManagement({
     setDeleteStep(1);
   };
 
-  // TEMPLATE MANAGEMENT HANDLERS
   const handleOpenTemplateManager = (type: 'note' | 'terms', templateId?: string) => {
     if (templateId) {
       const existing = allTemplates?.find(t => t.id === templateId);
@@ -458,65 +455,99 @@ export function BillingManagement({
              </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:grid-cols-3">
-            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none print:border-none print:shadow-none print:p-0">
-               <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6 print:text-[8px]">Customer Identification</h3>
-               <div className="grid grid-cols-1 gap-4 print:block">
-                  <div className="flex flex-col gap-2 print:hidden">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Account M/S.<span className="text-red-500">*</span></Label>
+          {/* PROFESSIONAL QUOTATION HEADER */}
+          <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none grid grid-cols-1 md:grid-cols-2 gap-12 print:border-none print:shadow-none print:p-0 print:gap-20">
+            {/* Left Side: Company & Customer Details */}
+            <div className="space-y-10">
+              {/* Institutional Details */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Issuer: {uiSettings.erpCompanyName || 'DATUM AXIS'}</h3>
+                </div>
+                <div className="text-[11px] text-slate-600 space-y-1 font-medium">
+                  <p className="uppercase leading-relaxed">{uiSettings.erpAddress || 'Plot No. 45, Phase II, Industrial Estate, Pune, MH 411026'}</p>
+                  <div className="grid grid-cols-2 gap-4 mt-2">
+                    <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-1">GSTIN:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpGstNumber || '27AAAAF0000A1Z5'}</span></p>
+                    <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-1">PAN:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpPanNumber || '---'}</span></p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-1">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '+91 98765 43210'}</span></p>
+                    <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-1">Email:</span> <span className="text-primary font-bold lowercase">{uiSettings.erpEmail || 'contact@datum-axis.com'}</span></p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer Master Details */}
+              <div className="space-y-4 pt-6 border-t border-slate-100">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Bill To Account:</h3>
+                </div>
+                <div className="text-[11px] text-slate-600 space-y-1 font-medium">
+                  <div className="flex items-center gap-3 mb-2 print:hidden">
                     <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { 
                       const c = customers.find(x => x.id === id); 
                       setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '' })); 
                     }}>
-                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase shadow-none">
-                        <SelectValue placeholder="Identify Account..." />
+                      <SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-xs font-black uppercase shadow-none w-full">
+                        <SelectValue placeholder="Identify Account Matrix..." />
                       </SelectTrigger>
                       <SelectContent className="rounded-none">
                         {customers.map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="hidden print:block text-sm font-black uppercase text-[#001F3D] mb-2">{formData.customerName}</div>
-                  <div className="flex flex-col gap-2 print:hidden">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Billing Address</Label>
-                    <Textarea readOnly={viewOnly} className="bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs min-h-[60px] resize-none" value={formData.address || ''} onChange={(e)=>setFormData(prev => ({...prev, address: e.target.value}))} />
-                  </div>
-                  <div className="hidden print:block text-[9px] text-slate-600 leading-relaxed mb-4">{formData.address}</div>
-               </div>
-            </Card>
+                  <p className="font-black text-sm text-[#001F3D] uppercase">{formData.customerName || 'IDENTIFY CUSTOMER ACCOUNT'}</p>
+                  <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-1">GSTIN Node:</span> <span className="text-[#001F3D] font-bold">{formData.gstNumber || '---'}</span></p>
+                  <p className="uppercase leading-relaxed pt-1">{formData.address || 'Account billing address required.'}</p>
+                </div>
+              </div>
+            </div>
 
-            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none print:border-none print:shadow-none print:p-0">
-               <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6 print:text-[8px]">Shipping Address Matrix</h3>
-               <div className="grid grid-cols-1 gap-4 print:block">
-                  <div className="flex flex-col gap-2 print:hidden">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Dispatch Destination</Label>
-                    <Textarea readOnly={viewOnly} placeholder="Auto-pulled from master..." className="bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs min-h-[160px] resize-none shadow-inner" value={formData.shipTo || ''} onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} />
+            {/* Right Side: Document info & Shipping */}
+            <div className="space-y-10">
+              {/* Document Registry info */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Document Node Registry</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-y-3 text-[11px] font-medium border border-slate-100 p-5 bg-slate-50/50">
+                  <span className="text-slate-400 uppercase font-black text-[9px]">Quotation ID:</span>
+                  <span className="text-[#001F3D] font-black font-code">{formData.number}</span>
+                  
+                  <span className="text-slate-400 uppercase font-black text-[9px]">Execution Date:</span>
+                  <div className="print:hidden">
+                    <DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-7 border-none bg-white font-bold" />
                   </div>
-                  <div className="hidden print:block text-[9px] text-slate-600 leading-relaxed uppercase">{formData.shipTo}</div>
-               </div>
-            </Card>
+                  <span className="hidden print:inline text-[#001F3D] font-black">{formData.date}</span>
 
-            <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none print:border-none print:shadow-none print:p-0">
-               <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6 print:text-[8px]">Document Metadata</h3>
-               <div className="grid grid-cols-1 gap-6 print:block print:space-y-4">
-                  <div className="flex flex-col gap-2 print:hidden">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Doc. Number</Label>
-                    <Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold text-center" value={formData.number} />
+                  <span className="text-slate-400 uppercase font-black text-[9px]">Valid Until:</span>
+                  <div className="print:hidden">
+                    <DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} placeholder="SELECT VALIDITY" className="h-7 border-none bg-blue-50/50 font-black text-primary" />
                   </div>
-                  <div className="flex flex-col gap-2 print:hidden">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Execution Date</Label>
-                    <DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 rounded-none" />
+                  <span className="hidden print:inline text-primary font-black">{formData.dueDate || '---'}</span>
+                </div>
+              </div>
+
+              {/* Shipping Address Hub */}
+              <div className="space-y-4 pt-6 border-t border-slate-100">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Dispatch Destination:</h3>
+                </div>
+                <div className="text-[11px] text-slate-600 space-y-3 font-medium">
+                  <div className="print:hidden">
+                    <Textarea 
+                      readOnly={viewOnly} 
+                      placeholder="Identified shipping node..." 
+                      className="bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[11px] min-h-[100px] resize-none shadow-inner leading-relaxed uppercase" 
+                      value={formData.shipTo || ''} 
+                      onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} 
+                    />
                   </div>
-                  <div className="flex flex-col gap-2">
-                    <Label className="text-[10px] font-black uppercase text-slate-400 print:text-[8px]">Validity Protocol</Label>
-                    <div className="print:hidden">
-                      <DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} placeholder="SELECT VALIDITY DATE" className="h-10 rounded-none border-primary/20 bg-blue-50/50" />
-                    </div>
-                    <div className="hidden print:block text-[10px] font-bold text-primary font-code">{formData.dueDate || '---'}</div>
-                  </div>
-               </div>
-            </Card>
-          </div>
+                  <p className="hidden print:block text-[10px] text-[#001F3D] font-bold uppercase leading-relaxed">{formData.shipTo || 'IDENTIFY SHIPPING DESTINATION'}</p>
+                </div>
+              </div>
+            </div>
+          </Card>
 
           <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none overflow-hidden print:border-none print:shadow-none">
             <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 print:bg-slate-100">
@@ -669,7 +700,6 @@ export function BillingManagement({
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 no-print">
-            {/* NOTES TEMPLATE HUB */}
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6">
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-l-4 border-primary pl-4">
@@ -713,7 +743,6 @@ export function BillingManagement({
               </div>
             </Card>
 
-            {/* TERMS & CONDITIONS TEMPLATE HUB */}
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6">
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-l-4 border-primary pl-4">
@@ -865,67 +894,119 @@ export function BillingManagement({
     );
   };
 
+  const AnalyticsView = () => (
+    <div className="space-y-6 animate-in fade-in duration-500 px-2">
+      <div className="flex justify-end items-center gap-4 mb-2">
+         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Protocol Active: {format(new Date(), 'dd MMM yyyy')}</span>
+         <Button className="h-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest gap-2">
+            Refresh Hub <RefreshCw className="h-3.5 w-3.5" />
+         </Button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+         <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Sales Performance</p>
+            <p className="text-4xl font-display font-black text-[#001F3D]">₹ {biMetrics.actualBillingAchieved.toLocaleString()}</p>
+            <div className="h-2 bg-slate-50 rounded-none overflow-hidden">
+               <div className="h-full bg-emerald-500" style={{ width: biMetrics.achievementPercent > 0 ? `${Math.min(biMetrics.achievementPercent, 100)}%` : '0%' }} />
+            </div>
+         </Card>
+
+         <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Collection Efficiency</p>
+            <p className="text-4xl font-display font-black text-[#001F3D]">{biMetrics.collectionAchievement.toFixed(1)}%</p>
+            <div className="h-2 bg-slate-50 rounded-none overflow-hidden">
+               <div className="h-full bg-blue-500" style={{ width: `${Math.min(biMetrics.collectionAchievement, 100)}%` }} />
+            </div>
+         </Card>
+
+         <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-none flex flex-col justify-between group overflow-hidden">
+            <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 0)', backgroundSize: '30px 30px' }} />
+            <div className="space-y-4 relative z-10">
+               <div className="flex justify-between items-center"><p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em]">Institutional Health</p><p className="text-xl font-display font-black text-emerald-400">{biMetrics.healthScore}%</p></div>
+               <div className="flex justify-between items-center"><p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em]">Target Yield</p><p className="text-xl font-display font-black text-blue-400">₹ {biMetrics.monthlyBillingTarget.toLocaleString()}</p></div>
+            </div>
+         </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+         <Card className="p-10 bg-white border-slate-200 shadow-xl rounded-none h-64 flex flex-col items-center justify-center opacity-20">
+            <Target className="h-12 w-12 mb-4" />
+            <p className="text-[10px] font-bold uppercase tracking-widest">Receivables Matrix Idle</p>
+         </Card>
+         <Card className="p-10 bg-white border-slate-200 shadow-xl rounded-none h-64 flex flex-col items-center justify-center opacity-20">
+            <TrendingUp className="h-12 w-12 mb-4" />
+            <p className="text-[10px] font-bold uppercase tracking-widest">Revenue Pipeline Synchronizing...</p>
+         </Card>
+      </div>
+    </div>
+  );
+
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700 font-body">
       {isRecordFormOpen ? <FullPageEditor /> : (
         <div className="space-y-8">
-          <div className="flex justify-between items-end gap-4 px-2">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Matrix Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocols</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status === 'Draft' || r.status === 'Pending').length}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Average Yield</p><p className="text-2xl font-display font-black text-blue-500">₹ {filteredRecords.length > 0 ? (filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0) / filteredRecords.length).toFixed(0) : 0}</p></Card>
+          {activeTab === 'dashboard' ? <AnalyticsView /> : (
+            <div className="space-y-8">
+              <div className="flex justify-between items-end gap-4 px-2">
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
+                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
+                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Matrix Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
+                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocols</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status === 'Draft' || r.status === 'Pending').length}</p></Card>
+                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Average Yield</p><p className="text-2xl font-display font-black text-blue-500">₹ {filteredRecords.length > 0 ? (filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0) / filteredRecords.length).toFixed(0) : 0}</p></Card>
+                  </div>
+                  <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8 transition-all hover:scale-[1.02]" onClick={() => handleOpenForm(activeTab)}>
+                    <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
+                  </Button>
               </div>
-              <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8 transition-all hover:scale-[1.02]" onClick={() => handleOpenForm(activeTab)}>
-                <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
-              </Button>
-          </div>
 
-          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4 no-print">
-              <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH LEDGER NODE..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase shadow-inner" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
-              <Button variant="outline" className="h-12 px-8 rounded-none font-bold uppercase text-[9px] tracking-widest border-slate-100 bg-white hover:bg-slate-50 gap-2"><Filter className="h-4 w-4" /> Filter Matrix</Button>
-          </Card>
+              <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4 no-print">
+                  <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH LEDGER NODE..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase shadow-inner" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+                  <Button variant="outline" className="h-12 px-8 rounded-none font-bold uppercase text-[9px] tracking-widest border-slate-100 bg-white hover:bg-slate-50 gap-2"><Filter className="h-4 w-4" /> Filter Matrix</Button>
+              </Card>
 
-          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
-            <Table>
-              <TableHeader className="bg-slate-50 dark:bg-slate-900">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-8 py-5 font-black text-[9px] uppercase">Node Identifier</TableHead>
-                  <TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead>
-                  <TableHead className="text-right font-black text-[9px] uppercase">Net Value</TableHead>
-                  <TableHead className="text-center font-black text-[9px] uppercase">State</TableHead>
-                  <TableHead className="text-right px-8 font-black text-[9px] uppercase w-24"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>{filteredRecords.map(r => (
-                <TableRow key={r.id} className="h-24 border-b border-slate-50 dark:border-border hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-all group">
-                  <TableCell className="px-8" onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }}>
-                    <div className="flex flex-col cursor-pointer"><span className="text-sm font-black text-primary font-code">{r.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{r.date}</span></div>
-                  </TableCell>
-                  <TableCell onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }}><span className="text-[15px] font-black text-[#001F3D] dark:text-white uppercase tracking-tight group-hover:text-primary transition-colors cursor-pointer">{r.customerName}</span></TableCell>
-                  <TableCell className="text-right font-display font-black text-lg px-6">₹ {r.amount?.toLocaleString()}</TableCell>
-                  <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-5 py-1.5 rounded-none border-slate-100">{r.status}</Badge></TableCell>
-                  <TableCell className="text-right px-8">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 10); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}</TableBody>
-            </Table>
-            {filteredRecords.length === 0 && (
-              <div className="py-20 text-center opacity-10 flex flex-col items-center justify-center scale-125">
-                 <Archive className="h-16 w-16 mb-4" />
-                 <p className="text-lg font-display font-black uppercase tracking-widest">Matrix Ledger Null</p>
-              </div>
-            )}
-          </Card>
+              <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
+                <Table>
+                  <TableHeader className="bg-slate-50 dark:bg-slate-900">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="px-8 py-5 font-black text-[9px] uppercase">Node Identifier</TableHead>
+                      <TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead>
+                      <TableHead className="text-right font-black text-[9px] uppercase">Net Value</TableHead>
+                      <TableHead className="text-center font-black text-[9px] uppercase">State</TableHead>
+                      <TableHead className="text-right px-8 font-black text-[9px] uppercase w-24"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>{filteredRecords.map(r => (
+                    <TableRow key={r.id} className="h-24 border-b border-slate-50 dark:border-border hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-all group">
+                      <TableCell className="px-8" onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }}>
+                        <div className="flex flex-col cursor-pointer"><span className="text-sm font-black text-primary font-code">{r.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{r.date}</span></div>
+                      </TableCell>
+                      <TableCell onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }}><span className="text-[15px] font-black text-[#001F3D] dark:text-white uppercase tracking-tight group-hover:text-primary transition-colors cursor-pointer">{r.customerName}</span></TableCell>
+                      <TableCell className="text-right font-display font-black text-lg px-6">₹ {r.amount?.toLocaleString()}</TableCell>
+                      <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-5 py-1.5 rounded-none border-slate-100">{r.status}</Badge></TableCell>
+                      <TableCell className="text-right px-8">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 10); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}</TableBody>
+                </Table>
+                {filteredRecords.length === 0 && (
+                  <div className="py-20 text-center opacity-10 flex flex-col items-center justify-center scale-125">
+                     <Archive className="h-16 w-16 mb-4" />
+                     <p className="text-lg font-display font-black uppercase tracking-widest">Matrix Ledger Null</p>
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
         </div>
       )}
 

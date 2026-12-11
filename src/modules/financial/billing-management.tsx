@@ -169,7 +169,7 @@ export function BillingManagement({
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
-    number: '', status: 'Pending', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
+    number: '', status: 'Draft', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
     roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0
@@ -236,7 +236,6 @@ export function BillingManagement({
       const today = new Date().toISOString().split('T')[0];
       const fy = calculateFYNode(today);
       
-      // Auto-generate sequential number for new quotations
       let finalNumber = `${prefix}-${Date.now().toString().slice(-4)}`;
       if (type === 'quotation') {
         const fyQuotes = records.filter(r => r.type === 'quotation' && calculateFYNode(r.date) === fy);
@@ -250,8 +249,8 @@ export function BillingManagement({
 
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: today,
-        number: finalNumber, status: 'Pending', 
-        items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
+        number: finalNumber, status: 'Draft', 
+        items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'amount', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0
@@ -283,10 +282,8 @@ export function BillingManagement({
       toast({ variant: "destructive", title: "Session Protocol Error", description: "Identity not identified for authorization." });
       return;
     }
-
     const isMasterAdmin = currentUser.toLowerCase() === 'master admin';
     let isMatch = false;
-
     if (isMasterAdmin) {
       isMatch = passwordAttempt === 'admin123';
     } else {
@@ -295,12 +292,8 @@ export function BillingManagement({
         isMatch = passwordAttempt === activeUser.password || (!activeUser.password && passwordAttempt === 'user123');
       }
     }
-
-    if (isMatch) {
-      setDeleteStep(3);
-    } else {
-      toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect Password" });
-    }
+    if (isMatch) setDeleteStep(3);
+    else toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect Password" });
   };
 
   const handleFinalDelete = () => {
@@ -313,24 +306,56 @@ export function BillingManagement({
   };
 
   const FullPageEditor = () => {
-    const totalQuotationVal = useMemo(() => {
-      return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
+    const totalTaxableValue = useMemo(() => {
+      return (formData.items || []).reduce((acc, i) => acc + (Number(i.qty) * Number(i.price) - Number(i.discount || 0)), 0);
     }, [formData.items]);
 
-    const totalTax = useMemo(() => {
-      return (formData.items || []).reduce((acc, i) => acc + ((i.total || 0) * (i.gstRate/100)), 0);
+    const totalTaxLiability = useMemo(() => {
+      return (formData.items || []).reduce((acc, i) => {
+        const lineTaxable = (Number(i.qty) * Number(i.price) - Number(i.discount || 0));
+        return acc + (lineTaxable * (Number(i.gstRate || 0) / 100));
+      }, 0);
     }, [formData.items]);
 
-    const grandTotal = useMemo(() => {
-      let total = totalQuotationVal + totalTax;
-      total += (formData.additionalCharges || 0);
-      total += (formData.tcsAmount || 0);
-      total -= (formData.discountTotal || 0);
+    const netMatrixValue = useMemo(() => {
+      let total = totalTaxableValue + totalTaxLiability;
+      total += (Number(formData.additionalCharges) || 0);
+      total += (Number(formData.tcsAmount) || 0);
+      total -= (Number(formData.discountTotal) || 0);
       if (formData.isRoundOffActive) {
         return Math.round(total);
       }
       return total;
-    }, [totalQuotationVal, totalTax, formData.additionalCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+    }, [totalTaxableValue, totalTaxLiability, formData.additionalCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+
+    const handleAddItemNode = () => {
+      const newItems = [...(formData.items || [])];
+      newItems.push({ 
+        id: Date.now().toString(), 
+        description: '', 
+        hsn: '', 
+        qty: 1, 
+        unit: 'Nos', 
+        price: 0, 
+        discount: 0, 
+        discountType: 'amount', 
+        gstRate: 18, 
+        total: 0 
+      });
+      setFormData({ ...formData, items: newItems });
+    };
+
+    const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
+      const newItems = [...(formData.items || [])];
+      const item = { ...newItems[idx], [field]: value };
+      
+      const lineTaxable = (Number(item.qty) * Number(item.price) - Number(item.discount || 0));
+      const lineTax = lineTaxable * (Number(item.gstRate || 0) / 100);
+      item.total = lineTaxable + lineTax;
+      
+      newItems[idx] = item;
+      setFormData({ ...formData, items: newItems });
+    };
 
     return (
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:p-0">
@@ -358,14 +383,11 @@ export function BillingManagement({
         </div>
 
         <div className="max-w-[1400px] mx-auto w-full p-6 space-y-6 print:p-0 print:max-w-none">
-          {/* PRINT HEADER */}
           <div className="hidden print:flex justify-between items-start border-b-2 border-[#001F3D] pb-8 mb-10">
              <div className="space-y-1">
                 <h1 className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tighter">DATUM AXIS</h1>
                 <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em]">Precision Tool Room & VMC Solutions</p>
-                <div className="text-[8px] font-bold text-slate-400 mt-2">
-                   Plot No. 45, Phase II, Industrial Estate, Pune, MH 411026
-                </div>
+                <div className="text-[8px] font-bold text-slate-400 mt-2">Plot No. 45, Phase II, Industrial Estate, Pune, MH 411026</div>
              </div>
              <div className="text-right">
                 <h2 className="text-4xl font-display font-black text-[#001F3D] uppercase tracking-tight">{formData.type?.replace('_', ' ')}</h2>
@@ -386,7 +408,7 @@ export function BillingManagement({
                       const c = customers.find(x => x.id === id); 
                       setFormData({ ...formData, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '' }); 
                     }}>
-                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase">
+                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase shadow-none">
                         <SelectValue placeholder="Identify Account..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -395,17 +417,12 @@ export function BillingManagement({
                     </Select>
                   </div>
                   <div className="hidden print:block text-sm font-black uppercase text-[#001F3D] mb-2">{formData.customerName}</div>
-                  
                   <div className="md:col-span-1 flex items-start pt-2 print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Address Matrix</Label></div>
                   <div className="md:col-span-2 print:hidden"><Textarea readOnly={viewOnly} className="bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs min-h-[60px]" value={formData.address || ''} onChange={(e)=>setFormData({...formData, address: e.target.value})} /></div>
                   <div className="hidden print:block text-[9px] text-slate-600 leading-relaxed mb-4">{formData.address}</div>
-
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">GSTIN / PAN</Label></div>
                   <div className="md:col-span-2 print:flex print:gap-4">
-                    <div className="print:flex print:flex-col">
-                      <span className="hidden print:block text-[7px] font-bold text-slate-400 uppercase">GSTIN</span>
-                      <Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-black uppercase print:bg-white print:p-0 print:h-auto" value={formData.gstNumber} />
-                    </div>
+                    <Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-black uppercase print:bg-white print:p-0 print:h-auto" value={formData.gstNumber} />
                   </div>
                </div>
             </Card>
@@ -416,11 +433,10 @@ export function BillingManagement({
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Doc. Number<span className="text-red-500">*</span></Label></div>
                   <div className="md:col-span-2 print:hidden"><Input readOnly className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold text-center" value={formData.number} /></div>
                   <div className="md:col-span-1 print:hidden"><DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData({...formData, date: val})} className="h-10" /></div>
-                  
                   <div className="md:col-span-1 flex items-center print:hidden"><Label className="text-[10px] font-black uppercase text-slate-400">Status Node</Label></div>
                   <div className="md:col-span-3 print:hidden">
                     <Select disabled={viewOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
-                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-xs font-bold uppercase shadow-none"><SelectValue /></SelectTrigger>
                       <SelectContent className="rounded-none">
                         <SelectItem value="Draft">Draft Protocol</SelectItem>
                         <SelectItem value="Authorized">Authorized Node</SelectItem>
@@ -432,7 +448,7 @@ export function BillingManagement({
             </Card>
           </div>
 
-          <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none overflow-hidden print:border-none print:shadow-none print:rounded-none">
+          <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none overflow-hidden print:border-none print:shadow-none">
             <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 print:bg-slate-100">
               <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Product / Service Execution Matrix</h3>
             </div>
@@ -441,56 +457,67 @@ export function BillingManagement({
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
                     <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
-                    <th className="py-3 px-4 border-r dark:border-border">IDENTITY</th>
+                    <th className="py-3 px-4 border-r dark:border-border min-w-[300px]">PRODUCT / SERVICE IDENTITY</th>
                     <th className="py-3 px-4 w-32 border-r dark:border-border">HSN/SAC</th>
-                    <th className="py-3 px-4 w-24 text-center border-r dark:border-border">QTY.</th>
+                    <th className="py-3 px-4 w-20 text-center border-r dark:border-border">QTY.</th>
+                    <th className="py-3 px-4 w-20 text-center border-r dark:border-border">UOM</th>
                     <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
-                    <th className="py-3 px-4 w-40 text-center border-r dark:border-border">TAX (IGST)</th>
+                    <th className="py-3 px-4 w-32 text-center border-r dark:border-border">DISCOUNT</th>
+                    <th className="py-3 px-4 w-32 text-center border-r dark:border-border">TAX (GST)</th>
                     <th className="py-3 px-4 w-32 text-right">TOTAL</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(formData.items || []).map((item, idx) => (
-                    <tr key={item.id} className="border-b border-slate-100 dark:border-border hover:bg-slate-50/50 print:h-auto">
+                    <tr key={item.id} className="border-b border-slate-100 dark:border-border hover:bg-slate-50/50">
                       <td className="text-center py-4 border-r dark:border-border text-[10px] font-bold text-slate-400 print:py-2 print:text-[8px]">{idx + 1}</td>
-                      <td className="p-0 border-r dark:border-border print:p-2">
-                        <div className="print:hidden">
-                          <Select disabled={viewOnly} value={item.productId} onValueChange={(pId) => {
-                            const p = products.find(x => x.id === pId);
-                            const newItems = [...(formData.items || [])];
-                            newItems[idx] = { ...newItems[idx], productId: pId, description: p?.name || '', hsn: p?.hsn || '', price: p?.saleRate || 0, gstRate: p?.gstRate || 18, total: (newItems[idx].qty || 1) * (p?.saleRate || 0) };
-                            setFormData({...formData, items: newItems});
-                          }}>
-                            <SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-bold uppercase rounded-none focus:ring-0 shadow-none">
-                              <SelectValue placeholder="Select Node..." />
-                            </SelectTrigger>
-                            <SelectContent>{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase">{p.name}</SelectItem>)}</SelectContent>
-                          </Select>
+                      <td className="p-4 border-r dark:border-border">
+                        <div className="space-y-2">
+                           <div className="print:hidden">
+                             <Select disabled={viewOnly} value={item.productId} onValueChange={(pId) => {
+                               const p = products.find(x => x.id === pId);
+                               handleUpdateItemField(idx, 'productId', pId);
+                               handleUpdateItemField(idx, 'description', p?.name || '');
+                               handleUpdateItemField(idx, 'hsn', p?.hsn || '');
+                               handleUpdateItemField(idx, 'price', p?.saleRate || 0);
+                               handleUpdateItemField(idx, 'gstRate', p?.gstRate || 18);
+                               handleUpdateItemField(idx, 'unit', p?.uom || 'Nos');
+                             }}>
+                               <SelectTrigger className="border-none bg-slate-50 dark:bg-slate-900 h-10 text-[10px] font-black uppercase rounded-none focus:ring-primary/20 shadow-inner">
+                                 <SelectValue placeholder="Identify Product Node..." />
+                               </SelectTrigger>
+                               <SelectContent className="rounded-none">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase">{p.name}</SelectItem>)}</SelectContent>
+                             </Select>
+                           </div>
+                           <div className="hidden print:block text-[9px] font-black uppercase text-[#001F3D]">{item.description}</div>
+                           <Textarea 
+                             readOnly={viewOnly}
+                             placeholder="Item Notes / Technical Specifications..." 
+                             className="min-h-[60px] bg-transparent border-slate-100 dark:border-border rounded-none text-[9px] font-medium leading-relaxed resize-none shadow-none print:hidden" 
+                             value={item.note || ''} 
+                             onChange={(e) => handleUpdateItemField(idx, 'note', e.target.value)}
+                           />
+                           <div className="hidden print:block text-[8px] text-slate-500 italic mt-1">{item.note}</div>
                         </div>
-                        <div className="hidden print:block text-[9px] font-black uppercase text-[#001F3D]">{item.description}</div>
                       </td>
-                      <td className="border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code print:h-auto print:text-[8px]" value={item.hsn} /></td>
-                      <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-bold print:h-auto print:text-[8px]" value={item.qty} onChange={(e)=>{
-                         const newItems = [...(formData.items || [])];
-                         newItems[idx].qty = Number(e.target.value);
-                         newItems[idx].total = Number(e.target.value) * newItems[idx].price;
-                         setFormData({...formData, items: newItems});
-                      }} /></td>
-                      <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-bold print:h-auto print:text-[8px]" value={item.price} onChange={(e)=>{
-                         const newItems = [...(formData.items || [])];
-                         newItems[idx].price = Number(e.target.value);
-                         newItems[idx].total = Number(e.target.value) * newItems[idx].qty;
-                         setFormData({...formData, items: newItems});
-                      }} /></td>
+                      <td className="border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code print:text-[8px]" value={item.hsn} /></td>
+                      <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black print:text-[8px]" value={item.qty} onChange={(e) => handleUpdateItemField(idx, 'qty', e.target.value)} /></td>
+                      <td className="border-r dark:border-border">
+                        <Input 
+                          readOnly={viewOnly}
+                          className="border-none bg-transparent h-10 text-center text-[10px] font-bold uppercase print:text-[8px]" 
+                          value={item.unit} 
+                          placeholder="Nos"
+                          onChange={(e) => handleUpdateItemField(idx, 'unit', e.target.value)} 
+                        />
+                      </td>
+                      <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black print:text-[8px]" value={item.price} onChange={(e) => handleUpdateItemField(idx, 'price', e.target.value)} /></td>
+                      <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black text-rose-600 print:text-[8px]" value={item.discount} onChange={(e) => handleUpdateItemField(idx, 'discount', e.target.value)} /></td>
                       <td className="border-r dark:border-border">
                         <div className="print:hidden">
-                          <Select disabled={viewOnly} value={item.gstRate.toString()} onValueChange={(val)=> {
-                              const newItems = [...(formData.items || [])];
-                              newItems[idx].gstRate = Number(val);
-                              setFormData({...formData, items: newItems});
-                          }}>
-                              <SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-bold text-center"><SelectValue /></SelectTrigger>
-                              <SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent>
+                          <Select disabled={viewOnly} value={item.gstRate.toString()} onValueChange={(val)=> handleUpdateItemField(idx, 'gstRate', Number(val))}>
+                              <SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-bold text-center shadow-none"><SelectValue /></SelectTrigger>
+                              <SelectContent className="rounded-none"><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent>
                           </Select>
                         </div>
                         <div className="hidden print:block text-center text-[8px] font-bold">{item.gstRate}%</div>
@@ -498,13 +525,12 @@ export function BillingManagement({
                       <td className="text-right px-6 text-[10px] font-black print:text-[9px] print:px-2">₹ {item.total?.toLocaleString()}</td>
                     </tr>
                   ))}
-                  <tr className="bg-[#FFFDE7] dark:bg-slate-800/80 border-t-2 border-[#001F3D] dark:border-primary font-black text-[10px] uppercase text-[#001F3D] dark:text-primary print:bg-slate-50">
-                    <td colSpan={2} className="py-4 px-6 text-right border-r dark:border-border print:py-2">Aggregate Matrix Yield</td>
-                    <td className="border-r dark:border-border"></td>
-                    <td className="text-center border-r dark:border-border">{(formData.items || []).reduce((acc, i) => acc + i.qty, 0)}</td>
-                    <td className="border-r dark:border-border"></td>
-                    <td className="text-center border-r dark:border-border">---</td>
-                    <td className="text-right px-6 print:px-2">{totalQuotationVal.toLocaleString()}</td>
+                  <tr className="bg-slate-50 dark:bg-slate-900 border-t-2 border-[#001F3D] font-black text-[10px] uppercase text-[#001F3D] dark:text-primary no-print">
+                    <td colSpan={9} className="p-4 text-center">
+                      <Button variant="ghost" onClick={handleAddItemNode} className="gap-2 text-[9px] font-black uppercase tracking-widest text-primary hover:bg-primary/5">
+                        <Plus className="h-3.5 w-3.5" /> Append Matrix Node
+                      </Button>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -514,22 +540,22 @@ export function BillingManagement({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:grid-cols-2">
             <div className="lg:col-span-7 print:col-span-1">
                <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6 print:border-none print:shadow-none print:p-0">
-                  <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Terms & Conditions</h3>
+                  <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Institutional Terms</h3>
                   <Textarea readOnly={viewOnly} className="min-h-[100px] bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-bold leading-relaxed print:bg-white print:p-0 print:min-h-0" value={formData.terms} onChange={(e)=>setFormData({...formData, terms: e.target.value})} />
                </Card>
             </div>
             <div className="lg:col-span-5 print:col-span-1">
                <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-none print:border-none print:shadow-none print:p-0">
                   <div className="space-y-4">
-                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Sub Total</span><span>₹ {totalQuotationVal.toLocaleString()}</span></div>
-                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Tax Liability</span><span>₹ {totalTax.toLocaleString()}</span></div>
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Sub Total (Yield)</span><span>₹ {totalTaxableValue.toLocaleString()}</span></div>
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Tax Liability (GST)</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
                      <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary print:p-2 print:bg-slate-100 print:mx-0">
                         <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4 print:ml-0 print:text-xs">Net Matrix Value</span>
-                        <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4 print:mr-0 print:text-lg">₹ {grandTotal.toLocaleString()}</span>
+                        <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4 print:mr-0 print:text-lg">₹ {netMatrixValue.toLocaleString()}</span>
                      </div>
                      <div className="pt-4 space-y-2">
                         <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em] print:text-[7px]">Transcription</p>
-                        <p className="text-[9px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed print:text-[8px]">{numberToWords(grandTotal)}</p>
+                        <p className="text-[9px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed print:text-[8px]">{numberToWords(netMatrixValue)}</p>
                      </div>
                   </div>
                </Card>
@@ -538,9 +564,9 @@ export function BillingManagement({
                   <div className="flex justify-between items-end">
                      <div className="space-y-8">
                         <div className="h-16 w-32 border-2 border-dashed border-slate-100 flex items-center justify-center">
-                           <span className="text-[8px] font-bold text-slate-200 uppercase tracking-widest">STAMP_NODE</span>
+                           <span className="text-[8px] font-bold text-slate-200 uppercase tracking-widest">DIGITAL_STAMP</span>
                         </div>
-                        <p className="text-[10px] font-black uppercase text-[#001F3D]">Authorized Signatory</p>
+                        <p className="text-[10px] font-black uppercase text-[#001F3D]">Authorized Authorization</p>
                      </div>
                      <div className="text-right">
                         <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest mb-2">Protocol Verified Sync v2.4</p>
@@ -613,7 +639,6 @@ export function BillingManagement({
         </div>
       )}
 
-      {/* SECURE PURGE PROTOCOL DIALOG */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
         setIsDeleteDialogOpen(open);
         if (!open) {

@@ -352,7 +352,10 @@ export interface Customer {
   addressLine2?: string;
   landmark?: string;
   city?: string;
+  state?: string;
+  pincode?: string;
   shippingAddress: string;
+  shippingSameAsBilling?: boolean;
   contactNumber: string;
   gstNumber: string;
   contactPerson: string;
@@ -367,6 +370,8 @@ export interface Customer {
   outstandingDays?: number;
   pendingPOs?: number;
   status?: 'Active' | 'Closed';
+  creditDays?: string;
+  creditLimit?: string;
 }
 
 export interface Vendor {

@@ -156,15 +156,22 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     });
   }, [searchTerm, customers, activeFilter]);
 
-  const selectedCustomerData = useMemo(() => {
-    if (!selectedCustomerId) return null;
-    const base = customers.find(c => c.id === selectedCustomerId);
-    if (!base) return null;
-    return { ...base, intel: customerIntelMap[base.id] };
-  }, [selectedCustomerId, customers, customerIntelMap]);
-
   const handleInputChange = (field: string, value: any) => {
-    setNewIdentity(prev => ({ ...prev, [field]: value }));
+    setNewIdentity(prev => {
+      const updated = { ...prev, [field]: value };
+      
+      // Fix: Automatically synchronize shipping address if toggle is active
+      if (field === 'address' && updated.shippingSameAsBilling) {
+        updated.shippingAddress = value;
+      }
+      
+      // Fix: Sync on toggle activation
+      if (field === 'shippingSameAsBilling' && value === true) {
+        updated.shippingAddress = updated.address;
+      }
+
+      return updated;
+    });
   };
 
   const handleSaveIdentity = () => {
@@ -195,6 +202,14 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     if (!customerToDelete) return;
     deleteDocumentNonBlocking(doc(db, 'customers', customerToDelete.id));
     setIsDeleteDialogOpen(false); setCustomerToDelete(null); setDeleteStep(1);
+  };
+
+  const handleOpenDelete = (record: Customer) => {
+    setCustomerToDelete(record);
+    setDeleteStep(1);
+    setPasswordAttempt('');
+    setShowDeletePassword(false);
+    setIsDeleteDialogOpen(true);
   };
 
   return (
@@ -258,10 +273,10 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                    <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                         <DropdownMenuItem onClick={() => setSelectedCustomerId(item.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
-                         <DropdownMenuItem onClick={() => { setEditingIdentityId(item.id); setIsAddIdentityOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
+                         <DropdownMenuItem onClick={() => setSelectedCustomerId(item.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
+                         <DropdownMenuItem onClick={() => { setEditingIdentityId(item.id); setIsAddIdentityOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
                          <DropdownMenuSeparator />
-                         <DropdownMenuItem onClick={() => handleOpenDelete(item)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
+                         <DropdownMenuItem onClick={() => handleOpenDelete(item)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                       </DropdownMenuContent>
                    </DropdownMenu>
                 </TableCell>
@@ -271,34 +286,120 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
         </Table>
       </Card>
 
-      {/* ONBOARDING DIALOG (FLATTENED) */}
+      {/* ONBOARDING DIALOG */}
       <Dialog open={isAddIdentityOpen} onOpenChange={setIsAddIdentityOpen}>
         <DialogContent className="max-w-4xl h-[92vh] bg-white p-0 rounded-none flex flex-col gap-0 border-none">
           <DialogHeader className="p-8 bg-slate-50 border-b border-slate-100 flex flex-row justify-between items-center rounded-none">
-             <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Customer Onboarding</DialogTitle>
+             <div className="flex items-center gap-4">
+                <div className="p-3 bg-[#001F3D] text-white rounded-none">
+                   <UserPlus className="h-6 w-6" />
+                </div>
+                <div>
+                   <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Customer Onboarding</DialogTitle>
+                   <DialogDescription className="text-[10px] font-bold uppercase text-slate-400 tracking-widest mt-1">Institutional Identity Profile Matrix</DialogDescription>
+                </div>
+             </div>
              <Button variant="ghost" size="icon" onClick={() => setIsAddIdentityOpen(false)} className="rounded-none"><X className="h-6 w-6" /></Button>
           </DialogHeader>
-          <ScrollArea className="flex-1 p-10">
-             <div className="max-w-3xl mx-auto space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                   <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Company Name *</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={newIdentity.name} onChange={(e)=>handleInputChange('name', e.target.value)} /></div>
-                   <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Customer Type</Label><Select value={newIdentity.customerType} onValueChange={(v)=>handleInputChange('customerType', v)}><SelectTrigger className="h-12 bg-slate-50 border-none rounded-none font-bold uppercase"><SelectValue /></SelectTrigger><SelectContent className="rounded-none">{CUSTOMER_TYPES.map(t=><SelectItem key={t} value={t} className="rounded-none text-xs font-bold uppercase">{t}</SelectItem>)}</SelectContent></Select></div>
-                </div>
-                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Billing Address</Label><Textarea className="min-h-[100px] bg-slate-50 border-none rounded-none" value={newIdentity.address} onChange={(e)=>handleInputChange('address', e.target.value)} /></div>
-                <div className="grid grid-cols-3 gap-6">
-                   <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">City *</Label><Input className="h-10 bg-slate-50 border-none rounded-none" value={newIdentity.city} onChange={(e)=>handleInputChange('city', e.target.value)} /></div>
-                   <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">GSTIN</Label><Input className="h-10 bg-slate-50 border-none rounded-none uppercase font-code" value={newIdentity.gstNumber} onChange={(e)=>handleInputChange('gstNumber', e.target.value)} /></div>
+          <ScrollArea className="flex-1">
+             <div className="p-10 space-y-12">
+                <div className="max-w-3xl mx-auto space-y-8">
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Company Name *</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={newIdentity.name} onChange={(e)=>handleInputChange('name', e.target.value)} /></div>
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Customer Type</Label><Select value={newIdentity.customerType} onValueChange={(v)=>handleInputChange('customerType', v)}><SelectTrigger className="h-12 bg-slate-50 border-none rounded-none font-bold uppercase text-xs"><SelectValue /></SelectTrigger><SelectContent className="rounded-none">{CUSTOMER_TYPES.map(t=><SelectItem key={t} value={t} className="rounded-none text-[10px] font-bold uppercase">{t}</SelectItem>)}</SelectContent></Select></div>
+                   </div>
+                   
+                   <div className="grid grid-cols-2 gap-6">
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">GSTIN</Label><Input className="h-12 bg-slate-50 border-none rounded-none uppercase font-code text-xs" value={newIdentity.gstNumber} onChange={(e)=>handleInputChange('gstNumber', e.target.value)} /></div>
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">PAN Number</Label><Input className="h-12 bg-slate-50 border-none rounded-none uppercase font-code text-xs" value={newIdentity.pan} onChange={(e)=>handleInputChange('pan', e.target.value)} /></div>
+                   </div>
+
+                   {/* ADDRESS MATRIX */}
+                   <div className="space-y-6 pt-10 border-t border-slate-100">
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="h-1 w-8 bg-primary rounded-none" />
+                        <h3 className="text-sm font-black uppercase text-[#001F3D] tracking-widest">Address Matrix</h3>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Billing Address</Label>
+                          <Textarea 
+                            placeholder="Enter billing address node..." 
+                            className="min-h-[100px] bg-slate-50 border-none rounded-none text-xs font-medium resize-none shadow-inner"
+                            value={newIdentity.address}
+                            onChange={(e) => handleInputChange('address', e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between px-1">
+                            <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Shipping Address</Label>
+                            <div className="flex items-center gap-3 bg-slate-50 px-3 py-1 border border-slate-100">
+                              <span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Shipping same as Billing</span>
+                              <Switch 
+                                checked={newIdentity.shippingSameAsBilling}
+                                onCheckedChange={(v) => handleInputChange('shippingSameAsBilling', v)}
+                                className="scale-75"
+                              />
+                            </div>
+                          </div>
+                          <Textarea 
+                            readOnly={newIdentity.shippingSameAsBilling}
+                            placeholder="Enter shipping destination..." 
+                            className={cn(
+                              "min-h-[100px] border-none rounded-none text-xs font-medium resize-none shadow-inner transition-all",
+                              newIdentity.shippingSameAsBilling ? "bg-slate-100/50 text-slate-400" : "bg-slate-50 text-slate-700"
+                            )}
+                            value={newIdentity.shippingAddress}
+                            onChange={(e) => handleInputChange('shippingAddress', e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-6">
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">City *</Label>
+                          <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.city} onChange={(e)=>handleInputChange('city', e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">State</Label>
+                          <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.state} onChange={(e)=>handleInputChange('state', e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Pin Code</Label>
+                          <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.pincode} onChange={(e)=>handleInputChange('pincode', e.target.value)} />
+                        </div>
+                      </div>
+                   </div>
+
+                   {/* COMMERCIAL PROTOCOL */}
+                   <div className="space-y-6 pt-10 border-t border-slate-100">
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="h-1 w-8 bg-primary rounded-none" />
+                        <h3 className="text-sm font-black uppercase text-[#001F3D] tracking-widest">Commercial Protocol</h3>
+                      </div>
+                      <div className="grid grid-cols-2 gap-8">
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Credit Window (Days)</Label>
+                          <Input type="number" className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.creditDays} onChange={(e)=>handleInputChange('creditDays', e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Credit Limit (₹)</Label>
+                          <Input type="number" className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.creditLimit} onChange={(e)=>handleInputChange('creditLimit', e.target.value)} />
+                        </div>
+                      </div>
+                   </div>
                 </div>
              </div>
           </ScrollArea>
           <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-none">
-             <Button variant="ghost" className="h-14 px-10 rounded-none font-bold uppercase text-[10px]" onClick={()=>setIsAddIdentityOpen(false)}>Cancel</Button>
-             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px]" onClick={handleSaveIdentity}>Save Customer</Button>
+             <Button variant="ghost" className="h-14 px-10 rounded-none font-bold uppercase text-[10px] tracking-widest" onClick={()=>setIsAddIdentityOpen(false)}>Cancel Protocol</Button>
+             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest shadow-xl" onClick={handleSaveIdentity}>Save Customer</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* DELETE DIALOG (FLATTENED) */}
+      {/* DELETE DIALOG */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none">
            <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
@@ -319,7 +420,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                       <Label className="text-[10px] font-bold uppercase text-slate-500">Authorization Key</Label>
                       <div className="relative">
                         <Input type={showDeletePassword ? "text" : "password"} className="h-14 bg-slate-50 border-none rounded-none font-bold text-center" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} />
-                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-50">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                       </div>
                    </div>
                    <div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setDeleteStep(1)}>Back</Button><Button className="flex-1 bg-blue-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleVerifyPassword}>Authorize</Button></div>

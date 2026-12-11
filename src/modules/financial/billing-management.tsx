@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +24,6 @@ import {
   Filter,
   FileBarChart,
   Edit3,
-  Edit2,
   CheckCircle2,
   AlertCircle,
   Clock,
@@ -65,13 +64,12 @@ import {
   CreditCard,
   FileSpreadsheet,
   Users,
+  Wallet,
   Eye,
-  Fingerprint,
-  EyeOff,
+  Edit2,
   AlertTriangle,
-  Archive,
-  ImageIcon,
-  Wallet
+  Fingerprint,
+  EyeOff
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -122,10 +120,8 @@ function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
-  
   function convert(n: number): string {
     const whole = Math.floor(n);
-    
     function internalConvert(val: number): string {
       if (val < 20) return single[val];
       if (val < 100) return double[Math.floor(val / 10)] + (val % 10 !== 0 ? " " + single[val % 10] : "");
@@ -134,7 +130,6 @@ function numberToWords(num: number): string {
       if (val < 10000000) return internalConvert(Math.floor(val / 100000)) + " LAKH" + (val % 100000 !== 0 ? " " + internalConvert(val % 100000) : "");
       return internalConvert(Math.floor(val / 10000000)) + " CRORE" + (val % 10000000 !== 0 ? " " + internalConvert(val % 10000000) : "");
     }
-    
     return (internalConvert(whole) + " RUPEES ONLY").trim().toUpperCase();
   }
   return convert(num);
@@ -349,19 +344,14 @@ export function BillingManagement({
     setFormData(prev => ({ ...prev, items: newItems }));
   };
 
-  const handleItemImageUpload = useCallback((idx: number, file: File | null) => {
+  const handleItemImageUpload = (idx: number, file: File | null) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      toast({ variant: "destructive", title: "File Size Protocol Error", description: "Image node exceeds 2MB payload threshold." });
-      return;
-    }
     const reader = new FileReader();
     reader.onloadend = () => {
       handleUpdateItemField(idx, 'imageUrl', reader.result as string);
-      toast({ title: "Visual Node Linked", description: "Product image committed to line item." });
     };
     reader.readAsDataURL(file);
-  }, [formData.items, toast]);
+  };
 
   const handleOpenDelete = (record: BillingRecord) => {
     setRecordToDelete(record);
@@ -385,44 +375,19 @@ export function BillingManagement({
     setDeleteStep(1);
   };
 
-  const handleOpenTemplateManager = (type: 'note' | 'terms', templateId?: string) => {
-    if (templateId) {
-      const existing = allTemplates?.find(t => t.id === templateId);
-      if (existing) setTemplateForm(existing);
-    } else {
-      setTemplateForm({ id: `TMP-${Date.now()}`, name: '', content: '', type });
-    }
-    setIsTemplateManagerOpen(true);
-  };
-
-  const handleSaveTemplate = () => {
-    if (!templateForm.name || !templateForm.content) {
-      toast({ variant: "destructive", title: "Protocol Refused", description: "Template Name and Content are required." });
-      return;
-    }
-    setDocumentNonBlocking(doc(db, 'billing_templates', templateForm.id!), templateForm, { merge: true });
-    toast({ title: "Protocol Synchronized", description: `${templateForm.name} committed to master curriculum.` });
-    setIsTemplateManagerOpen(false);
-  };
-
-  const handleDeleteTemplate = (id: string) => {
-    deleteDocumentNonBlocking(doc(db, 'billing_templates', id));
-    toast({ variant: "destructive", title: "Protocol Purged", description: "Template removed from global directory." });
-  };
-
   const applyTemplate = (type: 'note' | 'terms', templateId: string) => {
     const template = allTemplates?.find(t => t.id === templateId);
     if (template) {
       if (type === 'note') setFormData(prev => ({ ...prev, notes: template.content }));
       else setFormData(prev => ({ ...prev, terms: template.content }));
-      toast({ title: "Template Applied", description: `Matrix populated with ${template.name}.` });
+      toast({ title: "Template Applied" });
     }
   };
 
   const FullPageEditor = () => {
     return (
-      <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:p-0">
-        <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print rounded-none">
+      <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body">
+        <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
           <div className="flex items-center gap-4">
             <button onClick={() => { setIsRecordFormOpen(false); setEditingRecordId(null); }} className="text-white hover:bg-white/10 rounded-none h-10 w-10 flex items-center justify-center transition-all">
               <ArrowLeft className="h-5 w-5" />
@@ -438,373 +403,297 @@ export function BillingManagement({
           </div>
         </div>
 
-        <div className="max-w-[1400px] mx-auto w-full p-10 space-y-12 print:space-y-1 print:p-0 print:max-w-none print:shadow-none bg-white shadow-2xl border border-slate-200 mt-8 mb-20 print:mt-0 print:mb-0 print:border-none rounded-none print-matrix">
-          
-          {/* TOP LEVEL DOCUMENT ARCHITECTURE - 4-BLOCK GRID */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-12 mb-16 print:mb-2 print:gap-y-1">
-             
-             {/* BLOCK 1: ISSUER IDENTITY */}
-             <div className="space-y-6 print:space-y-0.5">
-                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">ISSUER: {uiSettings.erpCompanyName || 'DATUM AXIS TECH'}</h3>
-                </div>
-                <div className="space-y-6 pl-4 print:space-y-1">
-                   <p className="text-[12px] font-bold text-slate-700 uppercase leading-relaxed max-w-lg print:text-[9px]">
-                     {uiSettings.erpAddress || 'IDENTIFY INSTITUTIONAL ADDRESS NODE...'}
-                   </p>
-                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-3 print:gap-y-0.5">
-                      <div className="flex items-center gap-2">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px] print:text-[7px] print:min-w-0">GSTIN:</span>
-                         <span className="text-[11px] font-black text-[#001F3D] font-code print:text-[8px]">{uiSettings.erpGstNumber || '---'}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px] print:text-[7px] print:min-w-0">CONTACT:</span>
-                         <span className="text-[11px] font-black text-[#001F3D] print:text-[8px]">{uiSettings.erpContactNumber || '---'}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px] print:text-[7px] print:min-w-0">EMAIL:</span>
-                         <span className="text-[11px] font-black text-primary lowercase print:text-[8px]">{uiSettings.erpEmail || '---'}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px] print:text-[7px] print:min-w-0">WEBSITE:</span>
-                         <span className="text-[11px] font-black text-[#001F3D] lowercase print:text-[8px]">{uiSettings.erpWebsite || '---'}</span>
-                      </div>
+        {/* SCREEN VIEW INTERFACE */}
+        <div className="max-w-[1400px] mx-auto w-full p-10 space-y-12 print:hidden">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-12">
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">ISSUER: {uiSettings.erpCompanyName}</h3></div>
+                <div className="space-y-6 pl-4">
+                   <p className="text-[12px] font-bold text-slate-700 uppercase leading-relaxed max-w-lg">{uiSettings.erpAddress}</p>
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-3">
+                      <div className="flex items-center gap-2"><span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">GSTIN:</span><span className="text-[11px] font-black text-[#001F3D] font-code">{uiSettings.erpGstNumber}</span></div>
+                      <div className="flex items-center gap-2"><span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">CONTACT:</span><span className="text-[11px] font-black text-[#001F3D]">{uiSettings.erpContactNumber}</span></div>
+                      <div className="flex items-center gap-2"><span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">EMAIL:</span><span className="text-[11px] font-black text-primary lowercase">{uiSettings.erpEmail}</span></div>
+                      <div className="flex items-center gap-2"><span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">WEBSITE:</span><span className="text-[11px] font-black text-[#001F3D] lowercase">{uiSettings.erpWebsite}</span></div>
                    </div>
                 </div>
              </div>
 
-             {/* BLOCK 2: DOCUMENT NODE REGISTRY */}
-             <div className="space-y-6 print:space-y-0.5">
-                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">DOCUMENT NODE REGISTRY</h3>
-                </div>
-                <div className="bg-slate-50/50 p-8 space-y-6 rounded-none border border-slate-100/50 ml-4 h-full print:p-3 print:space-y-1">
-                   <div className="flex justify-between items-center border-b border-slate-100 pb-4 print:pb-0.5">
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest print:text-[7px]">QUOTATION ID:</span>
-                      <span className="text-lg font-black text-[#001F3D] font-code print:text-xs">{formData.number}</span>
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">DOCUMENT NODE REGISTRY</h3></div>
+                <div className="bg-slate-50/50 p-8 space-y-6 rounded-none border border-slate-100/50 ml-4 h-full">
+                   <div className="flex justify-between items-center border-b border-slate-100 pb-4">
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">QUOTATION ID:</span>
+                      <span className="text-lg font-black text-[#001F3D] font-code">{formData.number}</span>
                    </div>
                    <div className="flex justify-between items-center">
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest print:text-[7px]">EXECUTION DATE:</span>
-                      <div className="w-64 flex justify-end">
-                         <DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px] print:h-5 print:text-[8px]" />
-                      </div>
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">EXECUTION DATE:</span>
+                      <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" /></div>
                    </div>
                    <div className="flex justify-between items-center">
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest print:text-[7px]">VALID UNTIL:</span>
-                      <div className="w-64 flex justify-end">
-                         <DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} placeholder="SELECT VALIDITY" className="h-10 border-none bg-blue-50/50 font-black text-primary text-right shadow-sm rounded-none uppercase text-[11px] print:h-5 print:text-[8px]" />
-                      </div>
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">VALID UNTIL:</span>
+                      <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} placeholder="SELECT VALIDITY" className="h-10 border-none bg-blue-50/50 font-black text-primary text-right shadow-sm rounded-none uppercase text-[11px]" /></div>
                    </div>
                 </div>
              </div>
 
-             {/* BLOCK 3: BILL TO ACCOUNT */}
-             <div className="space-y-6 print:space-y-0.5">
-                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">BILL TO ACCOUNT:</h3>
-                </div>
-                <div className="space-y-6 pl-4 print:space-y-0.5">
-                   <div className="print:hidden">
-                      <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { 
-                        const c = customers.find(x => x.id === id); 
-                        setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '' })); 
-                      }}>
-                        <SelectTrigger className="h-12 bg-white border-slate-200 rounded-none text-xs font-black uppercase shadow-sm w-full">
-                          <SelectValue placeholder="Identify Account Matrix..." />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-none">
-                          {customers.map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                   </div>
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">BILL TO ACCOUNT:</h3></div>
+                <div className="space-y-6 pl-4">
+                   <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { 
+                      const c = customers.find(x => x.id === id); 
+                      setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '' })); 
+                   }}>
+                      <SelectTrigger className="h-12 bg-white border-slate-200 rounded-none text-xs font-black uppercase shadow-sm w-full"><SelectValue placeholder="Identify Account Matrix..." /></SelectTrigger>
+                      <SelectContent className="rounded-none">{customers.map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}</SelectContent>
+                   </Select>
                    <div className="space-y-1">
-                      <p className="font-black text-2xl text-[#001F3D] uppercase tracking-tight leading-none print:text-sm">{formData.customerName || 'IDENTIFY CUSTOMER ACCOUNT'}</p>
-                      <div className="flex gap-2 mt-3 print:mt-0.5">
-                         <span className="text-slate-400 font-black uppercase text-[9px] tracking-widest print:text-[7px]">GSTIN NODE:</span>
-                         <span className="text-[#001F3D] font-black text-xs font-code print:text-[8px]">{formData.gstNumber || '---'}</span>
+                      <p className="font-black text-2xl text-[#001F3D] uppercase tracking-tight leading-none">{formData.customerName || 'IDENTIFY CUSTOMER ACCOUNT'}</p>
+                      <div className="flex gap-2 mt-3">
+                         <span className="text-slate-400 font-black uppercase text-[9px] tracking-widest">GSTIN NODE:</span>
+                         <span className="text-[#001F3D] font-black text-xs font-code">{formData.gstNumber || '---'}</span>
                       </div>
-                      <p className="text-[12px] text-slate-600 font-bold uppercase leading-relaxed pt-4 border-t border-slate-50 max-w-lg print:text-[8px] print:pt-0.5 print:leading-tight">{formData.address || 'ACCOUNT BILLING ADDRESS REQUIRED.'}</p>
+                      <p className="text-[12px] text-slate-600 font-bold uppercase leading-relaxed pt-4 border-t border-slate-50 max-w-lg">{formData.address || 'ACCOUNT BILLING ADDRESS REQUIRED.'}</p>
                    </div>
                 </div>
              </div>
 
-             {/* BLOCK 4: DISPATCH DESTINATION */}
-             <div className="space-y-6 print:space-y-0.5">
-                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">DISPATCH DESTINATION:</h3>
-                </div>
-                <div className="bg-slate-50/30 border border-slate-100 p-2 ml-4 h-full print:p-0 print:border-none print:bg-transparent">
-                   <Textarea 
-                     readOnly={viewOnly} 
-                     placeholder="IDENTIFIED SHIPPING NODE..." 
-                     className="bg-transparent border-none rounded-none text-[11px] font-bold h-full min-h-[140px] resize-none shadow-none leading-relaxed uppercase focus-visible:ring-0 print:hidden" 
-                     value={formData.shipTo || ''} 
-                     onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} 
-                   />
-                   <div className="hidden print:block text-[8px] font-bold text-slate-600 leading-tight uppercase pl-4">{formData.shipTo}</div>
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">DISPATCH DESTINATION:</h3></div>
+                <div className="bg-slate-50/30 border border-slate-100 p-2 ml-4 h-full">
+                   <Textarea readOnly={viewOnly} placeholder="IDENTIFIED SHIPPING NODE..." className="bg-transparent border-none rounded-none text-[11px] font-bold h-full min-h-[140px] resize-none shadow-none leading-relaxed uppercase focus-visible:ring-0" value={formData.shipTo || ''} onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} />
                 </div>
              </div>
           </div>
 
-          {/* SECTION 3: PRODUCT / SERVICE EXECUTION MATRIX */}
-          <div className="space-y-6 print:space-y-0.5">
-             <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[8px]">Technical Yield Matrix</h3>
-             </div>
-             <Card className="bg-white border-slate-200 shadow-sm rounded-none overflow-hidden print:border-none">
-              <div className="overflow-x-auto">
+          <div className="space-y-6">
+             <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Technical Yield Matrix</h3></div>
+             <Card className="bg-white border-slate-200 shadow-sm rounded-none overflow-hidden">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-900 border-b border-slate-800 text-[8px] font-black uppercase text-slate-400">
-                      <th className="py-4 px-4 w-12 text-center border-r border-white/5 print:py-1 print:px-1">SR.</th>
-                      <th className="py-4 px-6 border-r border-white/5 min-w-[300px] text-white print:py-1 print:px-2">IDENTITY PROTOCOL</th>
-                      <th className="py-4 px-4 w-32 border-r border-white/5 text-center print:py-1 print:px-1">HSN/SAC</th>
-                      <th className="py-4 px-4 w-20 text-center border-r border-white/5 print:py-1 print:px-1">QTY.</th>
-                      <th className="py-4 px-4 w-20 text-center border-r border-white/5 print:py-1 print:px-1">UOM</th>
-                      <th className="py-4 px-4 w-32 text-center border-r border-white/5 print:py-1 print:px-1">RATE</th>
-                      {formData.isDiscountingActive && (
-                        <th className="py-4 px-4 w-24 text-center border-r border-white/5 print:py-1 print:px-1">DISC.</th>
-                      )}
-                      <th className="py-4 px-4 w-28 text-center border-r border-white/5 print:py-1 print:px-1">GST %</th>
-                      <th className="py-4 px-8 w-40 text-right text-white print:py-1 print:px-2">TOTAL</th>
-                      <th className="py-4 px-4 w-12 text-center no-print"></th>
+                      <th className="py-4 px-4 w-12 text-center border-r border-white/5">SR.</th>
+                      <th className="py-4 px-6 border-r border-white/5 min-w-[300px] text-white">IDENTITY PROTOCOL</th>
+                      <th className="py-4 px-4 w-32 border-r border-white/5 text-center">HSN/SAC</th>
+                      <th className="py-4 px-4 w-20 text-center border-r border-white/5">QTY.</th>
+                      <th className="py-4 px-4 w-20 text-center border-r border-white/5">UOM</th>
+                      <th className="py-4 px-4 w-32 text-center border-r border-white/5">RATE</th>
+                      <th className="py-4 px-4 w-28 text-center border-r border-white/5">GST %</th>
+                      <th className="py-4 px-8 w-40 text-right text-white">TOTAL</th>
+                      <th className="py-4 px-4 w-12 text-center"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {(formData.items || []).map((item, idx) => (
                       <tr key={item.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
-                        <td className="text-center py-6 border-r border-slate-100 text-[10px] font-black text-slate-300 print:py-1 print:text-[8px]">{idx + 1}</td>
-                        <td className="p-6 border-r border-slate-100 print:p-1">
-                          <div className="space-y-4 print:space-y-0.5">
-                             <div className="print:hidden">
+                        <td className="text-center py-6 border-r border-slate-100 text-[10px] font-black text-slate-300">{idx + 1}</td>
+                        <td className="p-6 border-r border-slate-100">
+                           <div className="space-y-4">
                                <Select disabled={viewOnly} value={item.productId} onValueChange={(pId) => {
                                  const p = (products || []).find(x => x.id === pId);
                                  if (p) {
                                    setFormData(prev => {
                                      const items = [...(prev.items || [])];
-                                     const updatedItem = {
-                                       ...items[idx],
-                                       productId: pId,
-                                       description: p.name,
-                                       hsn: p.hsn,
-                                       price: p.saleRate,
-                                       gstRate: p.gstRate,
-                                       unit: p.uom || 'Nos'
-                                     };
+                                     const updatedItem = { ...items[idx], productId: pId, description: p.name, hsn: p.hsn, price: p.saleRate, gstRate: p.gstRate, unit: p.uom || 'Nos' };
                                      const lineTaxable = (Number(updatedItem.qty) * Number(updatedItem.price) - Number(updatedItem.discount || 0));
-                                     const lineTax = lineTaxable * (Number(updatedItem.gstRate || 0) / 100);
-                                     updatedItem.total = lineTaxable + lineTax;
+                                     updatedItem.total = lineTaxable + (lineTaxable * (Number(updatedItem.gstRate || 0) / 100));
                                      items[idx] = updatedItem;
                                      return { ...prev, items };
                                    });
                                  }
-                               }}>
-                                 <SelectTrigger className="border-none bg-slate-50 h-11 text-[11px] font-black uppercase rounded-none shadow-inner">
-                                   <SelectValue placeholder="Identify Product Node..." />
-                                 </SelectTrigger>
-                                 <SelectContent className="rounded-none">
-                                   {products.filter(p => p.name).map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)}
-                                 </SelectContent>
-                               </Select>
-                             </div>
-                             <div className="hidden print:block text-[9px] font-black uppercase text-[#001F3D]">{item.description}</div>
-                             
-                             <Textarea readOnly={viewOnly} placeholder="Item-specific notes..." className="min-h-[60px] bg-transparent border-slate-100 rounded-none text-[9px] font-medium leading-relaxed resize-none shadow-none print:hidden p-0 focus-visible:ring-0" value={item.note || ''} onChange={(e) => handleUpdateItemField(idx, 'note', e.target.value)} />
-                             <div className="hidden print:block text-[7px] text-slate-500 italic leading-tight">{item.note}</div>
-                             
-                             <div className="flex gap-6 items-start print:gap-1">
+                               }}><SelectTrigger className="border-none bg-slate-50 h-11 text-[11px] font-black uppercase rounded-none shadow-inner"><SelectValue placeholder="Identify Product Node..." /></SelectTrigger><SelectContent className="rounded-none">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)}</SelectContent></Select>
+                               <div className="flex gap-6 items-start">
                                 {item.imageUrl ? (
                                   <div className="relative group shrink-0">
-                                    <div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner print:h-16 print:w-16">
-                                      <img src={item.imageUrl} alt="Product Spec" className="h-full w-full object-contain" />
-                                    </div>
-                                    {!viewOnly && (
-                                      <button onClick={() => handleUpdateItemField(idx, 'imageUrl', undefined)} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-none shadow-xl opacity-0 group-hover:opacity-100 transition-all no-print"><X className="h-3.5 w-3.5" /></button>
-                                    )}
+                                    <div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-contain" /></div>
+                                    {!viewOnly && <button onClick={() => handleUpdateItemField(idx, 'imageUrl', undefined)} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-none shadow-xl opacity-0 group-hover:opacity-100 transition-all"><X className="h-3.5 w-3.5" /></button>}
                                   </div>
                                 ) : !viewOnly && (
-                                  <div className="print:hidden">
-                                    <input type="file" id={`item-img-${item.id}`} className="hidden" accept="image/*" onChange={(e) => handleItemImageUpload(idx, e.target.files?.[0] || null)} />
-                                    <label htmlFor={`item-img-${item.id}`} className="h-10 px-6 border-2 border-dashed border-slate-200 text-[9px] font-black uppercase tracking-widest text-slate-400 hover:border-primary hover:text-primary transition-all cursor-pointer flex items-center gap-2">
-                                       <Upload className="h-4 w-4" /> Link Visual Node
-                                    </label>
-                                  </div>
+                                  <div className="w-full"><input type="file" id={`item-img-${item.id}`} className="hidden" accept="image/*" onChange={(e) => handleItemImageUpload(idx, e.target.files?.[0] || null)} /><label htmlFor={`item-img-${item.id}`} className="h-10 px-6 border-2 border-dashed border-slate-200 text-[9px] font-black uppercase tracking-widest text-slate-400 hover:border-primary hover:text-primary transition-all cursor-pointer flex items-center gap-2"><Upload className="h-4 w-4" /> Link Visual Node</label></div>
                                 )}
                              </div>
                           </div>
                         </td>
-                        <td className="border-r border-slate-100"><Input readOnly className="border-none bg-transparent h-10 text-center text-[11px] font-code font-bold text-slate-500 print:h-5 print:text-[8px]" value={item.hsn} /></td>
-                        <td className="border-r border-slate-100"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-[#001F3D] print:h-5 print:text-[8px]" value={item.qty} onChange={(e) => handleUpdateItemField(idx, 'qty', e.target.value)} /></td>
-                        <td className="border-r border-slate-100"><Input readOnly={viewOnly} className="border-none bg-transparent h-10 text-center text-[10px] font-bold uppercase text-slate-500 print:h-5 print:text-[7px]" value={item.unit} onChange={(e) => handleUpdateItemField(idx, 'unit', e.target.value)} /></td>
-                        <td className="border-r border-slate-100"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-[#001F3D] print:h-5 print:text-[8px]" value={item.price} onChange={(e) => handleUpdateItemField(idx, 'price', e.target.value)} /></td>
-                        {formData.isDiscountingActive && (
-                          <td className="border-r border-slate-100"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[11px] font-black text-rose-600 print:h-5 print:text-[8px]" value={item.discount} onChange={(e) => handleUpdateItemField(idx, 'discount', e.target.value)} /></td>
-                        )}
-                        <td className="border-r border-slate-100">
-                           <div className="print:hidden">
-                             <Select disabled={viewOnly} value={item.gstRate.toString()} onValueChange={(val)=> handleUpdateItemField(idx, 'gstRate', Number(val))}>
-                                <SelectTrigger className="border-none bg-transparent h-10 text-[11px] font-black text-center"><SelectValue /></SelectTrigger>
-                                <SelectContent className="rounded-none">
-                                  {["0", "5", "12", "18", "28"].map(r => <SelectItem key={r} value={r} className="text-[10px] font-bold uppercase rounded-none">{r}%</SelectItem>)}
-                                </SelectContent>
-                             </Select>
-                           </div>
-                           <div className="hidden print:block text-center text-[8px] font-bold">{item.gstRate}%</div>
-                        </td>
-                        <td className="text-right px-8 text-sm font-black text-[#001F3D] print:px-2 print:text-[9px]">₹ {item.total?.toLocaleString()}</td>
-                        <td className="text-center no-print">
-                           <Button variant="ghost" size="icon" disabled={viewOnly || (formData.items?.length === 1)} className="h-10 w-10 text-slate-200 hover:text-red-600" onClick={() => handleRemoveItemNode(item.id)}><Trash2 className="h-4 w-4" /></Button>
-                        </td>
+                        <td className="border-r border-slate-100"><Input readOnly className="border-none bg-transparent h-10 text-center text-[11px] font-code font-bold text-slate-500" value={item.hsn} /></td>
+                        <td className="border-r border-slate-100"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-[#001F3D]" value={item.qty} onChange={(e) => handleUpdateItemField(idx, 'qty', e.target.value)} /></td>
+                        <td className="border-r border-slate-100"><Input readOnly={viewOnly} className="border-none bg-transparent h-10 text-center text-[10px] font-bold uppercase text-slate-500" value={item.unit} onChange={(e) => handleUpdateItemField(idx, 'unit', e.target.value)} /></td>
+                        <td className="border-r border-slate-100"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-[#001F3D]" value={item.price} onChange={(e) => handleUpdateItemField(idx, 'price', e.target.value)} /></td>
+                        <td className="border-r border-slate-100"><Select disabled={viewOnly} value={item.gstRate.toString()} onValueChange={(val)=> handleUpdateItemField(idx, 'gstRate', Number(val))}><SelectTrigger className="border-none bg-transparent h-10 text-[11px] font-black text-center"><SelectValue /></SelectTrigger><SelectContent className="rounded-none">{["0", "5", "12", "18", "28"].map(r => <SelectItem key={r} value={r} className="text-[10px] font-bold uppercase rounded-none">{r}%</SelectItem>)}</SelectContent></Select></td>
+                        <td className="text-right px-8 text-sm font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
+                        <td className="text-center"><Button variant="ghost" size="icon" disabled={viewOnly || (formData.items?.length === 1)} className="h-10 w-10 text-slate-200 hover:text-red-600" onClick={() => handleRemoveItemNode(item.id)}><Trash2 className="h-4 w-4" /></Button></td>
                       </tr>
                     ))}
                     {!viewOnly && (
-                      <tr className="bg-slate-50 border-t-2 border-[#001F3D] no-print">
-                        <td colSpan={formData.isDiscountingActive ? 10 : 9} className="p-6 text-center">
-                           <Button variant="outline" onClick={handleAddItemNode} className="gap-3 h-12 px-12 text-[10px] font-black uppercase tracking-widest text-primary border-primary/20 hover:bg-primary/5 rounded-none shadow-sm"><Plus className="h-4 w-4" /> Append Sequence Node</Button>
-                        </td>
-                      </tr>
+                      <tr className="bg-slate-50 border-t-2 border-[#001F3D]"><td colSpan={9} className="p-6 text-center"><Button variant="outline" onClick={handleAddItemNode} className="gap-3 h-12 px-12 text-[10px] font-black uppercase tracking-widest text-primary border-primary/20 hover:bg-primary/5 rounded-none shadow-sm"><Plus className="h-4 w-4" /> Append Sequence Node</Button></td></tr>
                     )}
                   </tbody>
                 </table>
-              </div>
              </Card>
           </div>
 
-          {/* SECTION 4: COMMERCIAL & SUMMARY MATRIX */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start print:gap-2">
-             {/* Left Column: Commercial Terms & Bank Details */}
-             <div className="lg:col-span-7 space-y-6 h-fit print:space-y-1">
-                {/* COMMERCIAL TERMS */}
-                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6 h-fit print:p-3 print:space-y-0.5">
-                   <div className="flex items-center gap-3 border-l-4 border-primary pl-4 print:pl-2">
-                      <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[7px]">Commercial Terms</h3>
-                      {!viewOnly && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/5 no-print" onClick={() => handleOpenTemplateManager('terms')}><Plus className="h-4 w-4" /></Button>
-                      )}
-                   </div>
-                   <div className="space-y-4 print:space-y-0.5">
-                      {!viewOnly && (
-                        <Select onValueChange={(val) => applyTemplate('terms', val)}>
-                           <SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner no-print"><SelectValue placeholder="Identify Template..." /></SelectTrigger>
-                           <SelectContent className="rounded-none">
-                              {allTemplates?.filter(t => t.type === 'terms' && t.id && t.name).map(t => (
-                                <SelectItem key={t.id} value={t.id!} className="text-[10px] font-bold uppercase rounded-none">{t.name}</SelectItem>
-                              ))}
-                           </SelectContent>
-                        </Select>
-                      )}
-                      
-                      {!viewOnly ? (
-                        <>
-                          <Textarea 
-                            placeholder="Enter T&C node..." 
-                            className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none overflow-hidden h-auto min-h-[300px] print:hidden focus-visible:ring-0"
-                            value={formData.terms || ''} 
-                            onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))}
-                            onInput={(e) => {
-                               e.currentTarget.style.height = 'auto';
-                               e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px';
-                            }}
-                          />
-                          <div className="hidden print:block text-[8px] font-bold text-slate-700 leading-tight uppercase whitespace-pre-wrap pl-2">
-                             {formData.terms || 'NO COMMERCIAL TERMS DEFINED.'}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="bg-slate-50 p-6 text-[11px] font-bold text-slate-700 leading-relaxed uppercase whitespace-pre-wrap border border-slate-100 shadow-inner print:p-0 print:bg-transparent print:border-none print:shadow-none print:text-[8px] print:pl-2">
-                          {formData.terms || 'NO COMMERCIAL TERMS DEFINED.'}
-                        </div>
-                      )}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+             <div className="lg:col-span-7 space-y-6 h-fit">
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6 h-fit">
+                   <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3></div>
+                   <div className="space-y-4">
+                      {!viewOnly && <Select onValueChange={(val) => applyTemplate('terms', val)}><SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner"><SelectValue placeholder="Identify Template..." /></SelectTrigger><SelectContent className="rounded-none">{allTemplates?.filter(t => t.type === 'terms' && t.id && t.name).map(t => <SelectItem key={t.id} value={t.id!} className="text-[10px] font-bold uppercase rounded-none">{t.name}</SelectItem>)}</SelectContent></Select>}
+                      <Textarea readOnly={viewOnly} placeholder="Enter T&C node..." className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none overflow-hidden h-auto min-h-[300px]" value={formData.terms || ''} onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))} onInput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px'; }} />
                    </div>
                 </Card>
 
-                {/* SETTLEMENT & BANK DETAILS */}
-                <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6 bg-white h-fit print:p-3 print:space-y-0.5">
-                   <div className="flex items-center gap-3 border-l-4 border-primary pl-4 print:pl-2">
-                      <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest print:text-[7px]">Settlement & Bank Details</h3>
-                   </div>
-                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6 text-[11px] font-medium text-slate-500 pl-4 print:grid-cols-2 print:gap-x-4 print:gap-y-0.5 print:text-[8px] print:pl-2">
-                      <div className="flex flex-col gap-1 print:flex-row print:gap-2">
-                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px] print:text-[7px] print:min-w-0">Bank Node</span>
-                         <span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankName || '---'}</span>
-                      </div>
-                      <div className="flex flex-col gap-1 print:flex-row print:gap-2">
-                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px] print:text-[7px] print:min-w-0">A/C Identifier</span>
-                         <span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankAccountNumber || '---'}</span>
-                      </div>
-                      <div className="flex flex-col gap-1 print:flex-row print:gap-2">
-                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px] print:text-[7px] print:min-w-0">IFSC Protocol</span>
-                         <span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankIFSC || '---'}</span>
-                      </div>
-                      <div className="flex flex-col gap-1 print:flex-row print:gap-2">
-                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px] print:text-[7px] print:min-w-0">UPI Matrix</span>
-                         <span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankUPI || '---'}</span>
-                      </div>
-                      <div className="flex flex-col gap-1 sm:col-span-2 pt-4 border-t border-slate-50 print:pt-0.5 print:flex-row print:gap-2">
-                        <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px] print:text-[7px] print:min-w-0">Support Protocol</span>
-                        <span className="text-[#001F3D] font-black uppercase text-[10px] print:text-[8px]">{uiSettings.erpContactNumber || '---'}</span>
-                      </div>
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6 bg-white h-fit">
+                   <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Settlement & Bank Details</h3></div>
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6 text-[11px] font-medium text-slate-500 pl-4">
+                      <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">Bank Node</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankName || '---'}</span></div>
+                      <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">A/C Identifier</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankAccountNumber || '---'}</span></div>
+                      <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">IFSC Protocol</span><span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankIFSC || '---'}</span></div>
+                      <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">UPI Matrix</span><span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankUPI || '---'}</span></div>
                    </div>
                 </Card>
              </div>
 
-             {/* Right Column: Billing Summary & Signature */}
-             <div className="lg:col-span-5 space-y-6 flex flex-col items-stretch h-fit print:space-y-1">
-                <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between print:p-3 break-inside-avoid">
-                   <div className="space-y-4 print:space-y-0.5">
-                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase print:text-[8px]"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase print:text-[8px]">
-                         <span>Add. Charges</span>
-                         <div className="w-32 no-print"><Input type="number" readOnly={viewOnly} className="h-8 bg-white/5 border-none rounded-none text-right font-black text-[10px] text-white" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div>
-                         <span className="hidden print:inline">₹ {formData.additionalCharges?.toLocaleString() || '0'}</span>
-                      </div>
-                      <div className="flex justify-between items-center text-[11px] font-black text-primary uppercase border-t border-white/5 pt-2 print:text-[9px] print:pt-0.5"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
-                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase print:text-[8px]"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                      <div className="flex flex-col gap-3 pt-4 border-t border-white/5 print:pt-0.5 print:gap-0.5">
-                         <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase print:text-[7px]">
-                           <div className="flex items-center gap-3 no-print"><span>Discount Node</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75 data-[state=checked]:bg-rose-500" /></div>
-                           <span className="hidden print:inline">Discount Status</span>
-                           {formData.isDiscountingActive && <span className="text-rose-400">ACTIVE</span>}
-                         </div>
-                         <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase print:text-[7px]">
-                           <div className="flex items-center gap-3 no-print"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75 data-[state=checked]:bg-primary" /></div>
-                           <span className="hidden print:inline">Round Off</span>
-                           <span className="text-slate-100">₹ {roundOffValue.toLocaleString()}</span>
-                         </div>
+             <div className="lg:col-span-5 space-y-6 flex flex-col items-stretch h-fit">
+                <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between">
+                   <div className="space-y-4">
+                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Add. Charges</span><div className="w-32"><Input type="number" readOnly={viewOnly} className="h-8 bg-white/5 border-none rounded-none text-right font-black text-[10px] text-white" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div></div>
+                      <div className="flex justify-between items-center text-[11px] font-black text-primary uppercase border-t border-white/5 pt-2"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                      <div className="flex flex-col gap-3 pt-4 border-t border-white/5">
+                         <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase"><span>Discount Node</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75 data-[state=checked]:bg-rose-500" /></div>
+                         <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75 data-[state=checked]:bg-primary" /></div>
                       </div>
                    </div>
-                   <div className="space-y-6 pt-10 mt-auto print:pt-3">
-                      <div className="bg-primary p-6 -mx-8 flex justify-between items-center text-[#001F3D] print:p-2 print:mx-0">
-                         <span className="text-sm font-black uppercase tracking-widest print:text-[10px]">Grand Total</span>
-                         <span className="text-3xl font-display font-black print:text-lg">₹ {netMatrixValue.toLocaleString()}</span>
-                      </div>
-                      <div className="space-y-2 print:space-y-0.5">
-                         <p className="text-[8px] font-black uppercase text-white/20 tracking-[0.4em] print:text-[6px]">Transcription Protocol</p>
-                         <p className="text-[10px] font-black uppercase text-white leading-relaxed print:text-[8px] print:leading-tight">{numberToWords(netMatrixValue)}</p>
-                      </div>
+                   <div className="space-y-6 pt-10 mt-auto">
+                      <div className="bg-primary p-6 -mx-8 flex justify-between items-center text-[#001F3D]"><span className="text-sm font-black uppercase tracking-widest">Grand Total</span><span className="text-3xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
+                      <div className="space-y-2"><p className="text-[8px] font-black uppercase text-white/20 tracking-[0.4em]">Transcription Protocol</p><p className="text-[10px] font-black uppercase text-white leading-relaxed">{numberToWords(netMatrixValue)}</p></div>
                    </div>
                 </Card>
 
-                {/* AUTHORIZED SIGNATURE */}
-                <div className="flex flex-col items-center justify-start text-center min-w-[240px] space-y-2 pt-6 px-8 h-fit print:pt-1 print:px-2 break-inside-avoid print:mt-auto">
-                   {uiSettings.signatorySignature && (
-                     <div className="h-16 w-32 mb-1 relative flex items-center justify-center print:h-12 print:w-24">
-                       <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
-                     </div>
-                   )}
+                <div className="flex flex-col items-center justify-start text-center min-w-[240px] space-y-2 pt-6 px-8 h-fit">
+                   {uiSettings.signatorySignature && <div className="h-16 w-32 mb-1 relative flex items-center justify-center"><img src={uiSettings.signatorySignature} alt="" className="max-h-full max-w-full object-contain" /></div>}
                    <div className="h-[1px] bg-[#001F3D] w-full mb-1" />
-                   <div className="space-y-0.5">
-                     <p className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest print:text-[8px]">
-                       {uiSettings.signatoryName || 'Authorized Signatory'}
-                     </p>
-                     {uiSettings.signatoryDesignation && (
-                       <p className="text-[8px] font-bold text-slate-500 uppercase print:text-[7px]">{uiSettings.signatoryDesignation}</p>
-                     )}
-                     <p className="text-[7px] font-bold text-slate-300 uppercase tracking-tighter no-print">Institutional Verification Node</p>
-                   </div>
+                   <div className="space-y-0.5"><p className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest">{uiSettings.signatoryName || 'Authorized Signatory'}</p><p className="text-[8px] font-bold text-slate-500 uppercase">{uiSettings.signatoryDesignation}</p></div>
                 </div>
              </div>
           </div>
+        </div>
+
+        {/* DEDICATED PRINT TEMPLATE (A4 PORTRAIT) */}
+        <div className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
+           <div className="p-8 space-y-8">
+              {/* Header Section */}
+              <div className="flex justify-between items-start border-b-2 border-black pb-6">
+                 <div className="flex gap-6">
+                    {uiSettings.brandLogo && <div className="w-24 h-24 relative"><img src={uiSettings.brandLogo} className="object-contain" /></div>}
+                    <div className="space-y-1">
+                       <h1 className="text-2xl font-black uppercase tracking-tighter">{uiSettings.erpCompanyName}</h1>
+                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{uiSettings.erpTagline}</p>
+                       <div className="text-[10px] font-medium text-slate-600 leading-tight max-w-sm mt-3 uppercase">{uiSettings.erpAddress}</div>
+                       <div className="flex gap-4 mt-3">
+                          <div className="flex gap-1.5"><span className="text-[8px] font-black text-slate-400 uppercase">GSTIN:</span><span className="text-[10px] font-black font-code">{uiSettings.erpGstNumber}</span></div>
+                       </div>
+                       <div className="text-[9px] font-bold text-slate-500 mt-1 uppercase">{uiSettings.erpContactNumber} • {uiSettings.erpEmail}</div>
+                    </div>
+                 </div>
+                 <div className="text-right space-y-2">
+                    <h2 className="text-3xl font-black text-[#001F3D] tracking-tighter">QUOTATION</h2>
+                    <div className="space-y-0.5">
+                       <div className="flex justify-end gap-3"><span className="text-[9px] font-black text-slate-400 uppercase">NO:</span><span className="text-xs font-black font-code">{formData.number}</span></div>
+                       <div className="flex justify-end gap-3"><span className="text-[9px] font-black text-slate-400 uppercase">DATE:</span><span className="text-xs font-black">{formData.date}</span></div>
+                       <div className="flex justify-end gap-3"><span className="text-[9px] font-black text-slate-400 uppercase">VALIDITY:</span><span className="text-xs font-black text-primary">{formData.dueDate}</span></div>
+                    </div>
+                 </div>
+              </div>
+
+              {/* Customer Matrix */}
+              <div className="grid grid-cols-2 gap-10">
+                 <div className="space-y-3">
+                    <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">BILL TO ACCOUNT</h3>
+                    <div className="space-y-1">
+                       <p className="text-lg font-black uppercase text-[#001F3D] leading-none">{formData.customerName}</p>
+                       <p className="text-[9px] font-black text-slate-400 uppercase">GSTIN: {formData.gstNumber}</p>
+                       <p className="text-[11px] font-bold text-slate-600 uppercase leading-relaxed mt-2">{formData.address}</p>
+                    </div>
+                 </div>
+                 <div className="space-y-3">
+                    <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">DISPATCH DESTINATION</h3>
+                    <p className="text-[11px] font-bold text-slate-600 uppercase leading-relaxed">{formData.shipTo}</p>
+                 </div>
+              </div>
+
+              {/* Technical Matrix */}
+              <div className="border border-black overflow-hidden">
+                 <table className="w-full border-collapse">
+                    <thead className="bg-slate-50 border-b border-black">
+                       <tr className="text-[8px] font-black uppercase text-slate-900">
+                          <th className="p-3 border-r border-black w-8 text-center">SR.</th>
+                          <th className="p-3 border-r border-black text-left">PRODUCT IDENTITY PROTOCOL</th>
+                          <th className="p-3 border-r border-black w-24 text-center">HSN/SAC</th>
+                          <th className="p-3 border-r border-black w-16 text-center">QTY</th>
+                          <th className="p-3 border-r border-black w-16 text-center">UOM</th>
+                          <th className="p-3 border-r border-black w-24 text-right">RATE</th>
+                          <th className="p-3 border-r border-black w-16 text-center">GST%</th>
+                          <th className="p-3 text-right">TOTAL</th>
+                       </tr>
+                    </thead>
+                    <tbody>
+                       {formData.items?.map((item, i) => (
+                          <tr key={i} className="border-b border-black last:border-0 text-[10px]">
+                             <td className="p-3 border-r border-black text-center text-slate-400 font-black">{i + 1}</td>
+                             <td className="p-3 border-r border-black font-black uppercase leading-tight">{item.description}</td>
+                             <td className="p-3 border-r border-black text-center font-code">{item.hsn}</td>
+                             <td className="p-3 border-r border-black text-center font-black">{item.qty}</td>
+                             <td className="p-3 border-r border-black text-center font-bold uppercase">{item.unit}</td>
+                             <td className="p-3 border-r border-black text-right font-black">₹ {item.price.toLocaleString()}</td>
+                             <td className="p-3 border-r border-black text-center font-black">{item.gstRate}%</td>
+                             <td className="p-3 text-right font-black">₹ {item.total.toLocaleString()}</td>
+                          </tr>
+                       ))}
+                    </tbody>
+                 </table>
+              </div>
+
+              {/* Bottom Commercial Blocks */}
+              <div className="grid grid-cols-12 gap-8">
+                 <div className="col-span-7 space-y-6">
+                    <div className="space-y-3">
+                       <h4 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">COMMERCIAL TERMS</h4>
+                       <div className="text-[10px] font-bold text-slate-700 leading-relaxed uppercase whitespace-pre-wrap">{formData.terms}</div>
+                    </div>
+                    <div className="space-y-3">
+                       <h4 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">BANK SETTLEMENT PROTOCOL</h4>
+                       <div className="grid grid-cols-2 gap-4 text-[10px] font-bold text-slate-700 uppercase">
+                          <div><span className="text-[8px] text-slate-400 block">Bank Name</span>{uiSettings.erpBankName}</div>
+                          <div><span className="text-[8px] text-slate-400 block">A/C Number</span>{uiSettings.erpBankAccountNumber}</div>
+                          <div><span className="text-[8px] text-slate-400 block">IFSC Code</span>{uiSettings.erpBankIFSC}</div>
+                          <div><span className="text-[8px] text-slate-400 block">UPI Identifier</span>{uiSettings.erpBankUPI}</div>
+                       </div>
+                    </div>
+                 </div>
+                 <div className="col-span-5 space-y-6">
+                    <div className="bg-slate-50 border-2 border-black p-6 space-y-3 rounded-none">
+                       <div className="flex justify-between text-[11px] font-bold uppercase"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                       <div className="flex justify-between text-[11px] font-bold uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                       <div className="border-t border-black pt-2 mt-2 flex justify-between items-center">
+                          <span className="text-xs font-black uppercase tracking-widest">Grand Total</span>
+                          <span className="text-2xl font-black text-primary">₹ {netMatrixValue.toLocaleString()}</span>
+                       </div>
+                       <div className="pt-4 space-y-1">
+                          <p className="text-[7px] font-black text-slate-400 uppercase tracking-widest">In Words</p>
+                          <p className="text-[9px] font-black uppercase text-slate-900 leading-tight">{numberToWords(netMatrixValue)}</p>
+                       </div>
+                    </div>
+                    <div className="flex flex-col items-center text-center pt-6 space-y-4">
+                       {uiSettings.signatorySignature && <img src={uiSettings.signatorySignature} className="h-16 object-contain" />}
+                       <div className="border-t-2 border-black w-full pt-2">
+                          <p className="text-[10px] font-black uppercase">{uiSettings.signatoryName}</p>
+                          <p className="text-[8px] font-bold text-slate-400 uppercase">{uiSettings.signatoryDesignation}</p>
+                       </div>
+                    </div>
+                 </div>
+              </div>
+           </div>
         </div>
       </div>
     );

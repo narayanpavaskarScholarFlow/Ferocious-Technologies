@@ -493,12 +493,23 @@ export function BillingManagement({
                                <Select disabled={viewOnly} value={item.productId} onValueChange={(pId) => {
                                  const p = (products || []).find(x => x.id === pId);
                                  if (p) {
-                                   handleUpdateItemField(idx, 'productId', pId);
-                                   handleUpdateItemField(idx, 'description', p.name);
-                                   handleUpdateItemField(idx, 'hsn', p.hsn);
-                                   handleUpdateItemField(idx, 'price', p.saleRate);
-                                   handleUpdateItemField(idx, 'gstRate', p.gstRate);
-                                   handleUpdateItemField(idx, 'unit', p.uom || 'Nos');
+                                   setFormData(prev => {
+                                     const items = [...(prev.items || [])];
+                                     const updatedItem = {
+                                       ...items[idx],
+                                       productId: pId,
+                                       description: p.name,
+                                       hsn: p.hsn,
+                                       price: p.saleRate,
+                                       gstRate: p.gstRate,
+                                       unit: p.uom || 'Nos'
+                                     };
+                                     const lineTaxable = (Number(updatedItem.qty) * Number(updatedItem.price) - Number(updatedItem.discount || 0));
+                                     const lineTax = lineTaxable * (Number(updatedItem.gstRate || 0) / 100);
+                                     updatedItem.total = lineTaxable + lineTax;
+                                     items[idx] = updatedItem;
+                                     return { ...prev, items };
+                                   });
                                  }
                                }}>
                                  <SelectTrigger className="border-none bg-slate-50 dark:bg-slate-900 h-10 text-[10px] font-black uppercase rounded-none focus:ring-primary/20 shadow-inner">
@@ -684,7 +695,7 @@ export function BillingManagement({
                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer rounded-none focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

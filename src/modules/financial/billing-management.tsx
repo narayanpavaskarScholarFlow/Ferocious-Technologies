@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -70,7 +69,8 @@ import {
   EyeOff,
   AlertTriangle,
   Archive,
-  Image as ImageIcon
+  ImageIcon,
+  Wallet
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -114,7 +114,7 @@ const DOCUMENT_TYPES = [
   { id: 'credit_note', label: 'CR NOTE', icon: ArrowDownLeft, prefix: 'CN' },
   { id: 'debit_note', label: 'DB NOTE', icon: ArrowUpRight, prefix: 'DN' },
   { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
-  { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
+  { id: 'outward_payment', label: 'OUTWARD PAY', icon: Wallet, prefix: 'PAY' },
 ];
 
 function numberToWords(num: number): string {
@@ -367,7 +367,7 @@ export function BillingManagement({
     setDeleteStep(1);
     setPasswordAttempt('');
     setShowDeletePassword(false);
-    setTimeout(() => setIsDeleteDialogOpen(true), 0);
+    setTimeout(() => setIsDeleteDialogOpen(true), 10);
   };
 
   const handleVerifyPassword = () => {
@@ -457,16 +457,16 @@ export function BillingManagement({
                          <span className="text-[11px] font-black text-[#001F3D] font-code">{uiSettings.erpGstNumber || '---'}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">PAN:</span>
-                         <span className="text-[11px] font-black text-[#001F3D] font-code">{uiSettings.erpPanNumber || '---'}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">CONTACT:</span>
                          <span className="text-[11px] font-black text-[#001F3D]">{uiSettings.erpContactNumber || '---'}</span>
                       </div>
                       <div className="flex items-center gap-2">
                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">EMAIL:</span>
                          <span className="text-[11px] font-black text-primary lowercase">{uiSettings.erpEmail || '---'}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">WEBSITE:</span>
+                         <span className="text-[11px] font-black text-[#001F3D] lowercase">{uiSettings.erpWebsite || '---'}</span>
                       </div>
                    </div>
                 </div>
@@ -668,102 +668,96 @@ export function BillingManagement({
              </Card>
           </div>
 
-          {/* SECTION 4: COMMERCIAL ROW (3-COLUMN MATRIX) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch no-print">
-             {/* Card 1: Notes Protocol */}
-             <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6">
-                <div className="flex items-center justify-between border-l-4 border-primary pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Notes Protocol</h3>
-                   {!viewOnly && (
-                     <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/5" onClick={() => handleOpenTemplateManager('note')}><Plus className="h-4 w-4" /></Button>
-                   )}
-                </div>
-                <div className="flex-1 space-y-4">
-                   {!viewOnly && (
-                     <Select onValueChange={(val) => applyTemplate('note', val)}>
-                        <SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner"><SelectValue placeholder="Identify Template..." /></SelectTrigger>
-                        <SelectContent className="rounded-none">
-                           {allTemplates?.filter(t => t.type === 'note').map(t => (
-                             <SelectItem key={t.id} value={t.id} className="text-[10px] font-bold uppercase rounded-none">{t.name}</SelectItem>
-                           ))}
-                        </SelectContent>
-                     </Select>
-                   )}
-                   <Textarea 
-                     readOnly={viewOnly} 
-                     placeholder="Enter operational notes..." 
-                     className="min-h-[220px] bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none h-full"
-                     value={formData.notes || ''} 
-                     onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-                   />
-                </div>
-             </Card>
-
-             {/* Card 2: Commercial Terms */}
-             <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6">
-                <div className="flex items-center justify-between border-l-4 border-primary pl-4">
-                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
-                   {!viewOnly && (
-                     <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/5" onClick={() => handleOpenTemplateManager('terms')}><Plus className="h-4 w-4" /></Button>
-                   )}
-                </div>
-                <div className="flex-1 space-y-4">
-                   {!viewOnly && (
-                     <Select onValueChange={(val) => applyTemplate('terms', val)}>
-                        <SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner"><SelectValue placeholder="Identify Template..." /></SelectTrigger>
-                        <SelectContent className="rounded-none">
-                           {allTemplates?.filter(t => t.type === 'terms').map(t => (
-                             <SelectItem key={t.id} value={t.id} className="text-[10px] font-bold uppercase rounded-none">{t.name}</SelectItem>
-                           ))}
-                        </SelectContent>
-                     </Select>
-                   )}
-                   <Textarea 
-                     readOnly={viewOnly} 
-                     placeholder="Enter T&C node..." 
-                     className="min-h-[220px] bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none h-full"
-                     value={formData.terms || ''} 
-                     onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))}
-                   />
-                </div>
-             </Card>
-
-             {/* Card 3: Billing Summary */}
-             <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between">
-                <div className="space-y-4">
-                   <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                   <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase">
-                      <span>Add. Charges</span>
-                      <div className="w-32"><Input type="number" readOnly={viewOnly} className="h-8 bg-white/5 border-none rounded-none text-right font-black text-[10px] text-white" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div>
+          {/* SECTION 4: COMMERCIAL & SUMMARY MATRIX */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start no-print">
+             {/* Left Column: Commercial Terms (Expanded) */}
+             <div className="lg:col-span-7 h-full">
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6 h-full min-h-[500px]">
+                   <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                      <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
+                      {!viewOnly && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/5" onClick={() => handleOpenTemplateManager('terms')}><Plus className="h-4 w-4" /></Button>
+                      )}
                    </div>
-                   <div className="flex justify-between items-center text-[11px] font-black text-primary uppercase border-t border-white/5 pt-2"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
-                   <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                   <div className="flex flex-col gap-3 pt-4 border-t border-white/5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase">
-                        <div className="flex items-center gap-3"><span>Discount Node</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75 data-[state=checked]:bg-rose-500" /></div>
-                        {formData.isDiscountingActive && <span className="text-rose-400">ACTIVE</span>}
+                   <div className="flex-1 space-y-4">
+                      {!viewOnly && (
+                        <Select onValueChange={(val) => applyTemplate('terms', val)}>
+                           <SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner"><SelectValue placeholder="Identify Template..." /></SelectTrigger>
+                           <SelectContent className="rounded-none">
+                              {allTemplates?.filter(t => t.type === 'terms').map(t => (
+                                <SelectItem key={t.id} value={t.id} className="text-[10px] font-bold uppercase rounded-none">{t.name}</SelectItem>
+                              ))}
+                           </SelectContent>
+                        </Select>
+                      )}
+                      <Textarea 
+                        readOnly={viewOnly} 
+                        placeholder="Enter T&C node..." 
+                        className="flex-1 bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none h-full min-h-[350px]"
+                        value={formData.terms || ''} 
+                        onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))}
+                      />
+                   </div>
+                </Card>
+             </div>
+
+             {/* Right Column: Billing Summary & Signature */}
+             <div className="lg:col-span-5 space-y-8 h-full flex flex-col">
+                <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between flex-1">
+                   <div className="space-y-4">
+                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase">
+                         <span>Add. Charges</span>
+                         <div className="w-32"><Input type="number" readOnly={viewOnly} className="h-8 bg-white/5 border-none rounded-none text-right font-black text-[10px] text-white" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase">
-                        <div className="flex items-center gap-3"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75 data-[state=checked]:bg-primary" /></div>
-                        <span className="text-slate-100">₹ {roundOffValue.toLocaleString()}</span>
+                      <div className="flex justify-between items-center text-[11px] font-black text-primary uppercase border-t border-white/5 pt-2"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                      <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                      <div className="flex flex-col gap-3 pt-4 border-t border-white/5">
+                         <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase">
+                           <div className="flex items-center gap-3"><span>Discount Node</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75 data-[state=checked]:bg-rose-500" /></div>
+                           {formData.isDiscountingActive && <span className="text-rose-400">ACTIVE</span>}
+                         </div>
+                         <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase">
+                           <div className="flex items-center gap-3"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75 data-[state=checked]:bg-primary" /></div>
+                           <span className="text-slate-100">₹ {roundOffValue.toLocaleString()}</span>
+                         </div>
                       </div>
                    </div>
-                </div>
-                <div className="space-y-6 pt-10 mt-auto">
-                   <div className="bg-primary p-6 -mx-8 flex justify-between items-center text-[#001F3D]">
-                      <span className="text-sm font-black uppercase tracking-widest">Grand Total</span>
-                      <span className="text-3xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span>
+                   <div className="space-y-6 pt-10 mt-auto">
+                      <div className="bg-primary p-6 -mx-8 flex justify-between items-center text-[#001F3D]">
+                         <span className="text-sm font-black uppercase tracking-widest">Grand Total</span>
+                         <span className="text-3xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span>
+                      </div>
+                      <div className="space-y-2">
+                         <p className="text-[8px] font-black uppercase text-white/20 tracking-[0.4em]">Transcription Protocol</p>
+                         <p className="text-[10px] font-black uppercase text-white leading-relaxed">{numberToWords(netMatrixValue)}</p>
+                      </div>
                    </div>
-                   <div className="space-y-2">
-                      <p className="text-[8px] font-black uppercase text-white/20 tracking-[0.4em]">Transcription Protocol</p>
-                      <p className="text-[10px] font-black uppercase text-white leading-relaxed">{numberToWords(netMatrixValue)}</p>
+                </Card>
+
+                {/* AUTHORIZED SIGNATURE */}
+                <div className="flex flex-col items-center justify-end text-center min-w-[240px] space-y-2 pt-10 px-8">
+                   {uiSettings.signatorySignature && (
+                     <div className="h-16 w-32 mb-1 relative flex items-center justify-center">
+                       <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
+                     </div>
+                   )}
+                   <div className="h-[1px] bg-[#001F3D] w-full mb-1" />
+                   <div className="space-y-0.5">
+                     <p className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest">
+                       {uiSettings.signatoryName || 'Authorized Signatory'}
+                     </p>
+                     {uiSettings.signatoryDesignation && (
+                       <p className="text-[8px] font-bold text-slate-500 uppercase">{uiSettings.signatoryDesignation}</p>
+                     )}
+                     <p className="text-[7px] font-bold text-slate-300 uppercase tracking-tighter">Institutional Verification Node</p>
                    </div>
                 </div>
-             </Card>
+             </div>
           </div>
 
           {/* SECTION 5: FOOTER INFORMATION */}
-          <footer className="pt-10 border-t-2 border-slate-100 flex flex-col md:flex-row justify-between gap-12">
+          <footer className="pt-10 border-t-2 border-slate-100 flex flex-col md:flex-row justify-between gap-12 no-print">
              <div className="space-y-6 max-w-lg">
                 <div className="flex items-center gap-3 border-l-4 border-slate-300 pl-4">
                    <h3 className="text-xs font-black uppercase text-slate-400 tracking-widest">Settlement & Bank Details</h3>
@@ -774,23 +768,6 @@ export function BillingManagement({
                    <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">IFSC Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankIFSC || '---'}</span></p>
                    <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">UPI Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankUPI || '---'}</span></p>
                    <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
-                </div>
-             </div>
-             <div className="flex flex-col items-center justify-end text-center min-w-[240px] space-y-2">
-                {uiSettings.signatorySignature && (
-                  <div className="h-16 w-32 mb-1 relative flex items-center justify-center">
-                    <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
-                  </div>
-                )}
-                <div className="h-[1px] bg-[#001F3D] w-full mb-1" />
-                <div className="space-y-0.5">
-                  <p className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest">
-                    {uiSettings.signatoryName || 'Authorized Signatory'}
-                  </p>
-                  {uiSettings.signatoryDesignation && (
-                    <p className="text-[8px] font-bold text-slate-500 uppercase">{uiSettings.signatoryDesignation}</p>
-                  )}
-                  <p className="text-[7px] font-bold text-slate-300 uppercase tracking-tighter">Institutional Verification Node</p>
                 </div>
              </div>
           </footer>
@@ -827,7 +804,7 @@ export function BillingManagement({
 
          <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-none flex flex-col justify-between group overflow-hidden">
             <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '30px 30px' }} />
-            <div className="space-y-4 relative z-10">
+            <div className="relative z-10 space-y-4">
                <div className="flex justify-between items-center"><p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em]">Institutional Health</p><p className="text-xl font-display font-black text-emerald-400">{biMetrics.healthScore}%</p></div>
                <div className="flex justify-between items-center"><p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em]">Target Yield</p><p className="text-xl font-display font-black text-blue-400">₹ {biMetrics.monthlyBillingTarget.toLocaleString()}</p></div>
             </div>
@@ -1034,3 +1011,4 @@ export function BillingManagement({
     </div>
   );
 }
+

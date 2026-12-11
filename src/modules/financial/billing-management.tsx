@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -69,7 +68,8 @@ import {
   Edit2,
   AlertTriangle,
   Fingerprint,
-  EyeOff
+  EyeOff,
+  Archive
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -282,7 +282,7 @@ export function BillingManagement({
     return (formData.items || []).reduce((acc, i) => {
       const lineTaxable = (Number(i.qty) * Number(i.price) - Number(i.discount || 0));
       return acc + (lineTaxable * (Number(i.gstRate || 0) / 100));
-    }, 0);
+    }, [formData.items]);
   }, [formData.items]);
 
   const totalTaxableValueFinal = useMemo(() => {

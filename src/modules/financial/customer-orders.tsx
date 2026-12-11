@@ -180,9 +180,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
   };
 
   const handleEditIdentity = (item: Customer) => {
-    // Critical: Close any other open sheet/modal states first
     setSelectedCustomerId(null);
-    
     setNewIdentity({
       name: item.name,
       gstNumber: item.gstNumber,
@@ -202,11 +200,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
       attachments: item.attachments || { gstCert: '', panCard: '', tradeLicense: '', nda: '' }
     });
     setEditingIdentityId(item.id);
-    
-    // Defer opening to ensure DropdownMenu closes cleanly and releases body lock
-    setTimeout(() => {
-      setIsAddIdentityOpen(true);
-    }, 10);
+    setTimeout(() => setIsAddIdentityOpen(true), 10);
   };
 
   const handleSaveIdentity = () => {
@@ -255,11 +249,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     setDeleteStep(1);
     setPasswordAttempt('');
     setShowDeletePassword(false);
-    
-    // Defer dialog to ensure clean unmounting of previous dropdown
-    setTimeout(() => {
-      setIsDeleteDialogOpen(true);
-    }, 10);
+    setTimeout(() => setIsDeleteDialogOpen(true), 10);
   };
 
   const selectedCustomerData = useMemo(() => {
@@ -281,7 +271,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
         </div>
         <div className="flex items-center gap-4">
           <Input placeholder="Search customers..." className="h-11 w-72 rounded-none bg-white border-slate-200 text-[11px] font-bold uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-          <Button onClick={() => { setEditingIdentityId(null); setIsAddIdentityOpen(true); }} className="bg-[#001F3D] hover:bg-black text-white rounded-none h-11 px-8 font-bold text-[10px] uppercase shadow-xl">Onboard Customer</Button>
+          <Button onClick={() => { resetWizard(); setIsAddIdentityOpen(true); }} className="bg-[#001F3D] hover:bg-black text-white rounded-none h-11 px-8 font-bold text-[10px] uppercase shadow-xl">Onboard Customer</Button>
         </div>
       </header>
 
@@ -322,7 +312,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
           <TableBody className="rounded-none">
             {filteredItems.map(item => (
               <TableRow key={item.id} className="hover:bg-slate-50/50 h-20 group rounded-none">
-                <TableCell className="px-8 rounded-none" onClick={() => setSelectedCustomerId(item.id)}>
+                <TableCell className="px-8 rounded-none" onClick={() => setTimeout(() => setSelectedCustomerId(item.id), 0)}>
                    <div className="flex flex-col cursor-pointer"><span className="text-sm font-black text-[#001F3D] uppercase group-hover:text-primary">{item.name}</span><span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">ID: {item.id}</span></div>
                 </TableCell>
                 <TableCell><span className="text-[10px] font-bold text-slate-700 uppercase">{item.city || item.location}</span></TableCell>
@@ -331,9 +321,9 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                 <TableCell className="text-center"><Badge className={cn("text-[9px] font-bold uppercase px-3 rounded-none", item.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400')}>{item.status || 'Active'}</Badge></TableCell>
                 <TableCell className="text-right px-10 rounded-none">
                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setSelectedCustomerId(item.id); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => setSelectedCustomerId(item.id), 0); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditIdentity(item); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
                          <DropdownMenuSeparator />
                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(item); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
@@ -416,9 +406,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
 
       <Dialog open={isAddIdentityOpen} onOpenChange={(open) => {
         setIsAddIdentityOpen(open);
-        if (!open) {
-          setEditingIdentityId(null);
-        }
+        if (!open) setEditingIdentityId(null);
       }}>
         <DialogContent className="max-w-4xl h-[92vh] bg-white p-0 rounded-none flex flex-col gap-0 border-none">
           <DialogHeader className="p-8 bg-slate-50 border-b border-slate-100 flex flex-row justify-between items-center rounded-none">
@@ -509,65 +497,6 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                         </div>
                       </div>
                    </div>
-
-                   <div className="space-y-6 pt-10 border-t border-slate-100">
-                      <div className="flex items-center gap-3 mb-6">
-                        <div className="h-1 w-8 bg-primary rounded-none" />
-                        <h3 className="text-sm font-black uppercase text-[#001F3D] tracking-widest">Commercial Protocol</h3>
-                      </div>
-                      <div className="grid grid-cols-2 gap-8">
-                        <div className="space-y-2">
-                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Credit Window (Days)</Label>
-                          <Input type="number" className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.creditDays} onChange={(e)=>handleInputChange('creditDays', e.target.value)} />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Credit Limit (₹)</Label>
-                          <Input type="number" className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs shadow-inner" value={newIdentity.creditLimit} onChange={(e)=>handleInputChange('creditLimit', e.target.value)} />
-                        </div>
-                      </div>
-                   </div>
-
-                   <div className="space-y-6 pt-10 border-t border-slate-100">
-                      <div className="flex items-center gap-3 mb-8">
-                        <div className="h-1 w-8 bg-primary rounded-none" />
-                        <h3 className="text-sm font-black uppercase text-[#001F3D] tracking-widest">Attachments</h3>
-                      </div>
-
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        {[
-                          { id: 'gstCert', label: 'GST Cert' },
-                          { id: 'panCard', label: 'PAN Card' },
-                          { id: 'tradeLicense', label: 'Trade License' },
-                          { id: 'nda', label: 'NDA' }
-                        ].map((doc) => (
-                          <div key={doc.id} className="relative">
-                            <input 
-                              type="file" 
-                              id={`upload-${doc.id}`} 
-                              className="hidden" 
-                              onChange={(e) => handleAttachment(doc.id, e.target.files?.[0] || null)}
-                            />
-                            <label 
-                              htmlFor={`upload-${doc.id}`}
-                              className={cn(
-                                "flex flex-col items-center justify-center p-8 border-2 border-dashed transition-all cursor-pointer rounded-none text-center gap-3",
-                                (newIdentity.attachments as any)[doc.id] 
-                                  ? "bg-emerald-50 border-emerald-200 text-emerald-600" 
-                                  : "bg-slate-50 border-slate-100 text-slate-400 hover:border-primary/50 hover:bg-white"
-                              )}
-                            >
-                              {(newIdentity.attachments as any)[doc.id] ? <CheckCircle2 className="h-8 w-8" /> : <Upload className="h-8 w-8" />}
-                              <div className="space-y-1">
-                                <span className="text-[9px] font-black uppercase tracking-widest">{doc.label}</span>
-                                {(newIdentity.attachments as any)[doc.id] && (
-                                  <p className="text-[8px] font-bold truncate max-w-[120px]">{(newIdentity.attachments as any)[doc.id]}</p>
-                                )}
-                              </div>
-                            </label>
-                          </div>
-                        ))}
-                      </div>
-                   </div>
                 </div>
              </div>
           </ScrollArea>
@@ -582,11 +511,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
         setIsDeleteDialogOpen(open);
-        if (!open) {
-          setShowDeletePassword(false);
-          setPasswordAttempt('');
-          setDeleteStep(1);
-        }
+        if (!open) { setCustomerToDelete(null); setDeleteStep(1); }
       }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none overflow-hidden">
            <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">

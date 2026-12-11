@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -358,7 +358,7 @@ export function BillingManagement({
     setDeleteStep(1);
     setPasswordAttempt('');
     setShowDeletePassword(false);
-    setIsDeleteDialogOpen(true);
+    setTimeout(() => setIsDeleteDialogOpen(true), 0);
   };
 
   const handleVerifyPassword = () => {
@@ -381,7 +381,7 @@ export function BillingManagement({
         <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:p-0">
           <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print rounded-none">
             <div className="flex items-center gap-4">
-              <button onClick={() => setIsRecordFormOpen(false)} className="text-white hover:bg-white/10 rounded-none h-10 w-10 flex items-center justify-center transition-all">
+              <button onClick={() => { setIsRecordFormOpen(false); setEditingRecordId(null); }} className="text-white hover:bg-white/10 rounded-none h-10 w-10 flex items-center justify-center transition-all">
                 <ArrowLeft className="h-5 w-5" />
               </button>
               <div className="flex flex-col">
@@ -681,10 +681,10 @@ export function BillingManagement({
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleOpenDelete(r)} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

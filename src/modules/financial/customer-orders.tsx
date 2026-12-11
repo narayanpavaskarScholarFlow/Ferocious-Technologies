@@ -180,6 +180,9 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
   };
 
   const handleEditIdentity = (item: Customer) => {
+    // Critical: Close any other open sheet/modal states first
+    setSelectedCustomerId(null);
+    
     setNewIdentity({
       name: item.name,
       gstNumber: item.gstNumber,
@@ -199,7 +202,11 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
       attachments: item.attachments || { gstCert: '', panCard: '', tradeLicense: '', nda: '' }
     });
     setEditingIdentityId(item.id);
-    setIsAddIdentityOpen(true);
+    
+    // Defer opening to ensure DropdownMenu closes cleanly and releases body lock
+    setTimeout(() => {
+      setIsAddIdentityOpen(true);
+    }, 10);
   };
 
   const handleSaveIdentity = () => {
@@ -248,7 +255,11 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     setDeleteStep(1);
     setPasswordAttempt('');
     setShowDeletePassword(false);
-    setIsDeleteDialogOpen(true);
+    
+    // Defer dialog to ensure clean unmounting of previous dropdown
+    setTimeout(() => {
+      setIsDeleteDialogOpen(true);
+    }, 10);
   };
 
   const selectedCustomerData = useMemo(() => {
@@ -396,7 +407,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
               </ScrollArea>
               <div className="absolute bottom-0 left-0 right-0 p-8 bg-white/80 backdrop-blur-md border-t border-slate-100 flex justify-end gap-4 z-50">
                  <Button variant="ghost" className="h-12 px-8 rounded-none font-bold uppercase text-[9px] text-slate-400" onClick={() => setSelectedCustomerId(null)}>Exit Matrix</Button>
-                 <Button className="h-12 px-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[9px] shadow-xl" onClick={() => { handleEditIdentity(selectedCustomerData); setSelectedCustomerId(null); }}>Modify Identity</Button>
+                 <Button className="h-12 px-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[9px] shadow-xl" onClick={() => { handleEditIdentity(selectedCustomerData); }}>Modify Identity</Button>
               </div>
             </>
           )}

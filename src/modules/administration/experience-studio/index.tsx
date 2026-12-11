@@ -15,6 +15,7 @@ import {
   ShieldCheck, 
   Eye, 
   Lock, 
+  Unlock,
   Plus, 
   Save, 
   RotateCcw, 
@@ -278,7 +279,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                         <div key={s.id} className="p-4 bg-slate-50/50 rounded-xl border border-slate-100 flex items-center justify-between group">
                                            <div className="flex items-center gap-3">
                                               <div className="h-2 w-2 rounded-full bg-primary" />
-                                              <span className="text-[11px] font-bold uppercase text-slate-700">{s.label}</span>
+                                              <span className="text-11px font-bold uppercase text-slate-700">{s.label}</span>
                                            </div>
                                            <Switch checked={s.visible} onCheckedChange={(v) => {
                                              const news = [...sections];

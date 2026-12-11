@@ -177,7 +177,7 @@ export function BillingManagement({
     number: '', status: 'Draft', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
     roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-    revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0
+    revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0
   });
 
   const biMetrics = useMemo(() => {
@@ -234,7 +234,10 @@ export function BillingManagement({
     setViewOnly(readOnly);
     if (record) {
       setEditingRecordId(record.id);
-      setFormData(record);
+      setFormData({
+        ...record,
+        isDiscountingActive: record.isDiscountingActive || (record.items || []).some(i => Number(i.discount || 0) > 0)
+      });
     } else {
       setEditingRecordId(null);
       const prefix = DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
@@ -258,7 +261,7 @@ export function BillingManagement({
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'amount', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: 'Subject to our home Jurisdiction.\nOur Responsibility Ceases as soon as goods leaves our Premises.', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-        revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0
+        revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0
       });
     }
     setIsRecordFormOpen(true);
@@ -299,7 +302,6 @@ export function BillingManagement({
       return; 
     }
     
-    // Ensure all derived totals are committed
     const finalRecord = {
       ...formData,
       subTotal: totalTaxableValueLineItems,
@@ -458,7 +460,9 @@ export function BillingManagement({
                       <th className="py-3 px-4 w-20 text-center border-r dark:border-border">QTY.</th>
                       <th className="py-3 px-4 w-20 text-center border-r dark:border-border">UOM</th>
                       <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
-                      <th className="py-3 px-4 w-32 text-center border-r dark:border-border">DISCOUNT</th>
+                      {formData.isDiscountingActive && (
+                        <th className="py-3 px-4 w-32 text-center border-r dark:border-border">DISCOUNT</th>
+                      )}
                       <th className="py-3 px-4 w-32 text-center border-r dark:border-border">TAX (GST)</th>
                       <th className="py-3 px-4 w-32 text-right border-r dark:border-border">TOTAL</th>
                       <th className="py-3 px-4 w-12 text-center no-print">ACTION</th>
@@ -495,7 +499,9 @@ export function BillingManagement({
                         <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black print:text-[8px]" value={item.qty} onChange={(e) => handleUpdateItemField(idx, 'qty', e.target.value)} /></td>
                         <td className="border-r dark:border-border"><Input readOnly={viewOnly} className="border-none bg-transparent h-10 text-center text-[10px] font-bold uppercase print:text-[8px]" value={item.unit} onChange={(e) => handleUpdateItemField(idx, 'unit', e.target.value)} /></td>
                         <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black print:text-[8px]" value={item.price} onChange={(e) => handleUpdateItemField(idx, 'price', e.target.value)} /></td>
-                        <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black text-rose-600 print:text-[8px]" value={item.discount} onChange={(e) => handleUpdateItemField(idx, 'discount', e.target.value)} /></td>
+                        {formData.isDiscountingActive && (
+                          <td className="border-r dark:border-border"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-black text-rose-600 print:text-[8px]" value={item.discount} onChange={(e) => handleUpdateItemField(idx, 'discount', e.target.value)} /></td>
+                        )}
                         <td className="border-r dark:border-border">
                           <div className="print:hidden">
                             <Select disabled={viewOnly} value={item.gstRate.toString()} onValueChange={(val)=> handleUpdateItemField(idx, 'gstRate', Number(val))}>
@@ -521,7 +527,7 @@ export function BillingManagement({
                     ))}
                     {!viewOnly && (
                       <tr className="bg-slate-50 dark:bg-slate-900 border-t-2 border-[#001F3D] font-black text-[10px] uppercase text-[#001F3D] dark:text-primary no-print">
-                        <td colSpan={10} className="p-4 text-center"><Button variant="ghost" onClick={handleAddItemNode} className="gap-2 text-[9px] font-black uppercase tracking-widest text-primary hover:bg-primary/5 rounded-none"><Plus className="h-3.5 w-3.5" /> Append Matrix Node</Button></td>
+                        <td colSpan={formData.isDiscountingActive ? 10 : 9} className="p-4 text-center"><Button variant="ghost" onClick={handleAddItemNode} className="gap-2 text-[9px] font-black uppercase tracking-widest text-primary hover:bg-primary/5 rounded-none"><Plus className="h-3.5 w-3.5" /> Append Matrix Node</Button></td>
                       </tr>
                     )}
                   </tbody>
@@ -547,9 +553,18 @@ export function BillingManagement({
                        </div>
                        <div className="flex justify-between items-center text-[11px] font-black text-[#001F3D] dark:text-white uppercase print:text-[8px] border-t border-slate-100 dark:border-border pt-2"><span>Total Taxable Value</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Total Tax</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                       <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px] no-print">
-                          <div className="flex items-center gap-2"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75" /></div>
-                          <span>₹ {roundOffValue.toLocaleString()}</span>
+                       <div className="flex flex-col gap-4 no-print pt-4 border-t border-slate-100 dark:border-border">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                             <div className="flex items-center gap-2">
+                                <span>Commercial Discount</span>
+                                <Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75" />
+                             </div>
+                             {formData.isDiscountingActive && <span className="text-rose-600">Active Node</span>}
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                             <div className="flex items-center gap-2"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75" /></div>
+                             <span>₹ {roundOffValue.toLocaleString()}</span>
+                          </div>
                        </div>
                        <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary print:p-2 print:bg-slate-100 print:mx-0">
                           <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4 print:ml-0 print:text-xs">Grand Total</span>

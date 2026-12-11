@@ -321,6 +321,7 @@ export interface BillingRecord {
   tcsAmount?: number;
   roundOff?: number;
   isRoundOffActive?: boolean;
+  isDiscountingActive?: boolean;
   contactPerson?: string;
   contactNumber?: string;
   gstNumber?: string;

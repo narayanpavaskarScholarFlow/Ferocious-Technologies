@@ -371,6 +371,22 @@ export function ProfileSettings({
     }
   };
 
+  const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 800000) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a signature under 800KB." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        updateLocalUIField('signatorySignature', reader.result as string);
+        toast({ title: "Signature Matrix Cached" });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleMatrixPermissionUpdate = (nodeId: string, level: PermissionLevel) => {
     setMatrixPermissions(prev => ({ ...prev, [nodeId]: level }));
   };
@@ -407,6 +423,15 @@ export function ProfileSettings({
   const handleDeleteTemplate = (id: string) => {
     deleteDocumentNonBlocking(doc(db, 'billing_templates', id));
     toast({ variant: "destructive", title: "Protocol Purged", description: "Template removed from global directory." });
+  };
+
+  const applyTemplate = (type: 'note' | 'terms', templateId: string) => {
+    const template = allTemplates?.find(t => t.id === templateId);
+    if (template) {
+      if (type === 'note') setFormData(prev => ({ ...prev, notes: template.content }));
+      else setFormData(prev => ({ ...prev, terms: template.content }));
+      toast({ title: "Template Applied", description: `Matrix populated with ${template.name}.` });
+    }
   };
 
   const categories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
@@ -798,6 +823,48 @@ export function ProfileSettings({
                                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">UPI Identifier</Label>
                                 <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code" value={localUI.erpBankUPI} onChange={(e) => updateLocalUIField('erpBankUPI', e.target.value)} />
                              </div>
+                          </div>
+                       </div>
+
+                       <div className="pt-8 border-t space-y-8">
+                          <div className="flex items-center gap-3">
+                             <UserCheck className="h-5 w-5 text-primary" />
+                             <h4 className="text-sm font-bold uppercase tracking-widest text-primary">Signature Management</h4>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                            <div className="space-y-4">
+                              <div className="space-y-2">
+                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Authorized Signatory Name</Label>
+                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.signatoryName || ''} onChange={(e) => updateLocalUIField('signatoryName', e.target.value)} />
+                              </div>
+                              <div className="space-y-2">
+                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Official Designation</Label>
+                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.signatoryDesignation || ''} onChange={(e) => updateLocalUIField('signatoryDesignation', e.target.value)} />
+                              </div>
+                            </div>
+                            <div className="space-y-4">
+                              <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Institutional Signature Matrix</Label>
+                              <div className="flex items-center gap-6 bg-slate-50 p-6 rounded-2xl border border-slate-100 shadow-inner">
+                                <div className="h-24 w-40 rounded-xl bg-white border-2 border-dashed border-slate-200 flex items-center justify-center p-2 shadow-sm relative group overflow-hidden">
+                                   {localUI.signatorySignature ? (
+                                      <img src={localUI.signatorySignature} alt="Signature Preview" className="max-h-full max-w-full object-contain" />
+                                   ) : (
+                                      <Fingerprint className="h-8 w-8 text-slate-200" />
+                                   )}
+                                   <input type="file" id="signature-upload" className="hidden" accept="image/png, image/jpeg, image/jpg" onChange={handleSignatureUpload} />
+                                </div>
+                                <div className="flex flex-col gap-2">
+                                   <Button className="h-10 bg-[#001F3D] text-white rounded-xl px-6 font-bold uppercase text-[8px] tracking-widest" asChild>
+                                      <label htmlFor="signature-upload" className="cursor-pointer flex items-center gap-2"><Upload className="h-3.5 w-3.5" /> Upload Matrix</label>
+                                   </Button>
+                                   {localUI.signatorySignature && (
+                                     <Button variant="ghost" onClick={() => updateLocalUIField('signatorySignature', undefined)} className="h-10 text-red-500 hover:bg-red-50 font-bold uppercase text-[8px] tracking-widest">
+                                       <Trash2 className="h-3.5 w-3.5 mr-2" /> Remove Node
+                                     </Button>
+                                   )}
+                                </div>
+                              </div>
+                            </div>
                           </div>
                        </div>
 

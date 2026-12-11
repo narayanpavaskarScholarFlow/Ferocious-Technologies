@@ -519,6 +519,9 @@ export interface UISettings {
   erpBankAccountNumber?: string;
   erpBankIFSC?: string;
   erpBankUPI?: string;
+  signatoryName?: string;
+  signatoryDesignation?: string;
+  signatorySignature?: string;
   billingTableSettings?: {
     colWidths: {
       description: number;

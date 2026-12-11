@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -781,10 +782,22 @@ export function BillingManagement({
                    <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
                 </div>
              </div>
-             <div className="flex flex-col justify-end text-center min-w-[240px]">
-                <div className="h-[1px] bg-[#001F3D] w-full mb-3" />
-                <p className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest">Authorized Signatory</p>
-                <p className="text-[8px] font-bold text-slate-400 uppercase mt-1">Institutional Verification Node</p>
+             <div className="flex flex-col items-center justify-end text-center min-w-[240px] space-y-2">
+                {uiSettings.signatorySignature && (
+                  <div className="h-16 w-32 mb-1 relative flex items-center justify-center">
+                    <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
+                  </div>
+                )}
+                <div className="h-[1px] bg-[#001F3D] w-full mb-1" />
+                <div className="space-y-0.5">
+                  <p className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest">
+                    {uiSettings.signatoryName || 'Authorized Signatory'}
+                  </p>
+                  {uiSettings.signatoryDesignation && (
+                    <p className="text-[8px] font-bold text-slate-500 uppercase">{uiSettings.signatoryDesignation}</p>
+                  )}
+                  <p className="text-[7px] font-bold text-slate-300 uppercase tracking-tighter">Institutional Verification Node</p>
+                </div>
              </div>
           </footer>
 
@@ -809,6 +822,21 @@ export function BillingManagement({
                    <div className="bg-slate-100 p-4 flex justify-between items-center border-y-2 border-slate-300 mt-4">
                       <span className="text-xs font-black uppercase text-[#001F3D]">Grand Total</span>
                       <span className="text-2xl font-display font-black text-[#001F3D]">₹ {netMatrixValue.toLocaleString()}</span>
+                   </div>
+                   <div className="pt-4 flex flex-col items-center text-center space-y-2">
+                      {uiSettings.signatorySignature && (
+                        <div className="h-12 w-28 mb-1 relative flex items-center justify-center">
+                          <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
+                        </div>
+                      )}
+                      <div className="h-[1px] bg-slate-300 w-full" />
+                      <div className="space-y-0.5">
+                        <p className="text-[9px] font-black uppercase text-[#001F3D]">{uiSettings.signatoryName || 'Authorized Signatory'}</p>
+                        {uiSettings.signatoryDesignation && (
+                          <p className="text-[7px] font-bold text-slate-500 uppercase">{uiSettings.signatoryDesignation}</p>
+                        )}
+                        <p className="text-[6px] font-bold text-slate-300 uppercase tracking-tighter">Institutional Verification Node</p>
+                      </div>
                    </div>
                    <div className="pt-4">
                       <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.2em]">Total in Words</p>

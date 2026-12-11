@@ -21,6 +21,7 @@ import {
   RotateCcw, 
   ChevronRight, 
   Settings, 
+  Settings2,
   Users, 
   ShoppingCart, 
   Factory, 
@@ -295,7 +296,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                           </Card>
 
                           <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-[2.5rem] space-y-6 relative overflow-hidden">
-                             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 0)', backgroundSize: '20px 20px' }} />
+                             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '20px 20px' }} />
                              <div className="relative z-10 space-y-4">
                                 <div className="flex items-center gap-3">
                                    <ShieldCheck className="h-5 w-5 text-primary" />

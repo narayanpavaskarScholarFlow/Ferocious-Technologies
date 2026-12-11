@@ -83,13 +83,6 @@ const ONBOARDING_STEPS = [
   { id: 1, label: 'Business Unit', icon: Building2, desc: 'Identify Entity' },
   { id: 2, label: 'Product Info', icon: Box, desc: 'Classify Output' },
   { id: 3, label: 'Engineering', icon: Ruler, desc: 'Technical Specs' },
-  { id: 4, label: 'Manufacturing', icon: Factory, desc: 'Process Timing' },
-  { id: 5, label: 'Commercial', icon: DollarSign, desc: 'Cost & Price' },
-  { id: 6, label: 'Market', icon: TrendingUp, desc: 'Intelligence' },
-  { id: 7, label: 'Outsourcing', icon: Target, desc: 'Strategy' },
-  { id: 8, label: 'Partners', icon: Truck, desc: 'Vendor Link' },
-  { id: 9, label: 'BOM', icon: Layers, desc: 'Bill of Materials' },
-  { id: 10, label: 'Review', icon: ShieldCheck, desc: 'Final Commit' },
 ];
 
 export function ProductRegistry({ 
@@ -175,15 +168,7 @@ export function ProductRegistry({
   };
 
   const handleUpdateField = (field: keyof ProductMaster, value: any) => {
-    setFormData(prev => {
-      const updated = { ...prev, [field]: value };
-      if (['materialCost', 'machiningCost', 'toolingCost', 'inspectionCost', 'assemblyCost', 'packagingCost'].includes(field as string)) {
-        updated.standardCost = (Number(updated.materialCost) || 0) + (Number(updated.machiningCost) || 0) + (Number(updated.toolingCost) || 0) + (Number(updated.inspectionCost) || 0) + (Number(updated.assemblyCost) || 0) + (Number(updated.packagingCost) || 0);
-        if (updated.sellingPrice && updated.sellingPrice > 0) updated.marginPercent = Math.round(((updated.sellingPrice - (updated.standardCost || 0)) / updated.sellingPrice) * 100);
-      }
-      if (field === 'sellingPrice' && updated.standardCost) updated.marginPercent = Math.round(((Number(value) - (updated.standardCost || 0)) / Number(value)) * 100);
-      return updated;
-    });
+    setFormData(prev => ({ ...prev, [field]: value }));
   };
 
   const handleFinishWizard = () => {
@@ -224,38 +209,17 @@ export function ProductRegistry({
             </Card>
           </div>
         );
-      case 5:
+      case 3:
         return (
           <div className="space-y-12 animate-in slide-in-from-right-4 duration-500 max-w-5xl mx-auto">
-             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-               <Card className="lg:col-span-7 p-10 bg-white border-slate-200 shadow-2xl rounded-none space-y-10">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    {[
-                      { label: 'Material Cost', field: 'materialCost' },
-                      { label: 'Machining Cost', field: 'machiningCost' },
-                    ].map(cost => (
-                      <div key={cost.field} className="space-y-3 p-5 bg-slate-50 rounded-none border border-slate-100">
-                        <Label className="text-[10px] font-black uppercase text-slate-400">{cost.label}</Label>
-                        <Input type="number" className="h-10 bg-transparent border-none text-lg font-display font-black" value={(formData as any)[cost.field] ?? ''} onChange={(e) => handleUpdateField(cost.field as any, e.target.value)} />
-                      </div>
-                    ))}
-                  </div>
-               </Card>
-               <Card className="lg:col-span-5 p-10 bg-[#001F3D] text-white border-none shadow-2xl rounded-none">
-                  <p className="text-[10px] font-black text-white/30 uppercase mb-2">Standard Cost</p>
-                  <h4 className="text-6xl font-display font-black text-primary tracking-tighter">₹ {(formData.standardCost || 0).toLocaleString()}</h4>
-               </Card>
-             </div>
-          </div>
-        );
-      case 10:
-        return (
-          <div className="space-y-12 animate-in zoom-in-95 duration-700 max-w-4xl mx-auto">
-            <Card className="p-12 bg-[#001F3D] text-white border-none shadow-2xl rounded-none space-y-12">
-               <h2 className="text-5xl font-display font-black tracking-tighter uppercase">{formData.name}</h2>
-               <div className="p-12 bg-white text-[#001F3D] rounded-none flex items-center justify-between">
-                  <span className="text-7xl font-display font-black tracking-tighter">₹ {(formData.standardCost || 0).toLocaleString()}</span>
-                  <p className={cn("text-6xl font-display font-black", (formData.marginPercent ?? 0) >= 20 ? "text-emerald-500" : "text-amber-500")}>{formData.marginPercent ?? 0}%</p>
+            <Card className="p-10 border-slate-200 shadow-xl bg-white space-y-10">
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                 <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Drawing Number</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.drawingNumber ?? ''} onChange={(e) => handleUpdateField('drawingNumber', e.target.value)} /></div>
+                 <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Revision</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.revisionNumber ?? '00'} onChange={(e) => handleUpdateField('revisionNumber', e.target.value)} /></div>
+                 <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Material Spec</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.material ?? ''} onChange={(e) => handleUpdateField('material', e.target.value)} /></div>
+                 <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Tolerance Code</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.tolerance ?? ''} onChange={(e) => handleUpdateField('tolerance', e.target.value)} /></div>
+                 <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">HSN/SAC Node</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold font-code" value={formData.hsn ?? ''} onChange={(e) => handleUpdateField('hsn', e.target.value)} /></div>
+                 <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Unit of Measure (UOM)</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.uom ?? 'Nos'} onChange={(e) => handleUpdateField('uom', e.target.value)} /></div>
                </div>
             </Card>
           </div>
@@ -285,7 +249,7 @@ export function ProductRegistry({
             <TableRow>
               <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Identity Code</TableHead>
               <TableHead className="font-black text-[10px] uppercase text-slate-400">Product Identity</TableHead>
-              <TableHead className="text-right font-black text-[10px] uppercase text-slate-400">Standard Cost</TableHead>
+              <TableHead className="text-right font-black text-[10px] uppercase text-slate-400">Sale Rate</TableHead>
               <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">State</TableHead>
               <TableHead className="text-right px-10 w-24"></TableHead>
             </TableRow>
@@ -300,11 +264,11 @@ export function ProductRegistry({
                       <span className="text-[9px] font-bold text-slate-300 uppercase">{p.type} • {p.businessUnit}</span>
                    </div>
                 </TableCell>
-                <TableCell className="text-right"><span className="font-display font-black text-xl text-[#001F3D]">₹ {p.standardCost?.toLocaleString()}</span></TableCell>
+                <TableCell className="text-right"><span className="font-display font-black text-xl text-[#001F3D]">₹ {p.saleRate?.toLocaleString()}</span></TableCell>
                 <TableCell className="text-center"><Badge className={cn("text-[9px] font-black uppercase px-6 py-2 rounded-none", p.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400')}>{p.status}</Badge></TableCell>
                 <TableCell className="text-right px-10">
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-5 w-5" /></Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                       <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => setSelectedProductId(p.id), 0); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-4 w-4" /> Profile</DropdownMenuItem>
                       <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditProduct(p); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit Node</DropdownMenuItem>
@@ -338,14 +302,15 @@ export function ProductRegistry({
               <ScrollArea className="flex-1 p-10 space-y-12">
                  <div className="grid grid-cols-2 gap-8">
                     <Card className="p-8 bg-slate-50 border-none shadow-inner rounded-none space-y-6">
-                       <p className="text-[9px] font-bold text-slate-400 uppercase">Standard Cost</p>
-                       <p className="text-2xl font-display font-bold text-slate-900">₹ {selectedProductData.standardCost?.toLocaleString()}</p>
+                       <p className="text-[9px] font-bold text-slate-400 uppercase">Standard Sale Rate</p>
+                       <p className="text-2xl font-display font-bold text-slate-900">₹ {selectedProductData.saleRate?.toLocaleString()}</p>
                     </Card>
                  </div>
                  <div className="space-y-6 bg-slate-50 p-8 rounded-none">
                     {[
                       { label: 'HSN/SAC Protocol', val: selectedProductData.hsn },
                       { label: 'Category Node', val: selectedProductData.category },
+                      { label: 'Material Node', val: selectedProductData.material },
                       { label: 'Description', val: selectedProductData.description }
                     ].map(info => (
                       <div key={info.label} className="flex flex-col gap-1 border-b border-slate-200 pb-4 last:border-0">
@@ -399,7 +364,7 @@ export function ProductRegistry({
                 <div className="space-y-5">
                   {ONBOARDING_STEPS.map((s) => (
                     <div key={s.id} className="flex items-center gap-6 group cursor-pointer relative" onClick={() => setWizardStep(s.id)}>
-                      <div className={cn("h-9 w-9 rounded-none flex items-center justify-center text-[11px] font-black border-2 transition-all duration-700 z-10", wizardStep === s.id ? "bg-white border-white text-slate-900" : wizardStep > s.id ? "bg-emerald-500 border-emerald-500 text-white" : "bg-slate-800 border-slate-700 text-slate-500")}>{wizardStep > s.id ? <Check className="h-4 w-4" /> : s.id}</div>
+                      <div className={cn("h-9 w-9 rounded-none flex items-center justify-center text-[11px] font-black border-2 transition-all duration-700 z-10", wizardStep === s.id ? "bg-white border-white text-slate-900" : wizardStep > s.id ? "bg-emerald-50 border-emerald-50 text-white" : "bg-slate-800 border-slate-700 text-slate-500")}>{wizardStep > s.id ? <Check className="h-4 w-4" /> : s.id}</div>
                       <div className="flex flex-col"><span className={cn("text-[11px] font-black uppercase tracking-[0.2em] transition-all duration-700", wizardStep === s.id ? "text-white" : "text-slate-500")}>{s.label}</span></div>
                     </div>
                   ))}
@@ -416,8 +381,8 @@ export function ProductRegistry({
                 <Button variant="ghost" disabled={wizardStep === 1} className="rounded-none h-16 px-12 font-black uppercase text-[11px]" onClick={() => setWizardStep(s => s - 1)}><ChevronLeft className="mr-3 h-6 w-6" /> Protocol Prev</Button>
                 <div className="flex gap-6">
                   <Button variant="ghost" className="rounded-none h-16 px-12 font-black uppercase text-[11px]" onClick={() => setIsWizardOpen(false)}>Abort</Button>
-                  <Button className="h-16 bg-[#001F3D] text-white rounded-none px-20 font-black uppercase text-[11px] shadow-2xl" onClick={() => wizardStep === 10 ? handleFinishWizard() : setWizardStep(s => s + 1)}>
-                    {wizardStep === 10 ? 'Synchronize Identity Matrix' : 'Next Node Authorization'} <ChevronRight className="h-6 w-6" />
+                  <Button className="h-16 bg-[#001F3D] text-white rounded-none px-20 font-black uppercase text-[11px] shadow-2xl" onClick={() => wizardStep === 3 ? handleFinishWizard() : setWizardStep(s => s + 1)}>
+                    {wizardStep === 3 ? 'Synchronize Identity Matrix' : 'Next Node Authorization'} <ChevronRight className="h-6 w-6" />
                   </Button>
                 </div>
               </footer>
@@ -428,4 +393,3 @@ export function ProductRegistry({
     </div>
   );
 }
-

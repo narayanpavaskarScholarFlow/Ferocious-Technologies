@@ -646,7 +646,8 @@ export function BillingManagement({
               </div>
             </Card>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 no-print">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 no-print">
+              {/* Column 1: Notes */}
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6">
                 <div className="flex justify-between items-center border-l-4 border-primary pl-4">
                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Notes</h3>
@@ -665,6 +666,7 @@ export function BillingManagement({
                 </div>
               </Card>
 
+              {/* Column 2: Terms & Conditions */}
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none space-y-6">
                 <div className="flex justify-between items-center border-l-4 border-primary pl-4">
                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Terms & Conditions</h3>
@@ -682,62 +684,79 @@ export function BillingManagement({
                    )}
                 </div>
               </Card>
+
+              {/* Column 3: Billing Summary */}
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-none">
+                <div className="space-y-4">
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                    <span>Add Additional Charge</span>
+                    <div className="w-32"><Input type="number" readOnly={viewOnly} className="h-8 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-right font-black text-[10px]" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div>
+                  </div>
+                  <div className="flex justify-between items-center text-[11px] font-black text-[#001F3D] dark:text-white uppercase border-t border-slate-100 dark:border-border pt-2"><span>Total Taxable Value</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Total Tax</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                  <div className="flex flex-col gap-4 pt-4 border-t border-slate-100 dark:border-border">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                      <div className="flex items-center gap-2">
+                        <span>Commercial Discount</span>
+                        <Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75" />
+                      </div>
+                      {formData.isDiscountingActive && <span className="text-rose-600">Active Node</span>}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                      <div className="flex items-center gap-2"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75" /></div>
+                      <span>₹ {roundOffValue.toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary">
+                    <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">Grand Total</span>
+                    <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {netMatrixValue.toLocaleString()}</span>
+                  </div>
+                  <div className="pt-4 space-y-2">
+                    <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em]">Total in Words</p>
+                    <p className="text-[9px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(netMatrixValue)}</p>
+                  </div>
+                </div>
+              </Card>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:grid-cols-1">
-              <div className="lg:col-span-7 hidden print:block space-y-8">
-                 {formData.notesList && formData.notesList.length > 0 && (
-                   <div className="space-y-2">
-                     <h3 className="text-[10px] font-black uppercase text-slate-400 border-b pb-1">Notes</h3>
-                     <ul className="list-disc pl-4 space-y-1">
-                       {formData.notesList.map((n, i) => <li key={i} className="text-[9px] text-slate-600 font-medium leading-relaxed">{n}</li>)}
-                     </ul>
-                   </div>
-                 )}
-                 {formData.termsList && formData.termsList.length > 0 && (
-                   <div className="space-y-2">
-                     <h3 className="text-[10px] font-black uppercase text-slate-400 border-b pb-1">Terms & Conditions</h3>
-                     <ul className="list-decimal pl-4 space-y-1">
-                       {formData.termsList.map((t, i) => <li key={i} className="text-[9px] text-slate-600 font-medium leading-relaxed">{t}</li>)}
-                     </ul>
-                   </div>
-                 )}
-              </div>
-              <div className="lg:col-span-5 print:col-span-1 print:mt-10">
-                 <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-none print:border-none print:shadow-none print:p-0">
-                    <div className="space-y-4">
-                       <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                       <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]">
-                          <span>Add Additional Charge</span>
-                          <div className="w-32 no-print"><Input type="number" readOnly={viewOnly} className="h-8 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-right font-black text-[10px]" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div>
-                          <span className="hidden print:inline">₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span>
+            {/* Print Only Sections */}
+            <div className="hidden print:grid grid-cols-1 gap-8 mt-10">
+               {formData.notesList && formData.notesList.length > 0 && (
+                 <div className="space-y-2">
+                   <h3 className="text-[10px] font-black uppercase text-slate-400 border-b pb-1">Notes</h3>
+                   <ul className="list-disc pl-4 space-y-1">
+                     {formData.notesList.map((n, i) => <li key={i} className="text-[9px] text-slate-600 font-medium leading-relaxed">{n}</li>)}
+                   </ul>
+                 </div>
+               )}
+               {formData.termsList && formData.termsList.length > 0 && (
+                 <div className="space-y-2">
+                   <h3 className="text-[10px] font-black uppercase text-slate-400 border-b pb-1">Terms & Conditions</h3>
+                   <ul className="list-decimal pl-4 space-y-1">
+                     {formData.termsList.map((t, i) => <li key={i} className="text-[9px] text-slate-600 font-medium leading-relaxed">{t}</li>)}
+                   </ul>
+                 </div>
+               )}
+               
+               <div className="flex justify-end mt-10">
+                 <div className="w-[350px]">
+                    <div className="space-y-2">
+                       <div className="flex justify-between items-center text-[9px] font-bold text-slate-500 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                       <div className="flex justify-between items-center text-[9px] font-bold text-slate-500 uppercase"><span>Add. Charges</span><span>₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span></div>
+                       <div className="flex justify-between items-center text-[9px] font-black text-[#001F3D] uppercase border-t pt-1"><span>Total Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                       <div className="flex justify-between items-center text-[9px] font-bold text-slate-500 uppercase"><span>Total Tax</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                       <div className="bg-slate-100 p-2 flex justify-between items-center border-y border-slate-300 mt-2">
+                          <span className="text-[10px] font-black uppercase text-[#001F3D]">Grand Total</span>
+                          <span className="text-sm font-display font-black text-[#001F3D]">₹ {netMatrixValue.toLocaleString()}</span>
                        </div>
-                       <div className="flex justify-between items-center text-[11px] font-black text-[#001F3D] dark:text-white uppercase print:text-[8px] border-t border-slate-100 dark:border-border pt-2"><span>Total Taxable Value</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
-                       <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Total Tax</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                       <div className="flex flex-col gap-4 no-print pt-4 border-t border-slate-100 dark:border-border">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
-                             <div className="flex items-center gap-2">
-                                <span>Commercial Discount</span>
-                                <Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75" />
-                             </div>
-                             {formData.isDiscountingActive && <span className="text-rose-600">Active Node</span>}
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
-                             <div className="flex items-center gap-2"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75" /></div>
-                             <span>₹ {roundOffValue.toLocaleString()}</span>
-                          </div>
-                       </div>
-                       <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary print:p-2 print:bg-slate-100 print:mx-0">
-                          <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4 print:ml-0 print:text-xs">Grand Total</span>
-                          <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4 print:mr-0 print:text-lg">₹ {netMatrixValue.toLocaleString()}</span>
-                       </div>
-                       <div className="pt-4 space-y-2">
-                          <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em] print:text-[7px]">Total in Words</p>
-                          <p className="text-[9px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed print:text-[8px]">{numberToWords(netMatrixValue)}</p>
+                       <div className="pt-2">
+                          <p className="text-[7px] font-black uppercase text-slate-300 tracking-[0.2em]">Total in Words</p>
+                          <p className="text-[8px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p>
                        </div>
                     </div>
-                 </Card>
-              </div>
+                 </div>
+               </div>
             </div>
 
             <div className="hidden print:grid grid-cols-2 gap-40 pt-24">
@@ -791,7 +810,7 @@ export function BillingManagement({
                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 0); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 0); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer rounded-none focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -818,7 +837,7 @@ export function BillingManagement({
       }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
            <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 shrink-0 rounded-none">
-              <div className="p-3 bg-white/20 rounded-none"><Trash2 className="h-8 w-8" /></div>
+              <Trash2 className="h-8 w-8" />
               <div>
                  <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
                  <DialogDescription className="text-white/60 text-[10px] font-bold uppercase tracking-widest mt-1">Data Safety Gate</DialogDescription>

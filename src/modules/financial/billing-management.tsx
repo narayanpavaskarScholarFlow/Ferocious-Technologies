@@ -164,10 +164,12 @@ export function BillingManagement({
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
 
-  const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
-  const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
+  // Template Manager States
   const [isTemplateManagerOpen, setIsTemplateManagerOpen] = useState(false);
   const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
+
+  const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
+  const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteStep, setDeleteStep] = useState(1);
@@ -375,12 +377,36 @@ export function BillingManagement({
     setDeleteStep(1);
   };
 
+  const handleOpenTemplate = (type: 'note' | 'terms', template?: BillingTemplate) => {
+    if (template) {
+      setTemplateForm(template);
+    } else {
+      setTemplateForm({ id: `TMP-${Date.now()}`, name: '', content: '', type });
+    }
+    setIsTemplateManagerOpen(true);
+  };
+
+  const handleSaveTemplate = () => {
+    if (!templateForm.name || !templateForm.content) {
+      toast({ variant: "destructive", title: "Protocol Refused", description: "Template Name and Content are mandatory." });
+      return;
+    }
+    setDocumentNonBlocking(doc(db, 'billing_templates', templateForm.id!), templateForm, { merge: true });
+    toast({ title: "Protocol Synchronized", description: `${templateForm.name} committed to master matrix.` });
+    setIsTemplateManagerOpen(false);
+  };
+
+  const handleDeleteTemplate = (id: string) => {
+    deleteDocumentNonBlocking(doc(db, 'billing_templates', id));
+    toast({ variant: "destructive", title: "Protocol Purged", description: "Template removed from global directory." });
+  };
+
   const applyTemplate = (type: 'note' | 'terms', templateId: string) => {
     const template = allTemplates?.find(t => t.id === templateId);
     if (template) {
       if (type === 'note') setFormData(prev => ({ ...prev, notes: template.content }));
       else setFormData(prev => ({ ...prev, terms: template.content }));
-      toast({ title: "Template Applied" });
+      toast({ title: "Template Applied", description: `Matrix populated with ${template.name}.` });
     }
   };
 
@@ -703,9 +729,9 @@ export function BillingManagement({
     <div className="space-y-6 animate-in fade-in duration-500 px-2">
       <div className="flex justify-end items-center gap-4 mb-2">
          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Protocol Active: {format(new Date(), 'dd MMM yyyy')}</span>
-         <Button className="h-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest gap-2">
+         <button className="h-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] px-6 tracking-widest gap-2 flex items-center shadow-xl">
             Refresh Hub <RefreshCw className="h-3.5 w-3.5" />
-         </Button>
+         </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

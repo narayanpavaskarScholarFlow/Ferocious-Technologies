@@ -70,10 +70,7 @@ import {
   EyeOff,
   AlertTriangle,
   Archive,
-  Image as ImageIcon,
-  Globe,
-  Mail,
-  Phone
+  Image as ImageIcon
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -442,126 +439,107 @@ export function BillingManagement({
 
         <div className="max-w-[1400px] mx-auto w-full p-10 space-y-12 print:p-0 print:max-w-none print:shadow-none bg-white shadow-2xl border border-slate-200 mt-8 mb-20 print:mt-0 print:mb-0 print:border-none rounded-none">
           
-          {/* SECTION 1: PROFESSIONAL QUOTATION HEADER */}
-          <header className="flex justify-between items-stretch border-b-2 border-[#001F3D] pb-10 gap-10">
-             {/* LEFT SIDE: DATUM AXIS Company Identity & Branding */}
-             <div className="flex-1 space-y-8">
-                <div className="flex items-center gap-8">
-                   <div className="relative h-24 w-24 bg-white border border-slate-100 p-2 shadow-sm flex items-center justify-center shrink-0">
-                      {uiSettings.brandLogo ? (
-                        <img src={uiSettings.brandLogo} alt="Logo" className="max-h-full max-w-full object-contain" />
-                      ) : (
-                        <Box className="h-12 w-12 text-primary" />
-                      )}
-                   </div>
-                   <div className="space-y-1">
-                      <h1 className="text-4xl font-display font-black text-[#001F3D] uppercase tracking-tighter leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS TECH'}</h1>
-                      <p className="text-[11px] font-black text-primary uppercase tracking-[0.4em]">{uiSettings.erpTagline || 'FROM REFERENCE TO REALITY'}</p>
-                   </div>
+          {/* TOP LEVEL DOCUMENT ARCHITECTURE - 4-BLOCK GRID */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-12 mb-16 print:mb-8">
+             
+             {/* BLOCK 1: ISSUER IDENTITY */}
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">ISSUER: {uiSettings.erpCompanyName || 'DATUM AXIS TECH'}</h3>
                 </div>
-
-                <div className="space-y-6">
-                   <div className="space-y-1">
-                      <p className="text-[12px] font-bold text-slate-700 uppercase leading-relaxed max-w-lg">
-                        {uiSettings.erpAddress || 'PLOT 1219 14TH MAIN ROAD8TH CROSS ROAD YELAHANKA NEW TOWN CITY/TOWN: BENGALURU STATE: KARNATAKA PIN CODE: 560065'}
-                      </p>
-                   </div>
-
-                   <div className="grid grid-cols-2 gap-x-12 gap-y-2.5 pt-2 border-t border-slate-50">
-                      <div className="flex items-center gap-3">
+                <div className="space-y-6 pl-4">
+                   <p className="text-[12px] font-bold text-slate-700 uppercase leading-relaxed max-w-lg">
+                     {uiSettings.erpAddress || 'IDENTIFY INSTITUTIONAL ADDRESS NODE...'}
+                   </p>
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-3">
+                      <div className="flex items-center gap-2">
                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">GSTIN:</span>
-                         <span className="text-[11px] font-black text-[#001F3D] uppercase font-code">{uiSettings.erpGstNumber || '29AZTPJ7239A2ZO'}</span>
+                         <span className="text-[11px] font-black text-[#001F3D] font-code">{uiSettings.erpGstNumber || '---'}</span>
                       </div>
-                      <div className="flex items-center gap-3">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">Phone:</span>
-                         <span className="text-[11px] font-black text-[#001F3D]">{uiSettings.erpContactNumber || '+91 9632826821'}</span>
+                      <div className="flex items-center gap-2">
+                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">PAN:</span>
+                         <span className="text-[11px] font-black text-[#001F3D] font-code">{uiSettings.erpPanNumber || '---'}</span>
                       </div>
-                      <div className="flex items-center gap-3">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">Email:</span>
-                         <span className="text-[11px] font-black text-primary lowercase">{uiSettings.erpEmail || 'datumaxis@outlook.com'}</span>
+                      <div className="flex items-center gap-2">
+                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">CONTACT:</span>
+                         <span className="text-[11px] font-black text-[#001F3D]">{uiSettings.erpContactNumber || '---'}</span>
                       </div>
-                      <div className="flex items-center gap-3">
-                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">Website:</span>
-                         <span className="text-[11px] font-black text-primary lowercase">{uiSettings.erpWebsite || 'datumaxis.in'}</span>
+                      <div className="flex items-center gap-2">
+                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[50px]">EMAIL:</span>
+                         <span className="text-[11px] font-black text-primary lowercase">{uiSettings.erpEmail || '---'}</span>
                       </div>
                    </div>
                 </div>
              </div>
 
-             {/* RIGHT SIDE: DOCUMENT IDENTIFIERS & LOGISTICS */}
-             <div className="w-[450px] flex flex-col justify-between">
-                <div className="text-right mb-6">
-                   <h2 className="text-5xl font-display font-black text-[#001F3D] uppercase tracking-tight">{formData.type === 'quotation' ? 'QUOTATION' : formData.type?.replace('_', ' ')}</h2>
+             {/* BLOCK 2: DOCUMENT NODE REGISTRY */}
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">DOCUMENT NODE REGISTRY</h3>
                 </div>
-
-                <div className="bg-slate-50 border border-slate-100 p-8 space-y-5 rounded-none flex-1">
-                   <div className="flex justify-between items-center gap-10">
-                      <span className="text-slate-400 uppercase font-black text-[9px] tracking-widest text-left">Document ID:</span>
-                      <span className="text-[#001F3D] font-black font-code text-lg text-right">{formData.number}</span>
+                <div className="bg-slate-50/50 p-8 space-y-6 rounded-none border border-slate-100/50 ml-4 h-full">
+                   <div className="flex justify-between items-center border-b border-slate-100 pb-4">
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">QUOTATION ID:</span>
+                      <span className="text-lg font-black text-[#001F3D] font-code">{formData.number}</span>
                    </div>
-                   <div className="flex justify-between items-center gap-10">
-                      <span className="text-slate-400 uppercase font-black text-[9px] tracking-widest text-left">Temporal Node:</span>
-                      <div className="print:hidden">
-                        <DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 border-none bg-white font-bold w-48 text-right shadow-sm rounded-none" />
+                   <div className="flex justify-between items-center">
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">EXECUTION DATE:</span>
+                      <div className="w-64 flex justify-end">
+                         <DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" />
                       </div>
-                      <span className="hidden print:inline text-[#001F3D] font-black text-sm uppercase">{formData.date}</span>
                    </div>
-                   <div className="flex justify-between items-center gap-10 border-b border-slate-200 pb-5 mb-5">
-                      <span className="text-slate-400 uppercase font-black text-[9px] tracking-widest text-left">Valid Until:</span>
-                      <div className="print:hidden">
-                        <DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} placeholder="SELECT VALIDITY" className="h-10 border-none bg-blue-50/50 font-black text-primary w-48 text-right shadow-sm rounded-none" />
+                   <div className="flex justify-between items-center">
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">VALID UNTIL:</span>
+                      <div className="w-64 flex justify-end">
+                         <DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} placeholder="SELECT VALIDITY" className="h-10 border-none bg-blue-50/50 font-black text-primary text-right shadow-sm rounded-none uppercase text-[11px]" />
                       </div>
-                      <span className="hidden print:inline text-primary font-black text-sm uppercase">{formData.dueDate || '---'}</span>
-                   </div>
-
-                   <div className="space-y-3">
-                      <div className="flex items-center gap-2 mb-2">
-                         <Truck className="h-3.5 w-3.5 text-slate-400" />
-                         <span className="text-slate-400 uppercase font-black text-[9px] tracking-widest">Dispatch Destination:</span>
-                      </div>
-                      <div className="print:hidden">
-                         <Textarea 
-                           readOnly={viewOnly} 
-                           placeholder="Identified shipping node..." 
-                           className="bg-white border-none rounded-none text-[10px] font-bold h-[80px] resize-none shadow-sm leading-relaxed uppercase p-3 focus-visible:ring-primary/20" 
-                           value={formData.shipTo || ''} 
-                           onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} 
-                         />
-                      </div>
-                      <p className="hidden print:block text-[10px] text-slate-700 font-bold uppercase leading-relaxed text-right">{formData.shipTo || 'IDENTIFY SHIPPING DESTINATION'}</p>
                    </div>
                 </div>
              </div>
-          </header>
 
-          {/* SECTION 2: CUSTOMER IDENTIFICATION */}
-          <div className="space-y-6">
-             <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-               <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Bill To Account:</h3>
-             </div>
-             <div className="p-10 bg-slate-50/30 border border-slate-100 space-y-6 rounded-none">
-                <div className="print:hidden max-w-lg">
-                   <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { 
-                     const c = customers.find(x => x.id === id); 
-                     setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '' })); 
-                   }}>
-                     <SelectTrigger className="h-12 bg-white border-slate-200 rounded-none text-xs font-black uppercase shadow-sm w-full">
-                       <SelectValue placeholder="Identify Account Matrix..." />
-                     </SelectTrigger>
-                     <SelectContent className="rounded-none">
-                       {customers.map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}
-                     </SelectContent>
-                   </Select>
+             {/* BLOCK 3: BILL TO ACCOUNT */}
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">BILL TO ACCOUNT:</h3>
                 </div>
-                <div className="space-y-4">
-                   <div className="flex flex-col gap-1">
+                <div className="space-y-6 pl-4">
+                   <div className="print:hidden">
+                      <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { 
+                        const c = customers.find(x => x.id === id); 
+                        setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '' })); 
+                      }}>
+                        <SelectTrigger className="h-12 bg-white border-slate-200 rounded-none text-xs font-black uppercase shadow-sm w-full">
+                          <SelectValue placeholder="Identify Account Matrix..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-none">
+                          {customers.map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                   </div>
+                   <div className="space-y-1">
                       <p className="font-black text-2xl text-[#001F3D] uppercase tracking-tight leading-none">{formData.customerName || 'IDENTIFY CUSTOMER ACCOUNT'}</p>
-                      <div className="flex gap-6 mt-2">
-                        <div className="flex items-center gap-2"><span className="text-slate-400 font-black uppercase text-[9px] tracking-widest">GSTIN:</span><span className="text-[#001F3D] font-black text-xs font-code">{formData.gstNumber || '---'}</span></div>
-                        {formData.contactPerson && <div className="flex items-center gap-2"><span className="text-slate-400 font-black uppercase text-[9px] tracking-widest">ATTN:</span><span className="text-[#001F3D] font-black text-xs">{formData.contactPerson}</span></div>}
+                      <div className="flex gap-2 mt-3">
+                         <span className="text-slate-400 font-black uppercase text-[9px] tracking-widest">GSTIN NODE:</span>
+                         <span className="text-[#001F3D] font-black text-xs font-code">{formData.gstNumber || '---'}</span>
                       </div>
+                      <p className="text-[12px] text-slate-600 font-bold uppercase leading-relaxed pt-4 border-t border-slate-50 max-w-lg">{formData.address || 'ACCOUNT BILLING ADDRESS REQUIRED.'}</p>
                    </div>
-                   <p className="text-[12px] text-slate-600 font-bold uppercase leading-relaxed pt-4 border-t border-slate-100 max-w-4xl">{formData.address || 'Account billing address required.'}</p>
+                </div>
+             </div>
+
+             {/* BLOCK 4: DISPATCH DESTINATION */}
+             <div className="space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">DISPATCH DESTINATION:</h3>
+                </div>
+                <div className="bg-slate-50/30 border border-slate-100 p-2 ml-4 h-full">
+                   <Textarea 
+                     readOnly={viewOnly} 
+                     placeholder="IDENTIFIED SHIPPING NODE..." 
+                     className="bg-transparent border-none rounded-none text-[11px] font-bold h-full min-h-[140px] resize-none shadow-none leading-relaxed uppercase focus-visible:ring-0" 
+                     value={formData.shipTo || ''} 
+                     onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} 
+                   />
                 </div>
              </div>
           </div>

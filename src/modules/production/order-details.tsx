@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -89,7 +88,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
   const [orderItems, setOrderItems] = useState<BillingLineItem[]>([]);
 
   const purchaseOrders = useMemo(() => {
-    return billing.filter(record => record.type === 'purchase_order');
+    return (billing || []).filter(record => record.type === 'purchase_order');
   }, [billing]);
 
   useEffect(() => {
@@ -257,7 +256,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
                     <div className="px-2 py-2 text-[8px] font-bold text-slate-400 uppercase tracking-widest border-b mb-1">Customer PO Registry</div>
-                    {purchaseOrders.map(po => (
+                    {purchaseOrders.filter(po => po.id).map(po => (
                       <SelectItem key={po.id} value={po.id} className="text-xs font-bold font-code py-3">
                         {po.number} — {po.customerName}
                       </SelectItem>
@@ -279,7 +278,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
                     <SelectValue placeholder="Identify Account..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                    {customers.map(c => (
+                    {customers.filter(c => c.name).map(c => (
                       <SelectItem key={c.id} value={c.name} className="text-xs font-bold uppercase tracking-wider">{c.name}</SelectItem>
                     ))}
                   </SelectContent>
@@ -302,7 +301,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
                     <SelectValue placeholder="Identify work type..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                    {WORK_TYPES.map(type => (
+                    {WORK_TYPES.filter(t => t).map(type => (
                       <SelectItem key={type} value={type} className="text-xs font-bold uppercase">{type}</SelectItem>
                     ))}
                   </SelectContent>
@@ -363,7 +362,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
                       <SelectValue placeholder="Assign Commander..." />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                      {staff.map(s => (
+                      {staff.filter(s => s.name).map(s => (
                         <SelectItem key={s.id} value={s.name} className="text-xs font-bold uppercase tracking-wider">{s.name} ({s.role})</SelectItem>
                       ))}
                     </SelectContent>
@@ -393,7 +392,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100">
-                    {ORDER_STATUS_WORKFLOW.map(s => (
+                    {ORDER_STATUS_WORKFLOW.filter(s => s).map(s => (
                       <SelectItem key={s} value={s} className="text-xs font-bold uppercase">{s}</SelectItem>
                     ))}
                   </SelectContent>

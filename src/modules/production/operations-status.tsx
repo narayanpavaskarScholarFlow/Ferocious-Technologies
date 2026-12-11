@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo } from 'react';
@@ -152,7 +151,7 @@ export function OperationsStatus({
             <FileSpreadsheet className="h-7 w-7" />
           </div>
           <div>
-            <h2 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Operations Status</h2>
+            <h2 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Execution Control Matrix</h2>
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">Master Routing & Sequential Yield</p>
           </div>
         </div>
@@ -165,7 +164,7 @@ export function OperationsStatus({
             <SelectValue placeholder="Identify Work Order Thread..." />
           </SelectTrigger>
           <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
-            {orders.map(o => (
+            {orders.filter(o => o.id).map(o => (
               <SelectItem key={o.id} value={o.id} className="text-[10px] font-bold uppercase py-3">WO #{o.id} - {o.customer}</SelectItem>
             ))}
           </SelectContent>
@@ -174,13 +173,14 @@ export function OperationsStatus({
 
       {orderData ? (
         <div className="space-y-8">
+          {/* Executive Overview Node */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <Card className="lg:col-span-8 p-10 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[3rem] relative overflow-hidden flex flex-col justify-between group">
               <div className="absolute inset-0 opacity-[0.03] group-hover:opacity-[0.05] pointer-events-none transition-opacity" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '60px 60px' }} />
               <div className="flex justify-between items-start relative z-10">
                 <div className="space-y-6">
                    <div>
-                      <Badge className="bg-primary/20 text-primary border-none text-[8px] font-black uppercase px-4 mb-3">Operational_Context_Active</Badge>
+                      <Badge className="bg-primary/20 text-primary border-none text-[9px] font-black uppercase px-4 mb-3">Operational_Context_Active</Badge>
                       <h3 className="text-5xl font-display font-black tracking-tighter uppercase leading-none">#{orderData.id}</h3>
                    </div>
                    <div className="grid grid-cols-2 gap-x-12 gap-y-3">
@@ -222,6 +222,7 @@ export function OperationsStatus({
             </div>
           </div>
 
+          {/* Sequential Grid Matrix */}
           <Card className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-2xl rounded-[2.5rem]">
             <div className="p-10 border-b border-slate-100 dark:border-border bg-slate-50/50 dark:bg-slate-900/10 flex flex-col md:flex-row justify-between items-center gap-8">
                <div className="flex items-center gap-4">
@@ -237,7 +238,7 @@ export function OperationsStatus({
                       <SelectValue placeholder="Append sequence node..." />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
-                      {INITIAL_STEPS.map(step => (
+                      {INITIAL_STEPS.filter(Boolean).map(step => (
                         <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
                       ))}
                     </SelectContent>
@@ -281,7 +282,7 @@ export function OperationsStatus({
                             </SelectTrigger>
                             <SelectContent className="rounded-xl shadow-2xl">
                               <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
-                              {users.map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
+                              {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
                             </SelectContent>
                          </Select>
                       </TableCell>
@@ -306,7 +307,7 @@ export function OperationsStatus({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="rounded-xl shadow-2xl">
-                            {STATUS_OPTIONS.map(opt => (
+                            {STATUS_OPTIONS.filter(opt => opt.label).map(opt => (
                               <SelectItem key={opt.label} value={opt.label} className="text-[10px] font-bold uppercase py-2">{opt.label}</SelectItem>
                             ))}
                           </SelectContent>
@@ -334,7 +335,7 @@ export function OperationsStatus({
           </div>
           <h4 className="text-4xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">Identity Required</h4>
           <p className="text-sm text-slate-400 mt-6 max-w-md mx-auto font-medium leading-relaxed uppercase tracking-widest">
-            Identify an active Work Order thread from the registry above to initialize the operations status matrix.
+            Identify an active Work Order thread from the registry above to initialize the operational execution matrix.
           </p>
         </div>
       )}

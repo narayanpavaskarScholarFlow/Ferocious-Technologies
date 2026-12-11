@@ -119,14 +119,22 @@ function numberToWords(num: number): string {
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
   function convert(n: number): string {
-    if (n < 20) return single[n];
-    if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
-    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
-    return convert(Math.floor(num)) + " RUPEES ONLY";
+    const fractional = n % 1;
+    let whole = Math.floor(n);
+    
+    function internalConvert(val: number): string {
+      if (val < 20) return single[val];
+      if (val < 100) return double[Math.floor(val / 10)] + (val % 10 !== 0 ? " " + single[val % 10] : "");
+      if (val < 1000) return single[Math.floor(val / 100)] + " HUNDRED" + (val % 100 !== 0 ? " AND " + internalConvert(val % 100) : "");
+      if (val < 100000) return internalConvert(Math.floor(val / 1000)) + " THOUSAND" + (val % 1000 !== 0 ? " " + internalConvert(val % 1000) : "");
+      if (val < 10000000) return internalConvert(Math.floor(val / 100000)) + " LAKH" + (val % 100000 !== 0 ? " " + internalConvert(val % 100000) : "");
+      return internalConvert(Math.floor(val / 10000000)) + " CRORE" + (val % 10000000 !== 0 ? " " + internalConvert(val % 10000000) : "");
+    }
+    
+    let result = internalConvert(whole);
+    return (result + " RUPEES ONLY").trim().toUpperCase();
   }
-  return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
+  return convert(num);
 }
 
 interface BillingManagementProps {
@@ -219,9 +227,9 @@ export function BillingManagement({
   const calculateFYNode = (dateStr: string) => {
     const date = parseISO(dateStr);
     if (!isValid(date)) return 'FY26-27';
-    const month = date.getMonth(); // 0-11
+    const month = date.getMonth(); 
     const year = date.getFullYear();
-    const startYear = month < 3 ? year - 1 : year; // FY starts in April
+    const startYear = month < 3 ? year - 1 : year; 
     return `FY${startYear.toString().slice(-2)}-${(startYear + 1).toString().slice(-2)}`;
   };
 
@@ -306,7 +314,7 @@ export function BillingManagement({
   };
 
   const FullPageEditor = () => {
-    const totalTaxableValue = useMemo(() => {
+    const totalTaxableValueLineItems = useMemo(() => {
       return (formData.items || []).reduce((acc, i) => acc + (Number(i.qty) * Number(i.price) - Number(i.discount || 0)), 0);
     }, [formData.items]);
 
@@ -317,16 +325,27 @@ export function BillingManagement({
       }, 0);
     }, [formData.items]);
 
+    const totalTaxableValueFinal = useMemo(() => {
+      return totalTaxableValueLineItems + (Number(formData.additionalCharges) || 0);
+    }, [totalTaxableValueLineItems, formData.additionalCharges]);
+
     const netMatrixValue = useMemo(() => {
-      let total = totalTaxableValue + totalTaxLiability;
-      total += (Number(formData.additionalCharges) || 0);
+      let total = totalTaxableValueFinal + totalTaxLiability;
       total += (Number(formData.tcsAmount) || 0);
       total -= (Number(formData.discountTotal) || 0);
+      
       if (formData.isRoundOffActive) {
-        return Math.round(total);
+        const rounded = Math.round(total);
+        return rounded;
       }
       return total;
-    }, [totalTaxableValue, totalTaxLiability, formData.additionalCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+    }, [totalTaxableValueFinal, totalTaxLiability, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+
+    const roundOffValue = useMemo(() => {
+      if (!formData.isRoundOffActive) return 0;
+      const exactTotal = totalTaxableValueFinal + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
+      return Math.round(exactTotal) - exactTotal;
+    }, [totalTaxableValueFinal, totalTaxLiability, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
     const handleAddItemNode = () => {
       const newItems = [...(formData.items || [])];
@@ -356,6 +375,16 @@ export function BillingManagement({
       newItems[idx] = item;
       setFormData({ ...formData, items: newItems });
     };
+
+    useEffect(() => {
+      setFormData(prev => ({
+        ...prev,
+        subTotal: totalTaxableValueLineItems,
+        taxTotal: totalTaxLiability,
+        amount: netMatrixValue,
+        roundOff: roundOffValue
+      }));
+    }, [totalTaxableValueLineItems, totalTaxLiability, netMatrixValue, roundOffValue]);
 
     return (
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:p-0">
@@ -547,14 +576,55 @@ export function BillingManagement({
             <div className="lg:col-span-5 print:col-span-1">
                <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-none print:border-none print:shadow-none print:p-0">
                   <div className="space-y-4">
-                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Sub Total (Yield)</span><span>₹ {totalTaxableValue.toLocaleString()}</span></div>
-                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]"><span>Tax Liability (GST)</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]">
+                        <span>Taxable Value</span>
+                        <span>₹ {totalTaxableValueLineItems.toLocaleString()}</span>
+                     </div>
+                     
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]">
+                        <span>Add Additional Charge</span>
+                        <div className="w-32 no-print">
+                           <Input 
+                             type="number" 
+                             readOnly={viewOnly}
+                             className="h-8 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-right font-black text-[10px]" 
+                             value={formData.additionalCharges || 0} 
+                             onChange={(e) => setFormData({...formData, additionalCharges: Number(e.target.value)})} 
+                           />
+                        </div>
+                        <span className="hidden print:inline">₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span>
+                     </div>
+
+                     <div className="flex justify-between items-center text-[11px] font-black text-[#001F3D] dark:text-white uppercase print:text-[8px] border-t border-slate-100 dark:border-border pt-2">
+                        <span>Total Taxable Value</span>
+                        <span>₹ {totalTaxableValueFinal.toLocaleString()}</span>
+                     </div>
+
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px]">
+                        <span>Total Tax</span>
+                        <span>₹ {totalTaxLiability.toLocaleString()}</span>
+                     </div>
+
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase print:text-[8px] no-print">
+                        <div className="flex items-center gap-2">
+                           <span>Round Off</span>
+                           <Switch 
+                             disabled={viewOnly}
+                             checked={formData.isRoundOffActive} 
+                             onCheckedChange={(v) => setFormData({...formData, isRoundOffActive: v})} 
+                             className="scale-75"
+                           />
+                        </div>
+                        <span>₹ {roundOffValue.toLocaleString()}</span>
+                     </div>
+
                      <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary print:p-2 print:bg-slate-100 print:mx-0">
-                        <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4 print:ml-0 print:text-xs">Net Matrix Value</span>
+                        <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4 print:ml-0 print:text-xs">Grand Total</span>
                         <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4 print:mr-0 print:text-lg">₹ {netMatrixValue.toLocaleString()}</span>
                      </div>
+                     
                      <div className="pt-4 space-y-2">
-                        <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em] print:text-[7px]">Transcription</p>
+                        <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em] print:text-[7px]">Total in Words</p>
                         <p className="text-[9px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed print:text-[8px]">{numberToWords(netMatrixValue)}</p>
                      </div>
                   </div>

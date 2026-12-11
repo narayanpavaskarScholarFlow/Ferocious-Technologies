@@ -79,7 +79,7 @@ const DEFAULT_UI_SETTINGS: UISettings = {
   theme: 'light',
   fontSize: 13,
   tableDensity: 'compact',
-  borderRadius: 0.5,
+  borderRadius: 0,
   primaryColor: '221.2 83.2% 53.3%',
   sidebarMode: 'full',
   cardShadow: 'sm',
@@ -312,15 +312,15 @@ function IndustrialERPInternal() {
              </div>
              <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                   <Avatar className="h-8 w-8 md:h-9 md:w-9 border border-slate-200 dark:border-border cursor-pointer hover:ring-4 ring-blue-50 transition-all">
-                      <AvatarImage src={currentUserData?.image} />
-                      <AvatarFallback className="bg-slate-100 text-slate-400 text-[10px] font-bold">DA</AvatarFallback>
+                   <Avatar className="h-8 w-8 md:h-9 md:w-9 border border-slate-200 dark:border-border cursor-pointer hover:ring-4 ring-blue-50 transition-all rounded-none">
+                      <AvatarImage src={currentUserData?.image} className="rounded-none" />
+                      <AvatarFallback className="bg-slate-100 text-slate-400 text-[10px] font-bold rounded-none">DA</AvatarFallback>
                    </Avatar>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56 p-1 rounded-xl shadow-2xl border-slate-100 dark:border-border">
-                   <DropdownMenuItem onClick={() => setCurrentView('settings')} className="text-xs gap-2"><User className="h-3.5 w-3.5" /> Profile Settings</DropdownMenuItem>
+                <DropdownMenuContent align="end" className="w-56 p-1 rounded-none shadow-2xl border-slate-100 dark:border-border">
+                   <DropdownMenuItem onClick={() => setCurrentView('settings')} className="text-xs gap-2 rounded-none"><User className="h-3.5 w-3.5" /> Profile Settings</DropdownMenuItem>
                    <DropdownMenuSeparator />
-                   <DropdownMenuItem onClick={handleLogout} className="text-xs gap-2 text-red-600"><LogOut className="h-3.5 w-3.5" /> Sign Out</DropdownMenuItem>
+                   <DropdownMenuItem onClick={handleLogout} className="text-xs gap-2 text-red-600 rounded-none"><LogOut className="h-3.5 w-3.5" /> Sign Out</DropdownMenuItem>
                 </DropdownMenuContent>
              </DropdownMenu>
           </div>

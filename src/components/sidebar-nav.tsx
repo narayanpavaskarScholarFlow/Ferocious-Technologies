@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -186,11 +185,11 @@ export function SidebarNav({
         "p-6 flex items-center gap-3 shrink-0 border-b border-white/5",
         isSlim && "justify-center"
       )}>
-        <div className="relative rounded-lg bg-white p-1" style={{ width: logoSize + 4, height: logoSize + 4 }}>
+        <div className="relative rounded-none bg-white p-1" style={{ width: logoSize + 4, height: logoSize + 4 }}>
           {brandLogo ? (
-            <Image src={brandLogo} alt="Logo" fill className="object-contain" />
+            <Image src={brandLogo} alt="Logo" fill className="object-contain rounded-none" />
           ) : (
-            <div className="w-full h-full bg-slate-100 flex items-center justify-center">
+            <div className="w-full h-full bg-slate-100 flex items-center justify-center rounded-none">
               <Box className="h-4 w-4 text-slate-400" />
             </div>
           )}
@@ -225,7 +224,7 @@ export function SidebarNav({
                           <button
                             onClick={() => onViewChange(item.id as ViewType)}
                             className={cn(
-                              "w-full flex items-center justify-between px-3 h-10 rounded-full transition-all group relative",
+                              "w-full flex items-center justify-between px-3 h-10 rounded-none transition-all group relative",
                               isActive 
                                 ? "bg-blue-600 text-white font-semibold shadow-lg shadow-blue-900/20" 
                                 : "text-slate-400 hover:bg-white/5 hover:text-white"
@@ -236,13 +235,13 @@ export function SidebarNav({
                               {(!isSlim || isMobile) && <span className="text-[11px] font-medium tracking-wide truncate">{customTitles[item.id] || item.label}</span>}
                             </div>
                             {(item as any).badge && !isSlim && (
-                              <Badge className="bg-amber-500 text-[#001F3D] border-none text-[8px] font-black h-4 px-1.5 rounded-full">
+                              <Badge className="bg-amber-500 text-[#001F3D] border-none text-[8px] font-black h-4 px-1.5 rounded-none">
                                 {(item as any).badge}
                               </Badge>
                             )}
                           </button>
                         </TooltipTrigger>
-                        {isSlim && !isMobile && <TooltipContent side="right" className="bg-slate-900 text-white border-none text-[10px] font-bold uppercase">{item.label}</TooltipContent>}
+                        {isSlim && !isMobile && <TooltipContent side="right" className="bg-slate-900 text-white border-none text-[10px] font-bold uppercase rounded-none">{item.label}</TooltipContent>}
                       </Tooltip>
                     </TooltipProvider>
                   );
@@ -257,7 +256,7 @@ export function SidebarNav({
         <button 
           onClick={() => onViewChange('settings')}
           className={cn(
-            "w-full flex items-center gap-3 px-3 h-10 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors",
+            "w-full flex items-center gap-3 px-3 h-10 rounded-none text-slate-400 hover:text-white hover:bg-white/5 transition-colors",
             isSlim && !isMobile && "justify-center"
           )}
         >

@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -69,7 +68,8 @@ import {
   Fingerprint,
   EyeOff,
   AlertTriangle,
-  Archive
+  Archive,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -339,6 +339,20 @@ export function BillingManagement({
     setFormData(prev => ({ ...prev, items: newItems }));
   };
 
+  const handleItemImageUpload = useCallback((idx: number, file: File | null) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast({ variant: "destructive", title: "File Size Protocol Error", description: "Image node exceeds 2MB payload threshold." });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      handleUpdateItemField(idx, 'imageUrl', reader.result as string);
+      toast({ title: "Visual Node Linked", description: "Product image committed to line item." });
+    };
+    reader.readAsDataURL(file);
+  }, [formData.items, toast]);
+
   const handleOpenDelete = (record: BillingRecord) => {
     setRecordToDelete(record);
     setDeleteStep(1);
@@ -502,6 +516,48 @@ export function BillingManagement({
                              <div className="hidden print:block text-[9px] font-black uppercase text-[#001F3D]">{item.description}</div>
                              <Textarea readOnly={viewOnly} placeholder="Item Notes..." className="min-h-[60px] bg-transparent border-slate-100 dark:border-border rounded-none text-[9px] font-medium leading-relaxed resize-none shadow-none print:hidden" value={item.note || ''} onChange={(e) => handleUpdateItemField(idx, 'note', e.target.value)} />
                              <div className="hidden print:block text-[8px] text-slate-500 italic mt-1">{item.note}</div>
+                             
+                             <div className="mt-4 flex flex-col gap-3 no-print">
+                                {item.imageUrl ? (
+                                  <div className="relative group w-fit">
+                                    <div className="h-24 w-24 border border-slate-200 dark:border-border overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
+                                      <img src={item.imageUrl} alt="Product" className="h-full w-full object-cover" />
+                                    </div>
+                                    {!viewOnly && (
+                                      <button 
+                                        onClick={() => handleUpdateItemField(idx, 'imageUrl', undefined)}
+                                        className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-none shadow-lg opacity-0 group-hover:opacity-100 transition-all"
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : !viewOnly && (
+                                  <div className="relative">
+                                    <input 
+                                      type="file" 
+                                      id={`item-image-upload-${item.id}`} 
+                                      className="hidden" 
+                                      accept="image/*"
+                                      onChange={(e) => handleItemImageUpload(idx, e.target.files?.[0] || null)}
+                                    />
+                                    <Button 
+                                      variant="ghost" 
+                                      className="h-10 px-4 border border-dashed border-slate-200 dark:border-border text-[9px] font-black uppercase tracking-widest text-primary hover:bg-primary/5 rounded-none flex gap-2"
+                                      asChild
+                                    >
+                                      <label htmlFor={`item-image-upload-${item.id}`} className="cursor-pointer">
+                                        <Upload className="h-3.5 w-3.5" /> Attach Visual Spec
+                                      </label>
+                                    </Button>
+                                  </div>
+                                )}
+                             </div>
+                             {item.imageUrl && (
+                               <div className="hidden print:block mt-2">
+                                  <img src={item.imageUrl} alt="" className="max-h-24 object-contain border border-slate-100" />
+                               </div>
+                             )}
                           </div>
                         </td>
                         <td className="border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code print:text-[8px]" value={item.hsn} /></td>
@@ -625,10 +681,10 @@ export function BillingManagement({
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleOpenDelete(r)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOpenDelete(r)} className="text-[9px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer rounded-none text-red-600 focus:bg-red-50 focus:text-red-700"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

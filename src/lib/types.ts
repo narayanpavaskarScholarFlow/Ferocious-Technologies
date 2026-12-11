@@ -170,6 +170,7 @@ export interface BillingLineItem {
   revisionNumber?: string;
   material?: string;
   standardCost?: number;
+  imageUrl?: string;
 }
 
 export interface ProductMaster {

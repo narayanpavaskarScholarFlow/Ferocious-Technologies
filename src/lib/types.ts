@@ -372,6 +372,12 @@ export interface Customer {
   status?: 'Active' | 'Closed';
   creditDays?: string;
   creditLimit?: string;
+  attachments?: {
+    gstCert?: string;
+    panCard?: string;
+    tradeLicense?: string;
+    nda?: string;
+  };
 }
 
 export interface Vendor {

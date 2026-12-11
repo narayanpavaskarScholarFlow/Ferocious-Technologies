@@ -124,6 +124,12 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     pincode: '',
     creditDays: '30',
     creditLimit: '0',
+    attachments: {
+      gstCert: '',
+      panCard: '',
+      tradeLicense: '',
+      nda: ''
+    }
   });
 
   const customerIntelMap = useMemo(() => {
@@ -160,18 +166,28 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     setNewIdentity(prev => {
       const updated = { ...prev, [field]: value };
       
-      // Fix: Automatically synchronize shipping address if toggle is active
       if (field === 'address' && updated.shippingSameAsBilling) {
         updated.shippingAddress = value;
       }
       
-      // Fix: Sync on toggle activation
       if (field === 'shippingSameAsBilling' && value === true) {
         updated.shippingAddress = updated.address;
       }
 
       return updated;
     });
+  };
+
+  const handleAttachment = (type: string, file: File | null) => {
+    if (!file) return;
+    setNewIdentity(prev => ({
+      ...prev,
+      attachments: {
+        ...prev.attachments,
+        [type]: file.name
+      }
+    }));
+    toast({ title: "Node Linked", description: `${file.name} acquisition synchronized.` });
   };
 
   const handleSaveIdentity = () => {
@@ -182,13 +198,24 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     const id = editingIdentityId || `CUST-${Math.floor(1000 + Math.random() * 9000)}`;
     const baseData: Customer = {
       ...newIdentity,
-      id, name: newIdentity.name, gstNumber: newIdentity.gstNumber.toUpperCase(), pan: newIdentity.pan.toUpperCase(),
-      contactPerson: newIdentity.contactPerson, contactNumber: newIdentity.contactNumber, email: newIdentity.email,
-      address: newIdentity.address, shippingAddress: newIdentity.shippingSameAsBilling ? newIdentity.address : newIdentity.shippingAddress,
-      type: 'Corporate', location: newIdentity.city, totalOrders: 0, status: 'Active'
+      id, 
+      name: newIdentity.name, 
+      gstNumber: newIdentity.gstNumber.toUpperCase(), 
+      pan: newIdentity.pan.toUpperCase(),
+      contactPerson: newIdentity.contactPerson, 
+      contactNumber: newIdentity.contactNumber, 
+      email: newIdentity.email,
+      address: newIdentity.address, 
+      shippingAddress: newIdentity.shippingSameAsBilling ? newIdentity.address : newIdentity.shippingAddress,
+      type: 'Corporate', 
+      location: newIdentity.city, 
+      totalOrders: 0, 
+      status: 'Active',
+      attachments: newIdentity.attachments
     };
     onSaveCustomer(baseData);
-    setIsAddIdentityOpen(false); setEditingIdentityId(null);
+    setIsAddIdentityOpen(false); 
+    setEditingIdentityId(null);
   };
 
   const handleVerifyPassword = () => {
@@ -295,7 +322,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                    <UserPlus className="h-6 w-6" />
                 </div>
                 <div>
-                   <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Customer Onboarding</DialogTitle>
+                   <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">NEW CUSTOMER ONBOARDING</DialogTitle>
                    <DialogDescription className="text-[10px] font-bold uppercase text-slate-400 tracking-widest mt-1">Institutional Identity Profile Matrix</DialogDescription>
                 </div>
              </div>
@@ -389,12 +416,57 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                         </div>
                       </div>
                    </div>
+
+                   {/* ATTACHMENTS MATRIX */}
+                   <div className="space-y-6 pt-10 border-t border-slate-100">
+                      <div className="flex items-center gap-3 mb-8">
+                        <div className="h-1 w-8 bg-primary rounded-none" />
+                        <h3 className="text-sm font-black uppercase text-[#001F3D] tracking-widest">Attachments</h3>
+                      </div>
+
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        {[
+                          { id: 'gstCert', label: 'GST Cert' },
+                          { id: 'panCard', label: 'PAN Card' },
+                          { id: 'tradeLicense', label: 'Trade License' },
+                          { id: 'nda', label: 'NDA' }
+                        ].map((doc) => (
+                          <div key={doc.id} className="relative">
+                            <input 
+                              type="file" 
+                              id={`upload-${doc.id}`} 
+                              className="hidden" 
+                              onChange={(e) => handleAttachment(doc.id, e.target.files?.[0] || null)}
+                            />
+                            <label 
+                              htmlFor={`upload-${doc.id}`}
+                              className={cn(
+                                "flex flex-col items-center justify-center p-8 border-2 border-dashed transition-all cursor-pointer rounded-none text-center gap-3",
+                                (newIdentity.attachments as any)[doc.id] 
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-600" 
+                                  : "bg-slate-50 border-slate-100 text-slate-400 hover:border-primary/50 hover:bg-white"
+                              )}
+                            >
+                              {(newIdentity.attachments as any)[doc.id] ? <CheckCircle2 className="h-8 w-8" /> : <Upload className="h-8 w-8" />}
+                              <div className="space-y-1">
+                                <span className="text-[9px] font-black uppercase tracking-widest">{doc.label}</span>
+                                {(newIdentity.attachments as any)[doc.id] && (
+                                  <p className="text-[8px] font-bold truncate max-w-[120px]">{(newIdentity.attachments as any)[doc.id]}</p>
+                                )}
+                              </div>
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                   </div>
                 </div>
              </div>
           </ScrollArea>
           <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-none">
-             <Button variant="ghost" className="h-14 px-10 rounded-none font-bold uppercase text-[10px] tracking-widest" onClick={()=>setIsAddIdentityOpen(false)}>Cancel Protocol</Button>
-             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest shadow-xl" onClick={handleSaveIdentity}>Save Customer</Button>
+             <Button variant="ghost" className="h-14 px-10 rounded-none font-bold uppercase text-[10px] tracking-widest" onClick={()=>setIsAddIdentityOpen(false)}>Cancel</Button>
+             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleSaveIdentity}>
+                <Check className="h-4 w-4" /> Save Customer
+             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

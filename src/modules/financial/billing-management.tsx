@@ -671,9 +671,9 @@ export function BillingManagement({
           {/* SECTION 4: COMMERCIAL & SUMMARY MATRIX */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start no-print">
              {/* Left Column: Commercial Terms & Bank Details */}
-             <div className="lg:col-span-7 space-y-8">
+             <div className="lg:col-span-7 space-y-6 h-fit">
                 {/* COMMERCIAL TERMS */}
-                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6">
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6 h-fit">
                    <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
                       <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
                       {!viewOnly && (
@@ -691,33 +691,59 @@ export function BillingManagement({
                            </SelectContent>
                         </Select>
                       )}
-                      <Textarea 
-                        readOnly={viewOnly} 
-                        placeholder="Enter T&C node..." 
-                        className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none min-h-[150px]"
-                        value={formData.terms || ''} 
-                        onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))}
-                      />
+                      
+                      {viewOnly ? (
+                        <div className="bg-slate-50 p-6 text-[11px] font-bold text-slate-700 leading-relaxed uppercase whitespace-pre-wrap border border-slate-100 shadow-inner">
+                          {formData.terms || 'NO COMMERCIAL TERMS DEFINED.'}
+                        </div>
+                      ) : (
+                        <Textarea 
+                          placeholder="Enter T&C node..." 
+                          className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none overflow-hidden h-auto min-h-[300px]"
+                          value={formData.terms || ''} 
+                          onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))}
+                          onInput={(e) => {
+                             e.currentTarget.style.height = 'auto';
+                             e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px';
+                          }}
+                          rows={Math.max(12, (formData.terms || '').split('\n').length)}
+                        />
+                      )}
                    </div>
                 </Card>
 
                 {/* SETTLEMENT & BANK DETAILS */}
-                <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6">
+                <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6 bg-white h-fit">
                    <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
                       <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Settlement & Bank Details</h3>
                    </div>
-                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-4 text-[11px] font-medium text-slate-500 pl-4">
-                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Bank:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankName || '---'}</span></p>
-                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">A/C Node:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankAccountNumber || '---'}</span></p>
-                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">IFSC Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankIFSC || '---'}</span></p>
-                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">UPI Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankUPI || '---'}</span></p>
-                      <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6 text-[11px] font-medium text-slate-500 pl-4">
+                      <div className="flex flex-col gap-1">
+                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest">Bank Node</span>
+                         <span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankName || '---'}</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest">A/C Identifier</span>
+                         <span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankAccountNumber || '---'}</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest">IFSC Protocol</span>
+                         <span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankIFSC || '---'}</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest">UPI Matrix</span>
+                         <span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankUPI || '---'}</span>
+                      </div>
+                      <div className="flex flex-col gap-1 sm:col-span-2 pt-4 border-t border-slate-50">
+                        <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest">Support Protocol (Contact)</span>
+                        <span className="text-[#001F3D] font-black uppercase text-sm">{uiSettings.erpContactNumber || '---'}</span>
+                      </div>
                    </div>
                 </Card>
              </div>
 
              {/* Right Column: Billing Summary & Signature */}
-             <div className="lg:col-span-5 space-y-8 flex flex-col">
+             <div className="lg:col-span-5 space-y-6 flex flex-col items-stretch h-fit">
                 <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between">
                    <div className="space-y-4">
                       <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
@@ -751,7 +777,7 @@ export function BillingManagement({
                 </Card>
 
                 {/* AUTHORIZED SIGNATURE */}
-                <div className="flex flex-col items-center justify-end text-center min-w-[240px] space-y-2 pt-6 px-8">
+                <div className="flex flex-col items-center justify-start text-center min-w-[240px] space-y-2 pt-6 px-8 h-fit">
                    {uiSettings.signatorySignature && (
                      <div className="h-16 w-32 mb-1 relative flex items-center justify-center">
                        <img src={uiSettings.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain" />
@@ -779,9 +805,9 @@ export function BillingManagement({
     <div className="space-y-6 animate-in fade-in duration-500 px-2">
       <div className="flex justify-end items-center gap-4 mb-2">
          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Protocol Active: {format(new Date(), 'dd MMM yyyy')}</span>
-         <button onClick={() => window.location.reload()} className="h-10 bg-[#001F3D] text-white px-6 rounded-none font-bold uppercase text-[10px] tracking-widest gap-2 flex items-center">
+         <Button className="h-10 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest gap-2">
             Refresh Hub <RefreshCw className="h-3.5 w-3.5" />
-         </button>
+         </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

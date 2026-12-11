@@ -319,6 +319,12 @@ export function BillingManagement({
     setFormData(prev => ({ ...prev, items: newItems }));
   };
 
+  const handleRemoveItemNode = (id: string) => {
+    const newItems = (formData.items || []).filter(item => item.id !== id);
+    setFormData(prev => ({ ...prev, items: newItems }));
+    toast({ title: "Node Purged", description: "Item removed from execution matrix." });
+  };
+
   const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
     const newItems = [...(formData.items || [])];
     const item = { ...newItems[idx], [field]: value };
@@ -454,7 +460,8 @@ export function BillingManagement({
                       <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
                       <th className="py-3 px-4 w-32 text-center border-r dark:border-border">DISCOUNT</th>
                       <th className="py-3 px-4 w-32 text-center border-r dark:border-border">TAX (GST)</th>
-                      <th className="py-3 px-4 w-32 text-right">TOTAL</th>
+                      <th className="py-3 px-4 w-32 text-right border-r dark:border-border">TOTAL</th>
+                      <th className="py-3 px-4 w-12 text-center no-print">ACTION</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -498,12 +505,23 @@ export function BillingManagement({
                           </div>
                           <div className="hidden print:block text-center text-[8px] font-bold">{item.gstRate}%</div>
                         </td>
-                        <td className="text-right px-6 text-[10px] font-black print:text-[9px] print:px-2">₹ {item.total?.toLocaleString()}</td>
+                        <td className="text-right px-6 text-[10px] font-black print:text-[9px] print:px-2 border-r dark:border-border">₹ {item.total?.toLocaleString()}</td>
+                        <td className="text-center no-print">
+                           <Button 
+                             variant="ghost" 
+                             size="icon" 
+                             disabled={viewOnly || (formData.items?.length === 1)} 
+                             className="h-8 w-8 text-slate-300 hover:text-red-600 transition-colors"
+                             onClick={() => handleRemoveItemNode(item.id)}
+                           >
+                             <Trash2 className="h-3.5 w-3.5" />
+                           </Button>
+                        </td>
                       </tr>
                     ))}
                     {!viewOnly && (
                       <tr className="bg-slate-50 dark:bg-slate-900 border-t-2 border-[#001F3D] font-black text-[10px] uppercase text-[#001F3D] dark:text-primary no-print">
-                        <td colSpan={9} className="p-4 text-center"><Button variant="ghost" onClick={handleAddItemNode} className="gap-2 text-[9px] font-black uppercase tracking-widest text-primary hover:bg-primary/5 rounded-none"><Plus className="h-3.5 w-3.5" /> Append Matrix Node</Button></td>
+                        <td colSpan={10} className="p-4 text-center"><Button variant="ghost" onClick={handleAddItemNode} className="gap-2 text-[9px] font-black uppercase tracking-widest text-primary hover:bg-primary/5 rounded-none"><Plus className="h-3.5 w-3.5" /> Append Matrix Node</Button></td>
                       </tr>
                     )}
                   </tbody>

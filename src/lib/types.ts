@@ -515,6 +515,10 @@ export interface UISettings {
   erpContactNumber?: string;
   erpEmail?: string;
   erpWebsite?: string;
+  erpBankName?: string;
+  erpBankAccountNumber?: string;
+  erpBankIFSC?: string;
+  erpBankUPI?: string;
   billingTableSettings?: {
     colWidths: {
       description: number;

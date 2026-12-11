@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -461,9 +460,11 @@ export function BillingManagement({
                 <div className="space-y-1.5 pl-1 text-[11px] text-slate-600 font-medium">
                    <p className="uppercase leading-relaxed max-w-md">{uiSettings.erpAddress || 'Plot No. 45, Phase II, Industrial Estate, Pune, MH 411026'}</p>
                    <div className="grid grid-cols-2 gap-x-8 gap-y-1 mt-3">
-                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">GSTIN:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpGstNumber || '27AAAAF0000A1Z5'}</span></p>
-                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">Phone:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '+91 98765 43210'}</span></p>
-                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">Email:</span> <span className="text-primary font-bold lowercase">{uiSettings.erpEmail || 'contact@datum-axis.com'}</span></p>
+                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">GSTIN:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpGstNumber || '---'}</span></p>
+                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">PAN:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpPanNumber || '---'}</span></p>
+                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">Phone:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
+                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">Email:</span> <span className="text-primary font-bold lowercase">{uiSettings.erpEmail || '---'}</span></p>
+                      <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">Web:</span> <span className="text-primary font-bold lowercase">{uiSettings.erpWebsite || '---'}</span></p>
                    </div>
                 </div>
              </div>
@@ -520,8 +521,8 @@ export function BillingManagement({
                         <p><span className="text-slate-400 font-bold uppercase text-[9px] mr-2">GSTIN:</span> <span className="text-[#001F3D] font-bold">{formData.gstNumber || '---'}</span></p>
                       </div>
                       <p className="text-[11px] text-slate-600 font-medium uppercase leading-relaxed pt-2 border-t border-slate-100 mt-2">{formData.address || 'Account billing address required.'}</p>
-                   </div>
                 </div>
+             </div>
              </div>
 
              {/* Right: Shipping Info */}
@@ -773,10 +774,11 @@ export function BillingManagement({
                    <h3 className="text-xs font-black uppercase text-slate-400 tracking-widest">Settlement & Bank Details</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-x-12 gap-y-3 text-[11px] font-medium text-slate-500">
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Bank:</span> <span className="text-[#001F3D] font-bold">HDFC BANK</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">A/C Node:</span> <span className="text-[#001F3D] font-bold">50100012345678</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">IFSC Node:</span> <span className="text-[#001F3D] font-bold">HDFC0001234</span></p>
-                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber}</span></p>
+                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Bank:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankName || '---'}</span></p>
+                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">A/C Node:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpBankAccountNumber || '---'}</span></p>
+                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">IFSC Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankIFSC || '---'}</span></p>
+                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">UPI Node:</span> <span className="text-[#001F3D] font-bold font-code">{uiSettings.erpBankUPI || '---'}</span></p>
+                   <p><span className="text-[9px] font-bold uppercase text-slate-400 mr-2">Contact:</span> <span className="text-[#001F3D] font-bold">{uiSettings.erpContactNumber || '---'}</span></p>
                 </div>
              </div>
              <div className="flex flex-col justify-end text-center min-w-[240px]">
@@ -924,7 +926,7 @@ export function BillingManagement({
                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r, true), 10); }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5 text-slate-400" /> View Node</DropdownMenuItem>
                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => handleOpenForm(r.type, r), 10); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
@@ -1055,4 +1057,3 @@ export function BillingManagement({
     </div>
   );
 }
-

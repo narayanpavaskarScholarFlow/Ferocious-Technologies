@@ -23,6 +23,7 @@ import {
   Filter,
   FileBarChart,
   Edit3,
+  Edit2,
   CheckCircle2,
   AlertCircle,
   Clock,

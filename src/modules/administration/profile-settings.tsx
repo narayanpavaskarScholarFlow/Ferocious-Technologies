@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -26,6 +27,7 @@ import {
   Truck, 
   Calendar,
   Edit3,
+  Edit2,
   Unlock,
   UserCircle,
   BrainCircuit,
@@ -74,10 +76,11 @@ import {
   PackageCheck,
   CalendarDays,
   Contact,
-  TextCursorInput
+  TextCursorInput,
+  Plus
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
@@ -85,9 +88,17 @@ import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, setDocumentNonBlocking } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogHeader, 
+  DialogTitle, 
+  DialogDescription 
+} from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 function PieChart({ className }: any) {
   return (
@@ -197,11 +208,18 @@ export function ProfileSettings({
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('profile');
   const [showPassword, setShowPassword] = useState(false);
-  const [pageSearch, setPageSearch] = useState('');
 
   const [localUI, setLocalUI] = useState<UISettings>(uiSettings);
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string | null>(null);
   const [matrixPermissions, setMatrixPermissions] = useState<Record<string, PermissionLevel>>({});
+
+  // Template Manager States
+  const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false);
+  const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
+  const [activeTemplateTab, setActiveTemplateTab] = useState<'note' | 'terms'>('note');
+  
+  const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
+  const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
 
   const isMasterAdmin = currentUser?.toLowerCase() === 'master admin';
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin' || u.username === 'admin'), [users]);
@@ -366,12 +384,29 @@ export function ProfileSettings({
     toast({ title: "SAVE DATA", description: `Permissions for ${user.name} committed to matrix.` });
   };
 
-  const handleToggleMachineLocal = (machine: string) => {
-    const current = personalInfo.machineAccess || [];
-    const updated = current.includes(machine) 
-      ? current.filter(m => m !== machine) 
-      : [...current, machine];
-    setPersonalInfo(prev => ({ ...prev, machineAccess: updated }));
+  // Template Hub Logic
+  const handleOpenTemplate = (type: 'note' | 'terms', template?: BillingTemplate) => {
+    if (template) {
+      setTemplateForm(template);
+    } else {
+      setTemplateForm({ id: `TMP-${Date.now()}`, name: '', content: '', type });
+    }
+    setIsTemplateDialogOpen(true);
+  };
+
+  const handleSaveTemplate = () => {
+    if (!templateForm.name || !templateForm.content) {
+      toast({ variant: "destructive", title: "Protocol Refused", description: "Template Name and Content are mandatory." });
+      return;
+    }
+    setDocumentNonBlocking(doc(db, 'billing_templates', templateForm.id!), templateForm, { merge: true });
+    toast({ title: "Protocol Synchronized", description: `${templateForm.name} committed to master matrix.` });
+    setIsTemplateDialogOpen(false);
+  };
+
+  const handleDeleteTemplate = (id: string) => {
+    deleteDocumentNonBlocking(doc(db, 'billing_templates', id));
+    toast({ variant: "destructive", title: "Protocol Purged", description: "Template removed from global directory." });
   };
 
   const categories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
@@ -413,6 +448,9 @@ export function ProfileSettings({
               </TabsTrigger>
               <TabsTrigger value="access-matrix" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                 <ShieldCheck className="h-4 w-4 mr-2" /> Access Matrix
+              </TabsTrigger>
+              <TabsTrigger value="templates" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
+                <FileText className="h-4 w-4 mr-2" /> Commercial Template Center
               </TabsTrigger>
               <TabsTrigger value="ui" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                 <Palette className="h-4 w-4 mr-2" /> Institutional Branding
@@ -620,6 +658,74 @@ export function ProfileSettings({
               )}
             </TabsContent>
 
+            <TabsContent value="templates" className="m-0 space-y-10">
+               <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
+                  <div className="flex items-center gap-4">
+                     <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><FileText className="h-6 w-6" /></div>
+                     <div>
+                        <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase tracking-tight">Commercial Template Center</h3>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Master registry for reusable notes and commercial terms.</p>
+                     </div>
+                  </div>
+                  <Button className="h-11 bg-primary text-[#001F3D] rounded-xl px-8 font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-2" onClick={() => handleOpenTemplate(activeTemplateTab)}>
+                    <Plus className="h-4 w-4" /> Initialize New Template
+                  </Button>
+               </Card>
+
+               <Tabs value={activeTemplateTab} onValueChange={(v: any) => setActiveTemplateTab(v)} className="w-full">
+                  <TabsList className="bg-slate-50 p-1 rounded-full mb-8 h-12 inline-flex border border-slate-100">
+                    <TabsTrigger value="note" className="rounded-full px-8 h-10 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm transition-all">Notes Library</TabsTrigger>
+                    <TabsTrigger value="terms" className="rounded-full px-8 h-10 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm transition-all">Commercial Terms Library</TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="note" className="m-0 animate-in fade-in duration-500">
+                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {allTemplates?.filter(t => t.type === 'note').map(template => (
+                          <Card key={template.id} className="p-6 border-slate-200 bg-white shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
+                             <div className="space-y-4">
+                                <div className="flex justify-between items-start">
+                                   <Badge variant="outline" className="text-[8px] font-bold uppercase border-slate-100 bg-slate-50 text-slate-400 px-2 tracking-tighter">PROTOCOL_NODE</Badge>
+                                   <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                      <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-300 hover:text-primary rounded-lg" onClick={() => handleOpenTemplate('note', template)}><Edit2 className="h-3.5 w-3.5" /></Button>
+                                      <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-300 hover:text-red-500 rounded-lg" onClick={() => handleDeleteTemplate(template.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                                   </div>
+                                </div>
+                                <h4 className="text-sm font-black text-[#001F3D] uppercase tracking-tight">{template.name}</h4>
+                                <p className="text-[10px] text-slate-500 line-clamp-3 leading-relaxed">{template.content}</p>
+                             </div>
+                          </Card>
+                        ))}
+                        {allTemplates?.filter(t => t.type === 'note').length === 0 && (
+                          <div className="col-span-full py-20 text-center opacity-20"><p className="text-xs font-bold uppercase tracking-widest italic">No Notes Templates Discovered</p></div>
+                        )}
+                     </div>
+                  </TabsContent>
+
+                  <TabsContent value="terms" className="m-0 animate-in fade-in duration-500">
+                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {allTemplates?.filter(t => t.type === 'terms').map(template => (
+                          <Card key={template.id} className="p-6 border-slate-200 bg-white shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
+                             <div className="space-y-4">
+                                <div className="flex justify-between items-start">
+                                   <Badge variant="outline" className="text-[8px] font-bold uppercase border-slate-100 bg-slate-50 text-slate-400 px-2 tracking-tighter">COMMERCIAL_TERM</Badge>
+                                   <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                      <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-300 hover:text-primary rounded-lg" onClick={() => handleOpenTemplate('terms', template)}><Edit2 className="h-3.5 w-3.5" /></Button>
+                                      <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-300 hover:text-red-500 rounded-lg" onClick={() => handleDeleteTemplate(template.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                                   </div>
+                                </div>
+                                <h4 className="text-sm font-black text-[#001F3D] uppercase tracking-tight">{template.name}</h4>
+                                <p className="text-[10px] text-slate-500 line-clamp-3 leading-relaxed">{template.content}</p>
+                             </div>
+                          </Card>
+                        ))}
+                        {allTemplates?.filter(t => t.type === 'terms').length === 0 && (
+                          <div className="col-span-full py-20 text-center opacity-20"><p className="text-xs font-bold uppercase tracking-widest italic">No Terms Templates Discovered</p></div>
+                        )}
+                     </div>
+                  </TabsContent>
+               </Tabs>
+            </TabsContent>
+
             <TabsContent value="ui" className="m-0 space-y-10 pb-20">
                <div className="grid grid-cols-1 xl:grid-cols-1 gap-8">
                  <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-10">
@@ -690,7 +796,7 @@ export function ProfileSettings({
                              </div>
                              <div className="space-y-2">
                                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">UPI Identifier</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.erpBankUPI} onChange={(e) => updateLocalUIField('erpBankUPI', e.target.value)} />
+                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code" value={localUI.erpBankUPI} onChange={(e) => updateLocalUIField('erpBankUPI', e.target.value)} />
                              </div>
                           </div>
                        </div>
@@ -703,8 +809,8 @@ export function ProfileSettings({
                                 <input type="file" id="logo-upload" className="hidden" accept="image/*" onChange={handleLogoUpload} />
                              </div>
                              <div className="space-y-6">
-                                <Button className="h-12 bg-[#001F3D] text-white rounded-none px-10 font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-3" asChild>
-                                   <label htmlFor="logo-upload" className="cursor-pointer"><Upload className="h-4 w-4" /> Upload Institutional Logo</label>
+                                <Button className="h-12 bg-[#001F3D] text-white rounded-none px-10 font-bold uppercase text-[9px] tracking-widest shadow-xl" asChild>
+                                   <label htmlFor="logo-upload" className="cursor-pointer flex items-center gap-2"><Upload className="h-4 w-4" /> Upload Institutional Logo</label>
                                 </Button>
                                 <div className="flex items-center gap-6">
                                    <Label className="text-[9px] font-bold uppercase text-slate-400">Scale Logic</Label>
@@ -726,6 +832,32 @@ export function ProfileSettings({
           </>
         )}
       </Tabs>
+
+      {/* TEMPLATE MANAGER DIALOG */}
+      <Dialog open={isTemplateDialogOpen} onOpenChange={setIsTemplateDialogOpen}>
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-none p-10">
+          <DialogHeader className="mb-8">
+            <div className="p-3 bg-primary/10 rounded-none w-fit mb-4"><FileText className="h-6 w-6 text-primary" /></div>
+            <DialogTitle className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tight">Protocol Lifecycle Node</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400 font-bold uppercase tracking-widest">Identify and define a reusable documentation template.</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-8">
+             <div className="space-y-2">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Template Label</Label>
+                <Input placeholder="e.g. Export Notes Matrix" className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={templateForm.name} onChange={(e) => setTemplateForm(prev => ({ ...prev, name: e.target.value }))} />
+             </div>
+             <div className="space-y-2">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Curriculum Content</Label>
+                <Textarea placeholder="Enter template data nodes..." className="min-h-[200px] bg-slate-50 border-none rounded-none text-xs font-bold leading-relaxed resize-none shadow-inner" value={templateForm.content} onChange={(e) => setTemplateForm(prev => ({ ...prev, content: e.target.value }))} />
+             </div>
+             <div className="flex gap-4 pt-6">
+                <Button variant="ghost" className="flex-1 h-14 rounded-none font-bold uppercase text-[10px] text-slate-400" onClick={() => setIsTemplateDialogOpen(false)}>Abort</Button>
+                <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest shadow-xl" onClick={handleSaveTemplate}>Commit to Registry</Button>
+             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

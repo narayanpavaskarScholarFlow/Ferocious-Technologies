@@ -85,6 +85,7 @@ export type ViewType =
   | 'settings'
   | 'smart-quote'
   | 'strategy-hub'
+  | 'experience-studio'
   | 'business-planning'
   | 'dpr-generator'
   | 'financial-projections'
@@ -727,4 +728,34 @@ export interface ChatRoom {
   lastMessageTime?: string;
   isImportant?: boolean;
   isArchived?: boolean;
+}
+
+export interface ExperienceStudioConfig {
+  id: string;
+  module: string;
+  page: string;
+  layout: {
+    sections: {
+      id: string;
+      label: string;
+      visible: boolean;
+      collapsed: boolean;
+      order: number;
+      width: 'full' | 'half' | 'third';
+      fields: {
+        id: string;
+        label: string;
+        visible: boolean;
+        required: boolean;
+        readOnly: boolean;
+        tooltip?: string;
+        order: number;
+      }[];
+    }[];
+  };
+  status: 'Draft' | 'Pending Review' | 'Approved' | 'Published' | 'Archived';
+  version: number;
+  updatedBy: string;
+  updatedAt: string;
+  isLocked: boolean;
 }

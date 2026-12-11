@@ -47,7 +47,8 @@ import {
   Zap,
   MessageCircleMore,
   Star,
-  Archive
+  Archive,
+  MousePointer2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -143,6 +144,7 @@ export function SidebarNav({
         name: 'ADMINISTRATION',
         mobileVisible: false,
         items: [
+          { id: 'experience-studio', icon: MousePointer2, label: 'Experience Studio' },
           { id: 'users', icon: Users, label: 'User Ledger' },
           { id: 'print-templates', icon: Printer, label: 'Designer' },
           { id: 'settings', icon: Settings, label: 'Configuration' },

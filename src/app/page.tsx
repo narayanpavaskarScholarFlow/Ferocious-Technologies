@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -45,6 +44,7 @@ import { UserManagement } from '@/modules/administration/user-management';
 import { UserDetailView } from '@/modules/administration/user-detail-view';
 import { ProfileSettings } from '@/modules/administration/profile-settings';
 import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix';
+import { ExperienceStudio } from '@/modules/administration/experience-studio';
 
 // STRATEGIC HUB MODULES
 import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
@@ -131,6 +131,7 @@ const VIEW_CONFIG: Record<ViewType | string, ViewMetadata> = {
   'my-portal': { title: 'Employee Portal', category: 'Resource Hub' },
   hr: { title: 'Employee Management', category: 'Resource Hub' },
   users: { title: 'User Directory', category: 'Administration' },
+  'experience-studio': { title: 'Experience Studio', category: 'Administration' },
   'print-templates': { title: 'Document Designer', category: 'Administration' },
   settings: { title: 'System Settings', category: 'Administration' },
   'smart-quote': { title: 'AI Quoting Assistant', category: 'Strategic Hub' },
@@ -219,7 +220,7 @@ function IndustrialERPInternal() {
   }, [db]);
 
   const handleDeleteRecord = useCallback((id: string) => {
-    deleteDocumentNonBlocking(doc(db, 'billing', id));
+    deleteDocumentNonBlocking(doc(db, id.startsWith('REC-') ? 'billing' : 'billing', id));
   }, [db]);
 
   const handleSaveOrder = useCallback((o: Order) => {
@@ -272,7 +273,7 @@ function IndustrialERPInternal() {
       </div>
 
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        <header className="h-16 bg-white dark:bg-card border-b border-slate-200 dark:border-border shrink-0 px-4 md:px-8 flex items-center justify-between z-50">
+        <header className="h-16 bg-white dark:bg-card border-b border-slate-200 dark:border-border shrink-0 px-4 md:px-8 flex items-center justify-between z-50 no-print">
           <div className="flex items-center gap-4">
             <div className="lg:hidden">
               <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
@@ -327,7 +328,7 @@ function IndustrialERPInternal() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide">
+        <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide print:p-0">
           <div className="max-w-[1600px] mx-auto h-full">
             {!isAuthorizedToView ? <div className="p-20 text-center opacity-30 text-xs font-bold uppercase tracking-widest">Access Protocol Restricted</div> : (
               <>
@@ -357,6 +358,7 @@ function IndustrialERPInternal() {
                 {currentView === 'hr' && <HRManagement users={usersData || []} trainings={[]} assignments={assignments || []} onSaveUser={handleSaveUser} onSaveTraining={(t)=>setDocumentNonBlocking(doc(db,'trainings',t.id),t,{merge:true})} onDeleteTraining={(id)=>deleteDocumentNonBlocking(doc(db,'trainings',id))} onSaveAssignment={(a)=>setDocumentNonBlocking(doc(db,'training_assignments',a.id),a,{merge:true})} onDeleteAssignment={(id)=>deleteDocumentNonBlocking(doc(db,'training_assignments',id))} currentUser={currentUser} />}
                 {currentView === 'users' && <UserManagement users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} />}
                 {currentView === 'user-detail' && <UserDetailView userId={selectedDetailUserId} users={usersData || []} onBack={() => setCurrentView('users')} onSaveUser={handleSaveUser} onVerifyPortal={(n)=>{ setCurrentUser(n); setCurrentView('my-portal'); }} />}
+                {currentView === 'experience-studio' && <ExperienceStudio currentUser={currentUserData} />}
                 {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} />}
                 {currentView === 'smart-quote' && <SmartQuotingAssistant machines={machines || []} />}
                 {currentView === 'strategy-hub' && <LoanProjectHub />}

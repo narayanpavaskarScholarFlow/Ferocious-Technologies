@@ -143,8 +143,10 @@ export function BillingManagement({
     roundOff: 0, notes: '', terms: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0,
-    notesList: [], termsList: [], dueDate: ''
+    notesList: [], termsList: [], dueDate: '', vehicleNo: ''
   });
+
+  const termsRef = useRef<HTMLTextAreaElement>(null);
 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
@@ -155,8 +157,6 @@ export function BillingManagement({
   const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
-
-  const termsRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (termsRef.current) {
@@ -231,10 +231,49 @@ export function BillingManagement({
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0,
-        notesList: [], termsList: [], dueDate: ''
+        notesList: [], termsList: [], dueDate: '', vehicleNo: ''
       });
     }
     setIsRecordFormOpen(true);
+  };
+
+  const handleConvert = (sourceRecord: BillingRecord, targetType: string) => {
+    if (sourceRecord.status === 'Draft' || sourceRecord.status === 'Pending') {
+      toast({
+        variant: "destructive",
+        title: "Protocol Blocked",
+        description: "Draft quotations cannot be converted. Please finalize the quotation first."
+      });
+      return;
+    }
+
+    const targetDoc = DOCUMENT_TYPES.find(t => t.id === targetType);
+    const prefix = targetDoc?.prefix || 'DOC';
+    const newId = `REC-${Date.now()}`;
+    const newNumber = `${prefix}-${Date.now().toString().slice(-4)}`;
+
+    const convertedData: Partial<BillingRecord> = {
+      ...sourceRecord,
+      id: newId,
+      type: targetType,
+      number: newNumber,
+      status: 'Draft',
+      date: new Date().toISOString().split('T')[0],
+      quotationId: sourceRecord.number,
+      challanNo: targetType === 'delivery_challan' ? newNumber : undefined,
+      challanDate: targetType === 'delivery_challan' ? new Date().toISOString().split('T')[0] : undefined,
+    };
+
+    setEditingRecordId(null);
+    setFormData(convertedData);
+    setActiveTab(targetType); 
+    setIsRecordFormOpen(true);
+    setViewOnly(false);
+    
+    toast({
+      title: "Conversion Initialized",
+      description: `Quotation ${sourceRecord.number} mapped to new ${targetDoc?.label || targetType} draft.`
+    });
   };
 
   const handleSave = () => {
@@ -244,14 +283,14 @@ export function BillingManagement({
     }
     const finalRecord = { ...formData, status: 'Authorized', subTotal: totalTaxableValueLineItems, taxTotal: totalTaxLiability, amount: netMatrixValue, roundOff: roundOffValue } as BillingRecord;
     onSaveRecord(finalRecord);
-    toast({ title: "Quotation Finalized" });
+    toast({ title: "Document Matrix Authorized" });
     setIsRecordFormOpen(false);
   };
 
   const handleSaveDraft = () => {
     const finalRecord = { ...formData, status: 'Draft', subTotal: totalTaxableValueLineItems, taxTotal: totalTaxLiability, amount: netMatrixValue, roundOff: roundOffValue } as BillingRecord;
     onSaveRecord(finalRecord);
-    toast({ title: "Quotation draft saved successfully." });
+    toast({ title: "Draft committed to registry." });
   };
 
   const handleConvertPDF = async () => {
@@ -289,7 +328,7 @@ export function BillingManagement({
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
       
       pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-      pdf.save(`Quotation_${formData.number || 'DOC'}.pdf`);
+      pdf.save(`${formData.type === 'quotation' ? 'Quotation' : 'Document'}_${formData.number || 'DOC'}.pdf`);
       toast({ title: "PDF Conversion Successful" });
     } catch (err) {
       console.error('PDF Generation Error:', err);
@@ -424,6 +463,18 @@ export function BillingManagement({
                        <Textarea readOnly={viewOnly} placeholder="IDENTIFIED SHIPPING NODE..." className="bg-transparent border-none rounded-none text-[11px] font-bold h-full min-h-[140px] resize-none shadow-none leading-relaxed uppercase focus-visible:ring-0" value={formData.shipTo || ''} onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} />
                     </div>
                  </div>
+
+                 {formData.type === 'delivery_challan' && (
+                    <div className="space-y-6">
+                       <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">LOGISTICS & DISPATCH</h3></div>
+                       <div className="bg-slate-50/50 p-8 grid grid-cols-1 md:grid-cols-2 gap-8 rounded-none border border-slate-100/50 ml-4">
+                          <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">VEHICLE NUMBER</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.vehicleNo || ''} onChange={(e) => setFormData(prev => ({...prev, vehicleNo: e.target.value}))} /></div>
+                          <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">TRANSPORT / LR NO.</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.lrNo || ''} onChange={(e) => setFormData(prev => ({...prev, lrNo: e.target.value}))} /></div>
+                          <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">DELIVERY MODE</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.deliveryMode || ''} onChange={(e) => setFormData(prev => ({...prev, deliveryMode: e.target.value}))} /></div>
+                          <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">DISPATCH DATE</Label><DatePicker disabled={viewOnly} value={formData.challanDate} onChange={(val)=>setFormData(prev=>({...prev, challanDate: val}))} className="h-10" /></div>
+                       </div>
+                    </div>
+                 )}
               </div>
 
               <div className="space-y-6">
@@ -577,11 +628,11 @@ export function BillingManagement({
                     </div>
                  </div>
                  <div className="w-[40%] text-right space-y-2">
-                    <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>QUOTATION</h2>
+                    <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>{formData.type?.replace('_', ' ').toUpperCase() || 'DOCUMENT'}</h2>
                     <div className="space-y-2 text-[9px] font-bold">
-                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation No. :</span><span className="font-code">{formData.number}</span></div>
-                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation Date :</span><span>{formData.date}</span></div>
-                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Valid Until :</span><span className="text-primary">{formData.dueDate}</span></div>
+                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Document No. :</span><span className="font-code">{formData.number}</span></div>
+                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Document Date :</span><span>{formData.date}</span></div>
+                       {formData.dueDate && <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Valid Until :</span><span className="text-primary">{formData.dueDate}</span></div>}
                     </div>
                  </div>
               </div>
@@ -733,6 +784,21 @@ export function BillingManagement({
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                         <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer rounded-none"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                        
+                        {r.type === 'quotation' && (
+                          <>
+                            <DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer">
+                              <Receipt className="h-3.5 w-3.5" /> Convert to Invoice
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleConvert(r, 'delivery_challan')} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer">
+                              <Truck className="h-3.5 w-3.5" /> Convert to Delivery Challan
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleConvert(r, 'proforma')} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer">
+                              <FileCheck className="h-3.5 w-3.5" /> Convert to Proforma Invoice
+                            </DropdownMenuItem>
+                          </>
+                        )}
+
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Purge Node</DropdownMenuItem>
                       </DropdownMenuContent>

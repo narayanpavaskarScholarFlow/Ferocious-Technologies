@@ -55,7 +55,8 @@ import {
   Archive,
   FileDown,
   ImageIcon,
-  MoreVertical
+  MoreVertical,
+  ChevronLeft
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -469,7 +470,7 @@ export function BillingManagement({
                        <div className="bg-slate-50/50 p-8 grid grid-cols-1 md:grid-cols-2 gap-8 rounded-none border border-slate-100/50 ml-4">
                           <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">VEHICLE NUMBER</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.vehicleNo || ''} onChange={(e) => setFormData(prev => ({...prev, vehicleNo: e.target.value}))} /></div>
                           <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">TRANSPORT / LR NO.</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.lrNo || ''} onChange={(e) => setFormData(prev => ({...prev, lrNo: e.target.value}))} /></div>
-                          <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">DELIVERY MODE</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.deliveryMode || ''} onChange={(e) => setFormData(prev => ({...prev, deliveryMode: e.target.value}))} /></div>
+                          <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">DELIVERY MODE</Label><Input readOnly={viewOnly} className="h-10 bg-white border-slate-200 rounded-none text-xs font-black uppercase" value={formData.deliveryMode || ''} onChange={(e) => updateDocumentNonBlocking(prev => ({...prev, deliveryMode: e.target.value}))} /></div>
                           <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400 tracking-widest">DISPATCH DATE</Label><DatePicker disabled={viewOnly} value={formData.challanDate} onChange={(val)=>setFormData(prev=>({...prev, challanDate: val}))} className="h-10" /></div>
                        </div>
                     </div>
@@ -608,29 +609,27 @@ export function BillingManagement({
             </div>
           </div>
 
-          {/* DEDICATED PRINT TEMPLATE (A4 PORTRAIT OPTIMIZED) */}
           <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
             <div style={{ padding: '10mm', width: '210mm', minHeight: '297mm' }} className="flex flex-col bg-white">
-              {/* HEADER ROW (ROW 1) */}
               <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-4">
                  <div className="w-[60%] flex gap-4">
                     {uiSettings.brandLogo && <div className="w-16 h-16 shrink-0"><img src={uiSettings.brandLogo} className="object-contain w-full h-full" /></div>}
                     <div className="space-y-0.5">
                        <h1 className="text-base font-black uppercase tracking-tight leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
-                       <p className="text-[7px] font-bold text-slate-400 uppercase tracking-widest leading-none">{uiSettings.erpTagline}</p>
-                       <p className="text-[8px] font-medium text-slate-600 leading-tight mt-2 uppercase max-w-[280px]">{uiSettings.erpAddress}</p>
-                       <div className="flex gap-4 mt-2 text-[8px] font-bold uppercase">
+                       <p className="text-[7px] font-bold text-slate-400 uppercase tracking-widest" style={{ lineHeight: '1.5' }}>{uiSettings.erpTagline}</p>
+                       <p className="text-[8px] font-medium text-slate-600 mt-2 uppercase max-w-[280px]" style={{ lineHeight: '1.5' }}>{uiSettings.erpAddress}</p>
+                       <div className="flex gap-4 mt-2 text-[8px] font-bold uppercase" style={{ lineHeight: '1.5' }}>
                           <span>GSTIN: {uiSettings.erpGstNumber}</span>
                        </div>
-                       <div className="text-[8px] font-bold text-slate-500 uppercase leading-none">
+                       <div className="text-[8px] font-bold text-slate-500 uppercase mt-1" style={{ lineHeight: '1.5' }}>
                           {uiSettings.erpContactNumber} • {uiSettings.erpEmail}
                        </div>
-                       {uiSettings.erpWebsite && <div className="text-[8px] font-bold text-primary uppercase leading-none mt-1">{uiSettings.erpWebsite}</div>}
+                       {uiSettings.erpWebsite && <div className="text-[8px] font-bold text-primary uppercase mt-1" style={{ lineHeight: '1.5' }}>{uiSettings.erpWebsite}</div>}
                     </div>
                  </div>
                  <div className="w-[40%] text-right space-y-2">
                     <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>QUOTATION</h2>
-                    <div className="space-y-[8px] text-[9px] font-bold">
+                    <div className="space-y-2 text-[9px] font-bold">
                        <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation No. :</span><span className="font-code">{formData.number}</span></div>
                        <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation Date :</span><span>{formData.date}</span></div>
                        {formData.dueDate && <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Valid Until :</span><span className="text-primary">{formData.dueDate}</span></div>}
@@ -638,26 +637,24 @@ export function BillingManagement({
                  </div>
               </div>
 
-              {/* ROW 2: CUSTOMER & SHIPPING */}
               <div className="grid grid-cols-2 gap-6 mb-4">
                  <div className="space-y-1">
                     <h3 className="text-[8px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-100 pb-0.5">BILL TO / CUSTOMER DETAILS</h3>
-                    <div className="space-y-0.5">
-                       <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{formData.customerName}</p>
-                       {formData.gstNumber && <p className="text-[7px] font-black text-slate-400 uppercase">GSTIN: {formData.gstNumber}</p>}
-                       <p className="text-[9px] font-bold text-slate-600 uppercase leading-snug mt-1 max-w-[300px]">{formData.address}</p>
-                       {formData.contactPerson && <p className="text-[8px] font-bold text-slate-500 mt-1 uppercase">Attn: {formData.contactPerson}</p>}
+                    <div className="space-y-1">
+                       <p className="text-[10px] font-black uppercase text-[#001F3D]" style={{ lineHeight: '1.5' }}>{formData.customerName}</p>
+                       {formData.gstNumber && <p className="text-[7px] font-black text-slate-400 uppercase" style={{ lineHeight: '1.5' }}>GSTIN: {formData.gstNumber}</p>}
+                       <p className="text-[9px] font-bold text-slate-600 uppercase mt-1 max-w-[300px]" style={{ lineHeight: '1.5' }}>{formData.address}</p>
+                       {formData.contactPerson && <p className="text-[8px] font-bold text-slate-500 mt-1 uppercase" style={{ lineHeight: '1.5' }}>Attn: {formData.contactPerson}</p>}
                     </div>
                  </div>
                  <div className="space-y-1">
                     <h3 className="text-[8px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-100 pb-0.5">SHIP TO / SHIPPING ADDRESS</h3>
-                    <div className="space-y-0.5">
-                       <p className="text-[9px] font-bold text-slate-600 uppercase leading-snug">{formData.shipTo}</p>
+                    <div className="space-y-1">
+                       <p className="text-[9px] font-bold text-slate-600 uppercase" style={{ lineHeight: '1.5' }}>{formData.shipTo}</p>
                     </div>
                  </div>
               </div>
 
-              {/* ROW 3: PRODUCT MATRIX (FULL WIDTH) */}
               <div className="border border-slate-200 mb-6 overflow-hidden">
                  <table className="w-full border-collapse">
                     <thead className="bg-slate-50 border-b border-slate-200">
@@ -694,9 +691,7 @@ export function BillingManagement({
                  </table>
               </div>
 
-              {/* ROW 4 & 5: TWO COLUMN BOTTOM SECTION */}
               <div className="grid grid-cols-12 gap-8 mt-4">
-                 {/* LEFT COLUMN: TERMS & BANK */}
                  <div className="col-span-7 space-y-6">
                     <div className="space-y-1">
                        <h4 className="text-[7px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-100 pb-0.5">COMMERCIAL TERMS & CONDITIONS</h4>
@@ -713,7 +708,6 @@ export function BillingManagement({
                     </div>
                  </div>
 
-                 {/* RIGHT COLUMN: SUMMARY & SIGNATURE */}
                  <div className="col-span-5 space-y-6">
                     <div className="bg-slate-50 border border-slate-200 p-4 space-y-1.5 rounded-none">
                        <div className="flex justify-between text-[8px] font-bold uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>

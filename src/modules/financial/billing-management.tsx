@@ -306,6 +306,15 @@ export function BillingManagement({
     toast({ title: "Draft committed to registry." });
   };
 
+  const handleFinalDelete = () => {
+    if (recordToDelete) {
+      deleteDocumentNonBlocking(doc(db, 'billing', recordToDelete.id));
+      toast({ variant: "destructive", title: "Record Node Purged" });
+    }
+    setIsDeleteDialogOpen(false);
+    setRecordToDelete(null);
+  };
+
   const handleConvertPDF = async () => {
     const element = document.getElementById('quotation-print-node');
     if (!element) return;
@@ -384,15 +393,6 @@ export function BillingManagement({
       if (type === 'note') setFormData(prev => ({ ...prev, notes: template.content }));
       else setFormData(prev => ({ ...prev, terms: template.content }));
     }
-  };
-
-  const handleFinalDelete = () => {
-    if (recordToDelete) {
-      deleteDocumentNonBlocking(doc(db, 'billing', recordToDelete.id));
-      toast({ variant: "destructive", title: "Record Node Purged" });
-    }
-    setIsDeleteDialogOpen(false);
-    setRecordToDelete(null);
   };
 
   return (
@@ -807,7 +807,7 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                  {uiSettings.erpWebsite && <div className="font-bold text-primary uppercase" style={{ fontSize: '11px' }}>{uiSettings.erpWebsite}</div>}
               </div>
            </div>
-           <div className="w-[40%] text-right space-y-2">
+           <div className="w-[40%] text-right space-y-2 self-end">
               <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>QUOTATION</h2>
               <div className="space-y-2 text-[9px] font-bold">
                  <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation No.  :</span><span className="font-code">{formData.number}</span></div>
@@ -884,9 +884,9 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
         </div>
 
         {/* BOTTOM SECTION */}
-        <div className="grid grid-cols-[58%_42%] gap-6 mt-4">
-           <div className="space-y-4">
-              <div className="border border-slate-200 p-6 bg-white space-y-4">
+        <div className="flex gap-6 mt-4">
+           <div className="w-[58%] space-y-4">
+              <div className="border border-slate-200 p-6 bg-white space-y-4 h-fit">
                  <div className="flex items-center gap-2 mb-2">
                     <div className="w-0.5 h-3 bg-primary" />
                     <h4 className="text-[8px] font-black uppercase text-[#001F3D] tracking-widest">COMMERCIAL TERMS</h4>
@@ -895,7 +895,7 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                     {formData.terms}
                  </div>
               </div>
-              <div className="border border-slate-200 p-6 bg-white space-y-4">
+              <div className="border border-slate-200 p-6 bg-white space-y-4 h-fit">
                  <div className="flex items-center gap-2 mb-2">
                     <div className="w-0.5 h-3 bg-primary" />
                     <h4 className="text-[8px] font-black uppercase text-[#001F3D] tracking-widest">SETTLEMENT & BANK DETAILS</h4>
@@ -908,7 +908,7 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                  </div>
               </div>
            </div>
-           <div className="flex flex-col">
+           <div className="w-[42%] flex flex-col gap-6">
               <div className="bg-[#1E293B] text-white p-6 space-y-3 shadow-xl">
                  <div className="flex justify-between text-[8px] font-bold uppercase opacity-60"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
                  <div className="flex justify-between text-[8px] font-bold uppercase opacity-60"><span>Add. Charges</span><span>₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span></div>

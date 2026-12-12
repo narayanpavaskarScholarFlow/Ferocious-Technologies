@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -175,6 +175,15 @@ export function BillingManagement({
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
 
+  const termsRef = useRef<HTMLTextAreaElement>(null);
+  
+  useEffect(() => {
+    if (termsRef.current) {
+      termsRef.current.style.height = 'auto';
+      termsRef.current.style.height = `${termsRef.current.scrollHeight}px`;
+    }
+  }, [formData?.terms, isRecordFormOpen]);
+
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
     number: '', status: 'Draft', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
@@ -300,6 +309,10 @@ export function BillingManagement({
     setFormData(prev => ({ ...prev, items: newItems }));
   };
 
+  const handleRemoveItemNode = (id: string) => {
+    setFormData(prev => ({ ...prev, items: (prev.items || []).filter(i => i.id !== id) }));
+  };
+
   const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
     const newItems = [...(formData.items || [])];
     const item = { ...newItems[idx], [field]: value };
@@ -336,13 +349,20 @@ export function BillingManagement({
     setIsDeleteDialogOpen(true);
   };
 
+  const handleFinalDelete = () => {
+    if (recordToDelete) {
+      deleteDocumentNonBlocking(doc(db, 'billing', recordToDelete.id));
+      toast({ variant: "destructive", title: "Record Node Purged" });
+    }
+    setIsDeleteDialogOpen(false);
+  };
+
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700 font-body">
       {isRecordFormOpen ? (
         <>
-          {/* SCREEN EDITOR UI */}
           <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:hidden">
-            <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg">
+            <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
               <div className="flex items-center gap-4">
                 <button onClick={() => { setIsRecordFormOpen(false); setEditingRecordId(null); }} className="text-white hover:bg-white/10 h-10 w-10 flex items-center justify-center transition-all">
                   <ArrowLeft className="h-5 w-5" />
@@ -499,7 +519,14 @@ export function BillingManagement({
                        <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3></div>
                        <div className="space-y-4">
                           {!viewOnly && <Select onValueChange={(val) => applyTemplate('terms', val)}><SelectTrigger className="h-10 bg-slate-50 border-none rounded-none text-[10px] font-black uppercase shadow-inner"><SelectValue placeholder="Identify Template..." /></SelectTrigger><SelectContent className="rounded-none">{allTemplates?.filter(t => t.type === 'terms' && t.id && t.name).map(t => <SelectItem key={t.id} value={t.id!} className="text-[10px] font-bold uppercase rounded-none">{t.name}</SelectItem>)}</SelectContent></Select>}
-                          <Textarea readOnly={viewOnly} placeholder="Enter T&C node..." className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none min-h-[300px] w-full" value={formData.terms || ''} onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))} />
+                          <Textarea 
+                            ref={termsRef}
+                            readOnly={viewOnly} 
+                            placeholder="Enter T&C node..." 
+                            className="bg-slate-50 border-none rounded-none text-[11px] font-bold leading-relaxed shadow-inner resize-none overflow-hidden w-full" 
+                            value={formData.terms || ''} 
+                            onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))} 
+                          />
                        </div>
                     </Card>
 
@@ -542,7 +569,6 @@ export function BillingManagement({
             </div>
           </div>
 
-          {/* DEDICATED PRINT TEMPLATE (Hidden on screen, shown on print) */}
           <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
              <div className="p-8 space-y-6">
                 <div className="flex justify-between items-start border-b-2 border-black pb-6">
@@ -633,7 +659,6 @@ export function BillingManagement({
           </div>
         </>
       ) : (
-        /* LEDGER VIEW (Remains unchanged) */
         <div className="space-y-8">
           <div className="flex justify-between items-end gap-4 px-2">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">

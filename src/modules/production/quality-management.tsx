@@ -76,6 +76,8 @@ const INITIAL_DIMENSIONS: DimensionRecord[] = [
   { id: '1', balloonNo: 'BL-01', typeOfDim: 'Normal Dim', instrument: 'Vernier', target: '', tolerance: '±', upperLimit: '0.000', lowerLimit: '0.000', actual: '', status: 'Pending', remark: '' },
 ];
 
+const IMAGE_SIZE_LIMIT = 200000; // 200KB limit for base64 storage efficiency
+
 export function QualityManagement({ orders, users = [], vendors = [], permissions }: { orders: Order[], users?: SystemUser[], vendors?: Vendor[], permissions?: Record<string, PermissionLevel> }) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -296,6 +298,10 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
   const handleDrawingUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a drawing under 200KB for institutional synchronization." });
+        return;
+      }
       const reader = new FileReader();
       reader.onloadend = () => setPendingDrawingFile(reader.result as string);
       reader.readAsDataURL(file);
@@ -437,32 +443,34 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
               </Card>
             </TabsContent>
 
-            <TabsContent value="review" className="m-0">
-               <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-2xl">
-                 <Table>
-                   <TableHeader className="bg-slate-50/50">
-                     <TableRow>
-                       <TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Report ID</TableHead>
-                       <TableHead className="text-[10px] font-bold uppercase">Work Order</TableHead>
-                       <TableHead className="text-[10px] font-bold uppercase">Identity</TableHead>
-                       <TableHead className="text-right px-8"></TableHead>
-                     </TableRow>
-                   </TableHeader>
-                   <TableBody>
-                     {reviewPendingReports.map(report => (
-                       <TableRow key={report.id} className="hover:bg-slate-50/50 h-20 border-slate-50">
-                         <TableCell className="px-8 font-code text-xs font-bold text-slate-400">{report.id}</TableCell>
-                         <TableCell className="font-bold text-[#001F3D]">#{report.workOrderId}</TableCell>
-                         <TableCell className="text-[11px] font-bold text-slate-700 uppercase">{report.drawingName}</TableCell>
-                         <TableCell className="text-right px-8">
-                           <Button className="rounded-xl bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold uppercase h-10 px-6" onClick={() => handleOpenReportForReview(report)}>Authorize</Button>
-                         </TableCell>
-                       </TableRow>
-                     ))}
-                   </TableBody>
-                 </Table>
-               </Card>
-            </TabsContent>
+            {hasReviewTabAccess && (
+              <TabsContent value="review" className="m-0">
+                <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-2xl">
+                  <Table>
+                    <TableHeader className="bg-slate-50/50">
+                      <TableRow>
+                        <TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Report ID</TableHead>
+                        <TableHead className="text-[10px] font-bold uppercase">Work Order</TableHead>
+                        <TableHead className="text-[10px] font-bold uppercase">Identity</TableHead>
+                        <TableHead className="text-right px-8"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {reviewPendingReports.map(report => (
+                        <TableRow key={report.id} className="hover:bg-slate-50/50 h-20 border-slate-50">
+                          <TableCell className="px-8 font-code text-xs font-bold text-slate-400">{report.id}</TableCell>
+                          <TableCell className="font-bold text-[#001F3D]">#{report.workOrderId}</TableCell>
+                          <TableCell className="text-[11px] font-bold text-slate-700 uppercase">{report.drawingName}</TableCell>
+                          <TableCell className="text-right px-8">
+                            <Button className="rounded-xl bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold uppercase h-10 px-6" onClick={() => handleOpenReportForReview(report)}>Authorize</Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Card>
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       )}

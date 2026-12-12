@@ -27,7 +27,6 @@ import {
   Truck, 
   Calendar,
   Edit3,
-  Edit2,
   Unlock,
   UserCircle,
   BrainCircuit,
@@ -129,7 +128,7 @@ const ACCESS_NODES: { id: ViewType | string; label: string; category: string; ic
   { id: 'quality', label: 'Quality Control', category: 'Functional Hub', icon: ShieldCheck },
   { id: 'inventory', label: 'Stock Ledger', category: 'Functional Hub', icon: Boxes },
   { id: 'hr', label: 'Employee Management', category: 'Functional Hub', icon: Users },
-  { id: 'settings', label: 'System Settings', category: 'Functional Hub', icon: Settings },
+  { id: 'settings', label: 'Control Center', category: 'Functional Hub', icon: Settings },
 
   // DASHBOARD MATRIX (Widgets)
   { id: 'dash-billing', label: 'Widget: Monthly Billing', category: 'Dashboard Matrix', icon: TrendingUp },
@@ -180,6 +179,8 @@ const MACHINE_ACCESS_LIST = ["VMC", "CNC Turning", "Surface Grinding", "VMM"];
 const DEPARTMENTS = [
   "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
 ];
+
+const IMAGE_SIZE_LIMIT = 200000; // 200KB limit for base64 storage efficiency
 
 interface ProfileSettingsProps {
   currentUser: string | null;
@@ -342,14 +343,14 @@ export function ProfileSettings({
   const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 800000) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a photo under 800KB." });
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a photo under 200KB for institutional synchronization." });
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         setPersonalInfo(prev => ({ ...prev, image: reader.result as string }));
-        toast({ title: "Visual Identity Cached" });
+        toast({ title: "Visual Identity Cached", description: "Identity photo initialized. Click SAVE DATA to commit." });
       };
       reader.readAsDataURL(file);
     }
@@ -358,14 +359,14 @@ export function ProfileSettings({
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 800000) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a logo under 800KB." });
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a logo under 200KB for institutional synchronization." });
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         updateLocalUIField('brandLogo', reader.result as string);
-        toast({ title: "Logo Metadata Cached" });
+        toast({ title: "Logo Metadata Cached", description: "Click SAVE DATA to synchronize branding." });
       };
       reader.readAsDataURL(file);
     }
@@ -374,14 +375,14 @@ export function ProfileSettings({
   const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 800000) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a signature under 800KB." });
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a signature under 200KB for institutional synchronization." });
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         updateLocalUIField('signatorySignature', reader.result as string);
-        toast({ title: "Signature Matrix Cached" });
+        toast({ title: "Signature Matrix Cached", description: "Signature initialized. Click SAVE DATA to commit." });
       };
       reader.readAsDataURL(file);
     }
@@ -425,13 +426,12 @@ export function ProfileSettings({
     toast({ variant: "destructive", title: "Protocol Purged", description: "Template removed from global directory." });
   };
 
-  const applyTemplate = (type: 'note' | 'terms', templateId: string) => {
-    const template = allTemplates?.find(t => t.id === templateId);
-    if (template) {
-      if (type === 'note') setFormData(prev => ({ ...prev, notes: template.content }));
-      else setFormData(prev => ({ ...prev, terms: template.content }));
-      toast({ title: "Template Applied", description: `Matrix populated with ${template.name}.` });
-    }
+  const handleToggleMachineLocal = (machine: string) => {
+    const current = personalInfo.machineAccess || [];
+    const updated = current.includes(machine) 
+      ? current.filter(m => m !== machine) 
+      : [...current, machine];
+    setPersonalInfo(prev => ({ ...prev, machineAccess: updated }));
   };
 
   const categories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));

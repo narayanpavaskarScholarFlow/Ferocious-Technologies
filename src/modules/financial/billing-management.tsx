@@ -112,6 +112,8 @@ const DOCUMENT_TYPES = [
   { id: 'outward_payment', label: 'OUTWARD PAY', icon: Wallet, prefix: 'PAY' },
 ];
 
+const IMAGE_SIZE_LIMIT = 200000; // 200KB limit for base64 storage efficiency
+
 function numberToWords(num: number): string {
   const n = Math.floor(Math.abs(num));
   if (isNaN(n) || !isFinite(n)) return "INVALID AMOUNT";
@@ -232,8 +234,6 @@ export function BillingManagement({
     return Math.round(exactTotal) - exactTotal;
   }, [totalTaxableValueFinal, totalTaxLiability, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
-  useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
-
   const handleOpenForm = (type: string, record?: BillingRecord, readOnly = false) => {
     setViewOnly(readOnly);
     if (record) {
@@ -283,7 +283,6 @@ export function BillingManagement({
     
     toast({ title: "Initializing PDF Conversion..." });
     
-    // Temporarily make it capture-able by removing 'hidden'
     const originalClassName = element.className;
     const originalStyle = element.getAttribute('style') || '';
     
@@ -319,7 +318,6 @@ export function BillingManagement({
       console.error('PDF Generation Error:', err);
       toast({ variant: "destructive", title: "Conversion Failed", description: "Could not generate PDF matrix." });
     } finally {
-      // Revert visibility
       element.className = originalClassName;
       element.setAttribute('style', originalStyle);
     }
@@ -497,6 +495,10 @@ export function BillingManagement({
                                       <div className="w-full"><input type="file" id={`item-img-${item.id}`} className="hidden" accept="image/*" onChange={(e) => {
                                         const file = e.target.files?.[0];
                                         if (file) {
+                                          if (file.size > IMAGE_SIZE_LIMIT) {
+                                            toast({ variant: "destructive", title: "Image Too Large", description: "Please use a photo under 200KB." });
+                                            return;
+                                          }
                                           const reader = new FileReader();
                                           reader.onloadend = () => handleUpdateItemField(idx, 'imageUrl', reader.result as string);
                                           reader.readAsDataURL(file);

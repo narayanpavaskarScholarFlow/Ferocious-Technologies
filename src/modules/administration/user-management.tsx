@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -63,6 +64,8 @@ const MACHINE_ACCESS_LIST = [ "VMC", "CNC Turning", "Surface Grinding", "VMM" ];
 
 const REPORTING_MANAGERS = [ "Master Admin", "Manager", "Supervisor" ];
 
+const IMAGE_SIZE_LIMIT = 200000; // 200KB limit for base64 storage efficiency
+
 interface UserManagementProps {
   users: SystemUser[];
   onSaveUser: (user: SystemUser) => void;
@@ -91,6 +94,22 @@ export function UserManagement({ users, onSaveUser, onDeleteUser, onNavigateToDe
 
   const updateField = (field: string, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a photo under 200KB for institutional synchronization." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        updateField('image', reader.result as string);
+        toast({ title: "Visual Matrix Cached", description: "Identity photo initialized for onboarding." });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleRegisterUser = () => {
@@ -177,10 +196,40 @@ export function UserManagement({ users, onSaveUser, onDeleteUser, onNavigateToDe
            <div className="flex-1 p-10 overflow-y-auto">
               {step === 1 && (
                 <div className="space-y-6 animate-in slide-in-from-right-4 duration-500">
-                   <Label className="text-[10px] font-bold uppercase text-slate-400">First Name</Label>
-                   <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={formData.firstName} onChange={(e)=>updateField('firstName', e.target.value)} />
-                   <Label className="text-[10px] font-bold uppercase text-slate-400">Last Name</Label>
-                   <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={formData.lastName} onChange={(e)=>updateField('lastName', e.target.value)} />
+                   <div className="flex gap-8 items-start mb-8">
+                      <div className="relative group/photo shrink-0">
+                        <div className="h-24 w-24 rounded-2xl overflow-hidden border-4 border-slate-50 shadow-lg bg-slate-100 flex items-center justify-center">
+                          {formData.image ? (
+                            <img src={formData.image} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <UserCircle className="h-12 w-12 text-slate-300" />
+                          )}
+                        </div>
+                        <input 
+                          type="file" 
+                          id="onboard-photo-upload" 
+                          className="hidden" 
+                          accept="image/*"
+                          onChange={handleImageUpload}
+                        />
+                        <label 
+                          htmlFor="onboard-photo-upload"
+                          className="absolute -bottom-2 -right-2 h-8 w-8 bg-primary rounded-xl shadow-lg shadow-primary/20 flex items-center justify-center text-white cursor-pointer hover:scale-110 transition-transform"
+                        >
+                          <Camera className="h-4 w-4" />
+                        </label>
+                      </div>
+                      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-2">
+                           <Label className="text-[10px] font-bold uppercase text-slate-400">First Name</Label>
+                           <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={formData.firstName} onChange={(e)=>updateField('firstName', e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                           <Label className="text-[10px] font-bold uppercase text-slate-400">Last Name</Label>
+                           <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={formData.lastName} onChange={(e)=>updateField('lastName', e.target.value)} />
+                        </div>
+                      </div>
+                   </div>
                    <Button className="w-full h-14 bg-[#001F3D] text-white rounded-xl font-bold uppercase" onClick={()=>setStep(2)}>Next Step</Button>
                 </div>
               )}

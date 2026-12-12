@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -70,7 +70,6 @@ import {
   Fingerprint,
   EyeOff,
   Archive,
-  ImageIcon,
   FileDown
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
@@ -115,14 +114,14 @@ const DOCUMENT_TYPES = [
 
 function numberToWords(num: number): string {
   const n = Math.floor(Math.abs(num));
-  if (isNaN(n) || !isFinite(n)) return "ZERO RUPEES ONLY";
+  if (isNaN(n) || !isFinite(n)) return "INVALID AMOUNT";
   if (n === 0) return "ZERO RUPEES ONLY";
 
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
 
   function internalConvert(val: number): string {
-    if (val === 0) return "";
+    if (val <= 0) return "";
     if (val < 20) return single[val];
     if (val < 100) return double[Math.floor(val / 10)] + (val % 10 !== 0 ? " " + single[val % 10] : "");
     if (val < 1000) return single[Math.floor(val / 100)] + " HUNDRED" + (val % 100 !== 0 ? " AND " + internalConvert(val % 100) : "");
@@ -159,7 +158,6 @@ export function BillingManagement({
   const db = useFirestore();
   const { toast } = useToast();
 
-  // 1. STATE INITIALIZATION (MUST BE AT THE TOP)
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
     number: '', status: 'Draft', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
@@ -179,7 +177,6 @@ export function BillingManagement({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
 
-  // 2. REFS & EFFECTS
   const termsRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -202,7 +199,6 @@ export function BillingManagement({
     });
   }, [records, activeTab, searchTerm]);
 
-  // 3. CALCULATION MATRIX (Ensuring 0 initial values for reduce)
   const totalTaxableValueLineItems = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => {
       const lineValue = (Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0);
@@ -238,7 +234,6 @@ export function BillingManagement({
 
   useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
 
-  // 4. HANDLERS
   const handleOpenForm = (type: string, record?: BillingRecord, readOnly = false) => {
     setViewOnly(readOnly);
     if (record) {
@@ -287,21 +282,47 @@ export function BillingManagement({
     if (!element) return;
     
     toast({ title: "Initializing PDF Conversion..." });
-    const canvas = await html2canvas(element, { scale: 2, useCORS: true });
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4'
-    });
     
-    const imgProps = pdf.getImageProperties(imgData);
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+    // Temporarily make it capture-able by removing 'hidden'
+    const originalClassName = element.className;
+    const originalStyle = element.getAttribute('style') || '';
     
-    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-    pdf.save(`Quotation_${formData.number}.pdf`);
-    toast({ title: "PDF Conversion Successful" });
+    element.classList.remove('hidden');
+    element.style.position = 'fixed';
+    element.style.left = '-9999px';
+    element.style.top = '0';
+    element.style.display = 'block';
+    element.style.backgroundColor = '#ffffff';
+    
+    try {
+      const canvas = await html2canvas(element, { 
+        scale: 2, 
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff'
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+      
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+      pdf.save(`Quotation_${formData.number || 'DOC'}.pdf`);
+      toast({ title: "PDF Conversion Successful" });
+    } catch (err) {
+      console.error('PDF Generation Error:', err);
+      toast({ variant: "destructive", title: "Conversion Failed", description: "Could not generate PDF matrix." });
+    } finally {
+      // Revert visibility
+      element.className = originalClassName;
+      element.setAttribute('style', originalStyle);
+    }
   };
 
   const handleAddItemNode = () => {
@@ -350,7 +371,6 @@ export function BillingManagement({
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700 font-body">
       {isRecordFormOpen ? (
         <>
-          {/* 1. SCREEN EDITOR UI */}
           <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:hidden">
             <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
               <div className="flex items-center gap-4">
@@ -559,7 +579,6 @@ export function BillingManagement({
             </div>
           </div>
 
-          {/* 2. DEDICATED PRINT TEMPLATE (Isolated from Screen UI) */}
           <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
              <div className="p-8 space-y-6">
                 <div className="flex justify-between items-start border-b-2 border-black pb-6">
@@ -735,7 +754,6 @@ export function BillingManagement({
         </div>
       )}
 
-      {/* TEMPLATE MANAGER DIALOG */}
       <Dialog open={isTemplateManagerOpen} onOpenChange={setIsTemplateManagerOpen}>
         <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-none p-10">
           <DialogHeader className="mb-8">
@@ -760,7 +778,6 @@ export function BillingManagement({
         </DialogContent>
       </Dialog>
 
-      {/* DELETE CONFIRMATION DIALOG */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => !open && setIsDeleteDialogOpen(false)}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
            <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 shrink-0 rounded-none">

@@ -147,7 +147,6 @@ export function BillingManagement({
   });
 
   const termsRef = useRef<HTMLTextAreaElement>(null);
-
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
@@ -611,12 +610,13 @@ export function BillingManagement({
 
           {/* DEDICATED PRINT TEMPLATE (A4 PORTRAIT OPTIMIZED) */}
           <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
-            <div style={{ padding: '10mm', width: '210mm', minHeight: '297mm' }} className="flex flex-col h-full bg-white">
+            <div style={{ padding: '10mm', width: '210mm', minHeight: '297mm' }} className="flex flex-col bg-white">
+              {/* HEADER ROW (ROW 1) */}
               <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-4">
                  <div className="w-[60%] flex gap-4">
                     {uiSettings.brandLogo && <div className="w-16 h-16 shrink-0"><img src={uiSettings.brandLogo} className="object-contain w-full h-full" /></div>}
                     <div className="space-y-0.5">
-                       <h1 className="text-base font-black uppercase tracking-tight leading-none">{uiSettings.erpCompanyName}</h1>
+                       <h1 className="text-base font-black uppercase tracking-tight leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
                        <p className="text-[7px] font-bold text-slate-400 uppercase tracking-widest leading-none">{uiSettings.erpTagline}</p>
                        <p className="text-[8px] font-medium text-slate-600 leading-tight mt-2 uppercase max-w-[280px]">{uiSettings.erpAddress}</p>
                        <div className="flex gap-4 mt-2 text-[8px] font-bold uppercase">
@@ -625,18 +625,20 @@ export function BillingManagement({
                        <div className="text-[8px] font-bold text-slate-500 uppercase leading-none">
                           {uiSettings.erpContactNumber} • {uiSettings.erpEmail}
                        </div>
+                       {uiSettings.erpWebsite && <div className="text-[8px] font-bold text-primary uppercase leading-none mt-1">{uiSettings.erpWebsite}</div>}
                     </div>
                  </div>
                  <div className="w-[40%] text-right space-y-2">
-                    <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>{formData.type?.replace('_', ' ').toUpperCase() || 'DOCUMENT'}</h2>
-                    <div className="space-y-2 text-[9px] font-bold">
-                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Document No. :</span><span className="font-code">{formData.number}</span></div>
-                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Document Date :</span><span>{formData.date}</span></div>
+                    <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>QUOTATION</h2>
+                    <div className="space-y-[8px] text-[9px] font-bold">
+                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation No. :</span><span className="font-code">{formData.number}</span></div>
+                       <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation Date :</span><span>{formData.date}</span></div>
                        {formData.dueDate && <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Valid Until :</span><span className="text-primary">{formData.dueDate}</span></div>}
                     </div>
                  </div>
               </div>
 
+              {/* ROW 2: CUSTOMER & SHIPPING */}
               <div className="grid grid-cols-2 gap-6 mb-4">
                  <div className="space-y-1">
                     <h3 className="text-[8px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-100 pb-0.5">BILL TO / CUSTOMER DETAILS</h3>
@@ -655,7 +657,8 @@ export function BillingManagement({
                  </div>
               </div>
 
-              <div className="border border-slate-200 mb-4 overflow-hidden">
+              {/* ROW 3: PRODUCT MATRIX (FULL WIDTH) */}
+              <div className="border border-slate-200 mb-6 overflow-hidden">
                  <table className="w-full border-collapse">
                     <thead className="bg-slate-50 border-b border-slate-200">
                        <tr className="text-[7px] font-black uppercase text-slate-600">
@@ -691,15 +694,17 @@ export function BillingManagement({
                  </table>
               </div>
 
-              <div className="grid grid-cols-12 gap-6 mt-auto">
-                 <div className="col-span-7 space-y-4">
+              {/* ROW 4 & 5: TWO COLUMN BOTTOM SECTION */}
+              <div className="grid grid-cols-12 gap-8 mt-4">
+                 {/* LEFT COLUMN: TERMS & BANK */}
+                 <div className="col-span-7 space-y-6">
                     <div className="space-y-1">
                        <h4 className="text-[7px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-100 pb-0.5">COMMERCIAL TERMS & CONDITIONS</h4>
                        <div className="text-[8px] font-bold text-slate-700 leading-normal uppercase whitespace-pre-wrap">{formData.terms}</div>
                     </div>
                     <div className="space-y-1">
                        <h4 className="text-[7px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-100 pb-0.5">BANK SETTLEMENT DETAILS</h4>
-                       <div className="grid grid-cols-2 gap-y-1 gap-x-4 text-[7px] font-bold text-slate-700 uppercase">
+                       <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-[7px] font-bold text-slate-700 uppercase">
                           <div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter leading-none">Bank Name</span>{uiSettings.erpBankName}</div>
                           <div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter leading-none">A/C Identifier</span>{uiSettings.erpBankAccountNumber}</div>
                           <div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter leading-none">IFSC Protocol</span>{uiSettings.erpBankIFSC}</div>
@@ -708,24 +713,25 @@ export function BillingManagement({
                     </div>
                  </div>
 
-                 <div className="col-span-5 space-y-4">
-                    <div className="bg-slate-50 border border-slate-200 p-3 space-y-1.5">
+                 {/* RIGHT COLUMN: SUMMARY & SIGNATURE */}
+                 <div className="col-span-5 space-y-6">
+                    <div className="bg-slate-50 border border-slate-200 p-4 space-y-1.5 rounded-none">
                        <div className="flex justify-between text-[8px] font-bold uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                       <div className="flex justify-between text-[8px] font-bold uppercase"><span>Add. Charges</span><span>₹ {formData.additionalCharges?.toLocaleString()}</span></div>
+                       <div className="flex justify-between text-[8px] font-bold uppercase"><span>Add. Charges</span><span>₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span></div>
                        <div className="border-t border-slate-200 pt-1 flex justify-between text-[8px] font-black text-primary uppercase"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
                        <div className="flex justify-between text-[8px] font-bold uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                       <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between items-center"><span className="text-[9px] font-black uppercase tracking-widest text-[#001F3D]">Grand Total</span><span className="text-lg font-display font-black text-[#001F3D]">₹ {netMatrixValue.toLocaleString()}</span></div>
-                       <div className="pt-2 space-y-0.5">
+                       <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between items-center"><span className="text-[9px] font-black uppercase tracking-widest text-[#001F3D]">Grand Total</span><span className="text-xl font-display font-black text-[#001F3D]">₹ {netMatrixValue.toLocaleString()}</span></div>
+                       <div className="pt-3 space-y-1">
                           <p className="text-[6px] font-black text-slate-400 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p>
                           <p className="text-[7px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p>
                        </div>
                     </div>
 
-                    <div className="flex flex-col items-end text-right space-y-1 pt-2 break-inside-avoid">
-                       {uiSettings.signatorySignature && <div className="h-12 w-24 relative mb-1"><img src={uiSettings.signatorySignature} className="object-contain h-full w-full" /></div>}
-                       <div className="border-t border-[#001F3D] pt-1 min-w-[120px]">
-                          <p className="text-[8px] font-black uppercase text-[#001F3D] tracking-wider leading-none">{uiSettings.signatoryName || 'Authorized Signatory'}</p>
-                          <p className="text-[6px] font-bold text-slate-500 uppercase leading-none mt-1">{uiSettings.signatoryDesignation}</p>
+                    <div className="flex flex-col items-end text-right space-y-1 pt-4 break-inside-avoid">
+                       {uiSettings.signatorySignature && <div className="h-16 w-32 relative mb-2 flex items-center justify-end"><img src={uiSettings.signatorySignature} className="object-contain h-full w-full" /></div>}
+                       <div className="border-t border-[#001F3D] pt-2 min-w-[150px]">
+                          <p className="text-[9px] font-black uppercase text-[#001F3D] tracking-wider leading-none">{uiSettings.signatoryName || 'Authorized Signatory'}</p>
+                          <p className="text-[7px] font-bold text-slate-500 uppercase leading-none mt-1.5">{uiSettings.signatoryDesignation}</p>
                        </div>
                     </div>
                  </div>

@@ -259,7 +259,7 @@ function IndustrialERPInternal() {
 
   return (
     <div className={cn("flex h-screen text-[#0F172A] font-body overflow-hidden transition-colors duration-500", uiSettings.theme === 'dark' ? 'bg-[#020617] dark' : 'bg-[#F8FAFC]')}>
-      <div className={cn("hidden lg:block shrink-0 transition-all duration-300", uiSettings.sidebarMode === 'slim' ? "w-20" : "w-64")}>
+      <div className={cn("hidden lg:block shrink-0 transition-all duration-300 no-print", uiSettings.sidebarMode === 'slim' ? "w-20" : "w-64")}>
         <SidebarNav 
           currentView={currentView} 
           onViewChange={setCurrentView} 
@@ -328,8 +328,8 @@ function IndustrialERPInternal() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide print:p-0">
-          <div className="max-w-[1600px] mx-auto h-full">
+        <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide print:p-0 print:overflow-visible">
+          <div className="max-w-[1600px] mx-auto h-full print:max-w-none print:w-full">
             {!isAuthorizedToView ? <div className="p-20 text-center opacity-30 text-xs font-bold uppercase tracking-widest">Access Protocol Restricted</div> : (
               <>
                 {currentView === 'overview' && <ShopFloorOverview orders={orders || []} reports={reports || []} logs={logs || []} machines={machines || []} inventory={inventory || []} billing={billing || []} permissions={permissions} isMasterAdmin={isMasterAdmin} />}

@@ -416,7 +416,7 @@ export function BillingManagement({
 
   const FullPageEditor = () => {
     return (
-      <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body">
+      <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:bg-white print:pb-0">
         <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
           <div className="flex items-center gap-4">
             <button onClick={() => { setIsRecordFormOpen(false); setEditingRecordId(null); }} className="text-white hover:bg-white/10 rounded-none h-10 w-10 flex items-center justify-center transition-all">
@@ -424,7 +424,7 @@ export function BillingManagement({
             </button>
             <div className="flex flex-col">
               <span className="text-[10px] font-black uppercase tracking-widest text-primary">Transaction Matrix</span>
-              <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} Registry</h2>
+              <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} Workspace</h2>
             </div>
           </div>
           <div className="flex gap-3">
@@ -964,3 +964,4 @@ export function BillingManagement({
     </div>
   );
 }
+

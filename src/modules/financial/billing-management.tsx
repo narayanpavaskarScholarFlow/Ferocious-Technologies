@@ -99,6 +99,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 
+const DOCUMENT_TYPES = [
+  { id: 'quotation', label: 'QUOTATION', icon: FileBox, prefix: 'QT' },
+  { id: 'proforma', label: 'PROFORMA', icon: FileCheck, prefix: 'PFI' },
+  { id: 'invoice', label: 'SALE INV', icon: FileText, prefix: 'INV' },
+  { id: 'purchase_invoice', label: 'PUR INV', icon: ShoppingCart, prefix: 'PI' },
+  { id: 'delivery_challan', label: 'CHALLAN', icon: Truck, prefix: 'DC' },
+  { id: 'purchase_order', label: 'PUR ORDER', icon: FileBadge, prefix: 'PO' },
+  { id: 'sale_order', label: 'SALE ORDER', icon: FileSpreadsheet, prefix: 'SO' },
+  { id: 'credit_note', label: 'CR NOTE', icon: ArrowDownLeft, prefix: 'CN' },
+  { id: 'debit_note', label: 'DB NOTE', icon: ArrowUpRight, prefix: 'DN' },
+  { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
+  { id: 'outward_payment', label: 'OUTWARD PAY', icon: Wallet, prefix: 'PAY' },
+];
+
 function numberToWords(num: number): string {
   const n = Math.floor(Math.abs(num));
   if (isNaN(n) || !isFinite(n)) return "ZERO RUPEES ONLY";
@@ -144,15 +158,8 @@ export function BillingManagement({
 }: BillingManagementProps) {
   const db = useFirestore();
   const { toast } = useToast();
-  
-  // 1. STATE DECLARATIONS
-  const [activeTab, setActiveTab] = useState(initialTab);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [viewOnly, setViewOnly] = useState(false);
-  const [isTemplateManagerOpen, setIsTemplateManagerOpen] = useState(false);
-  const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
+
+  // 1. STATE INITIALIZATION (MUST BE AT THE TOP)
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
     number: '', status: 'Draft', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
@@ -162,10 +169,19 @@ export function BillingManagement({
     notesList: [], termsList: [], dueDate: ''
   });
 
-  // 2. REFS
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [viewOnly, setViewOnly] = useState(false);
+  const [isTemplateManagerOpen, setIsTemplateManagerOpen] = useState(false);
+  const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
+
+  // 2. REFS & EFFECTS
   const termsRef = useRef<HTMLTextAreaElement>(null);
 
-  // 3. SIDE EFFECTS
   useEffect(() => {
     if (termsRef.current) {
       termsRef.current.style.height = 'auto';
@@ -175,9 +191,6 @@ export function BillingManagement({
 
   const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
-
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
 
   const filteredRecords = useMemo(() => {
     return (records || []).filter(r => {
@@ -189,7 +202,7 @@ export function BillingManagement({
     });
   }, [records, activeTab, searchTerm]);
 
-  // 4. CALCULATION MATRIX
+  // 3. CALCULATION MATRIX (Ensuring 0 initial values for reduce)
   const totalTaxableValueLineItems = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => {
       const lineValue = (Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0);
@@ -225,7 +238,7 @@ export function BillingManagement({
 
   useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
 
-  // 5. HANDLERS
+  // 4. HANDLERS
   const handleOpenForm = (type: string, record?: BillingRecord, readOnly = false) => {
     setViewOnly(readOnly);
     if (record) {
@@ -337,7 +350,7 @@ export function BillingManagement({
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700 font-body">
       {isRecordFormOpen ? (
         <>
-          {/* SCREEN EDITOR UI */}
+          {/* 1. SCREEN EDITOR UI */}
           <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:hidden">
             <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
               <div className="flex items-center gap-4">
@@ -457,7 +470,7 @@ export function BillingManagement({
                                    <div className="flex gap-6 items-start">
                                     {item.imageUrl ? (
                                       <div className="relative group shrink-0">
-                                        <div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-contain" /></div>
+                                        <div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-cover" /></div>
                                         {!viewOnly && <button onClick={() => handleUpdateItemField(idx, 'imageUrl', undefined)} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-none shadow-xl opacity-0 group-hover:opacity-100 transition-all"><X className="h-3.5 w-3.5" /></button>}
                                       </div>
                                     ) : !viewOnly && (
@@ -510,7 +523,7 @@ export function BillingManagement({
                     <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6 bg-white h-fit">
                        <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Settlement & Bank Details</h3></div>
                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6 text-[11px] font-medium text-slate-500 pl-4">
-                          <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">Bank Node</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankName || '---'}</span></div>
+                          <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">Bank Name</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankName || '---'}</span></div>
                           <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">A/C Identifier</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankAccountNumber || '---'}</span></div>
                           <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">IFSC Protocol</span><span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankIFSC || '---'}</span></div>
                           <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">UPI Matrix</span><span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankUPI || '---'}</span></div>
@@ -546,10 +559,9 @@ export function BillingManagement({
             </div>
           </div>
 
-          {/* DEDICATED PRINT TEMPLATE (Independent of ERP Workspace UI) */}
+          {/* 2. DEDICATED PRINT TEMPLATE (Isolated from Screen UI) */}
           <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
              <div className="p-8 space-y-6">
-                {/* Header Node */}
                 <div className="flex justify-between items-start border-b-2 border-black pb-6">
                    <div className="flex gap-6">
                       {uiSettings.brandLogo && <div className="w-24 h-24 relative"><img src={uiSettings.brandLogo} className="object-contain" /></div>}
@@ -573,7 +585,6 @@ export function BillingManagement({
                    </div>
                 </div>
 
-                {/* Logistics Matrix */}
                 <div className="grid grid-cols-2 gap-10">
                    <div className="space-y-3">
                       <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">BILL TO ACCOUNT</h3>
@@ -589,7 +600,6 @@ export function BillingManagement({
                    </div>
                 </div>
 
-                {/* Technical Yield table */}
                 <div className="border border-black overflow-hidden">
                    <table className="w-full border-collapse">
                       <thead className="bg-slate-50 border-b border-black">
@@ -621,7 +631,6 @@ export function BillingManagement({
                    </table>
                 </div>
 
-                {/* Commercial & Financial Summary */}
                 <div className="grid grid-cols-12 gap-8">
                    <div className="col-span-7 space-y-6">
                       <div className="space-y-3">
@@ -659,7 +668,6 @@ export function BillingManagement({
         </>
       ) : (
         <div className="space-y-8">
-          {/* REGISTRY LIST UI */}
           <div className="flex justify-between items-end gap-4 px-2">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
                 <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>

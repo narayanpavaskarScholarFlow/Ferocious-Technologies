@@ -578,7 +578,7 @@ export function BillingManagement({
                  </div>
                  <div className="w-[40%] text-right space-y-2">
                     <h2 className="font-black text-[#001F3D] tracking-tighter leading-none" style={{ fontSize: '14px' }}>QUOTATION</h2>
-                    <div className="space-y-[6px] text-[9px] font-bold">
+                    <div className="space-y-2 text-[9px] font-bold">
                        <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation No. :</span><span className="font-code">{formData.number}</span></div>
                        <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Quotation Date :</span><span>{formData.date}</span></div>
                        <div className="flex justify-end gap-2"><span className="text-slate-400 uppercase">Valid Until :</span><span className="text-primary">{formData.dueDate}</span></div>

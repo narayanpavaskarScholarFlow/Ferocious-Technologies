@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -90,8 +90,6 @@ const DOCUMENT_TYPES = [
   { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
   { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
 ];
-
-const IMAGE_SIZE_LIMIT = 200000;
 
 function numberToWords(num: number): string {
   const n = Math.floor(Math.abs(num));
@@ -254,6 +252,19 @@ export function BillingManagement({
     setIsRecordFormOpen(false);
   };
 
+  const handleFinalDelete = () => {
+    if (recordToDelete) {
+      onDeleteRecord(recordToDelete.id);
+      setIsDeleteDialogOpen(false);
+      setRecordToDelete(null);
+      toast({ 
+        title: "Record Purged", 
+        description: `${recordToDelete.type} node ${recordToDelete.number} has been removed.`,
+        variant: "destructive" 
+      });
+    }
+  };
+
   const handleConvert = (sourceRecord: BillingRecord, targetType: string) => {
     const fy = getFinancialYear();
     const seriesKey = `${targetType}_${fy}`;
@@ -303,7 +314,7 @@ export function BillingManagement({
   const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
     const newItems = [...(formData.items || [])];
     const item = { ...newItems[idx], [field]: value };
-    const lineTaxable = (Number(item.qty || 0) * Number(item.price || 0)) - Number(i.discount || 0);
+    const lineTaxable = (Number(item.qty || 0) * Number(item.price || 0)) - Number(item.discount || 0);
     item.total = lineTaxable + (lineTaxable * (Number(item.gstRate || 0) / 100));
     newItems[idx] = item;
     setFormData(prev => ({ ...prev, items: newItems }));
@@ -524,7 +535,21 @@ export function BillingManagement({
         </div>
       )}
 
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}><DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none"><DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none"><Trash2 className="h-8 w-8" /><DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle></DialogHeader><div className="p-10 space-y-10 text-center"><p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p><div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button><Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button></div></div></DialogContent></Dialog>
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none">
+          <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
+            <Trash2 className="h-8 w-8" />
+            <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
+          </DialogHeader>
+          <div className="p-10 space-y-10 text-center">
+            <p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p>
+            <div className="flex gap-4">
+              <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
+              <Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

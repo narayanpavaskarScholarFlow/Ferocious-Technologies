@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -79,7 +78,9 @@ import {
   DollarSign,
   Sun,
   Moon,
-  FileSignature
+  FileSignature,
+  Wallet,
+  PieChart
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog } from '@/lib/types';
@@ -100,21 +101,8 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 
 const IMAGE_SIZE_LIMIT = 200000;
-
-function PieChart({ className }: any) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
-  );
-}
-
-function Wallet({ className }: any) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
-  );
-}
 
 const ACCESS_NODES: { id: ViewType | string; label: string; category: string; icon: any }[] = [
   { id: 'overview', label: 'Command Matrix', category: 'Functional Hub', icon: LayoutGrid },
@@ -401,6 +389,11 @@ export function ProfileSettings({
     toast({ title: "Template Saved" });
   };
 
+  const handleDeleteTemplate = (id: string) => {
+    deleteDocumentNonBlocking(doc(db, 'billing_templates', id));
+    toast({ title: "Template Purged", variant: "destructive" });
+  };
+
   const categories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
 
   return (
@@ -448,7 +441,7 @@ export function ProfileSettings({
              <div className="flex items-center gap-6">
                <div className="relative">
                  <div className="h-24 w-24 rounded-3xl bg-slate-100 flex items-center justify-center border-4 border-white shadow-lg overflow-hidden">
-                   {personalInfo.image ? <img src={personalInfo.image} className="h-full w-full object-cover" /> : <User className="h-10 w-10 text-slate-300" />}
+                   {personalInfo.image ? <img src={personalInfo.image} alt="" className="h-full w-full object-cover" /> : <User className="h-10 w-10 text-slate-300" />}
                  </div>
                  <input type="file" id="profile-upload" className="hidden" accept="image/*" onChange={handleProfileImageUpload} />
                  <label htmlFor="profile-upload" className="absolute -bottom-2 -right-2 h-8 w-8 bg-primary text-white rounded-xl shadow-lg flex items-center justify-center cursor-pointer hover:scale-110 transition-transform border-2 border-white"><Camera className="h-4 w-4" /></label>
@@ -463,345 +456,330 @@ export function ProfileSettings({
                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">LAST NAME</Label><Input className="h-12 bg-slate-50 border-none rounded-xl" value={personalInfo.lastName} onChange={(e)=>setPersonalInfo({...personalInfo, lastName: e.target.value})} /></div>
                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">EMAIL IDENTITY</Label><Input className="h-12 bg-slate-50 border-none rounded-xl" value={personalInfo.email} onChange={(e)=>setPersonalInfo({...personalInfo, email: e.target.value})} /></div>
                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">DEPARTMENT</Label><Select value={personalInfo.dept} onValueChange={(val)=>setPersonalInfo({...personalInfo, dept: val})}><SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl"><SelectValue /></SelectTrigger><SelectContent className="rounded-xl">{DEPARTMENTS.map(d=><SelectItem key={d} value={d} className="text-[10px] font-bold uppercase">{d}</SelectItem>)}</SelectContent></Select></div>
+                <div className="space-y-2">
+                   <Label className="text-[10px] font-bold uppercase text-slate-500">SECURITY KEY</Label>
+                   <div className="relative">
+                      <Input type={showPassword ? "text" : "password"} className="h-12 bg-slate-50 border-none rounded-xl pr-12 font-bold" value={personalInfo.password} onChange={(e)=>setPersonalInfo({...personalInfo, password: e.target.value})} />
+                      <button onClick={()=>setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-primary">
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                   </div>
+                </div>
+                <div className="space-y-2">
+                   <Label className="text-[10px] font-bold uppercase text-slate-500">APPROVAL LIMIT (₹)</Label>
+                   <Input type="number" className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={personalInfo.approvalLimit} onChange={(e)=>setPersonalInfo({...personalInfo, approvalLimit: Number(e.target.value)})} />
+                </div>
              </div>
              <Button className="h-14 bg-[#001F3D] text-white px-10 rounded-xl font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-4 w-4" /> SAVE IDENTITY</Button>
           </Card>
         </TabsContent>
 
-        <TabsContent value="users" className="m-0">
-          <UserManagement users={users} onSaveUser={onSaveUser} onDeleteUser={onDeleteUser} onNavigateToDetail={onNavigateToDetail!} />
-        </TabsContent>
+        {isMasterAdmin && (
+          <>
+            <TabsContent value="users" className="m-0">
+              <UserManagement users={users} onSaveUser={onSaveUser} onDeleteUser={onDeleteUser} onNavigateToDetail={onNavigateToDetail!} />
+            </TabsContent>
 
-        <TabsContent value="access-matrix" className="m-0 space-y-10">
-          <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
-             <div className="flex items-center gap-4">
-                <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
-                <div>
-                   <h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
-                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p>
-                </div>
-             </div>
-             <div className="flex items-center gap-4 w-full md:w-auto">
-                <Select value={selectedMatrixUserId || ''} onValueChange={setSelectedMatrixUserId}>
-                   <SelectTrigger className="w-full md:w-64 h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold uppercase text-[10px] tracking-widest shadow-inner">
-                      <SelectValue placeholder="Identify Personnel..." />
-                   </SelectTrigger>
-                   <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
-                      {users.map(u => (
-                        <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase py-2">{u.name} ({u.role})</SelectItem>
-                      ))}
-                   </SelectContent>
-                </Select>
-                {selectedMatrixUserId && (
-                  <Button className="h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-8 font-bold uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleSaveMatrix}>
-                    <Save className="h-4 w-4" /> COMMIT ACCESS
-                  </Button>
-                )}
-             </div>
-          </Card>
-
-          {selectedMatrixUserId ? (
-            <div className="space-y-10 animate-in fade-in slide-in-from-bottom-2 duration-500">
-              {categories.map((cat) => (
-                <Card key={cat} className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-xl rounded-[2rem]">
-                  <div className="bg-slate-50/50 dark:bg-slate-900/10 p-6 border-b border-slate-100 dark:border-border flex items-center justify-between">
-                    <h3 className="text-[11px] font-bold text-[#001F3D] dark:text-white uppercase tracking-[0.2em]">{cat}</h3>
-                    <Badge variant="outline" className="bg-white dark:bg-slate-900 border-slate-200 dark:border-border text-slate-400 text-[8px] font-bold px-3 uppercase tracking-tighter">GATED_NODES</Badge>
-                  </div>
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent bg-white dark:bg-card">
-                        <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-5 px-10">Functional Node</TableHead>
-                        <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
-                        <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
-                        <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
-                        <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {ACCESS_NODES.filter(n => n.category === cat).map((node) => (
-                        <TableRow key={node.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-900/30 h-20 border-b border-slate-50 dark:border-border transition-colors">
-                          <TableCell className="px-10">
-                            <div className="flex items-center gap-4">
-                              <div className="p-2 bg-slate-50 dark:bg-slate-900 rounded-lg text-slate-400"><node.icon className="h-4 w-4" /></div>
-                              <span className="text-[12px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-tight">{node.label}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <div className="flex justify-center">
-                              <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                <RadioGroupItem value="none" className="h-5 w-5 border-slate-200 text-slate-400" />
-                              </RadioGroup>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <div className="flex justify-center">
-                              <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
-                              </RadioGroup>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <div className="flex justify-center">
-                              <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                <RadioGroupItem value="edit" className="h-5 w-5 border-slate-200 text-primary" />
-                              </RadioGroup>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <div className="flex justify-center">
-                              <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                <RadioGroupItem value="full" className="h-5 w-5 border-slate-200 text-emerald-500" />
-                              </RadioGroup>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <div className="h-[400px] flex flex-col items-center justify-center opacity-30 text-center border-4 border-dashed border-slate-200 dark:border-border rounded-[3rem]">
-               <ShieldAlert className="h-16 w-16 mb-6 text-slate-300" />
-               <h4 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Identity Required</h4>
-               <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto">Select a personnel identity from the ledger above to initialize the access matrix protocol.</p>
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="numbering" className="m-0 space-y-8">
-           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2.5rem]">
-              <div className="p-8 border-b bg-slate-50/50 flex justify-between items-center">
+            <TabsContent value="access-matrix" className="m-0 space-y-10">
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
                  <div className="flex items-center gap-4">
-                    <div className="p-3 bg-primary rounded-xl text-white shadow-lg shadow-primary/20"><Hash className="h-6 w-6" /></div>
+                    <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
                     <div>
-                       <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Document Serial Management</h3>
-                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Current Governance Period: {currentFY}</p>
+                       <h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
+                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p>
                     </div>
                  </div>
-              </div>
-              <Table>
-                 <TableHeader className="bg-slate-50">
-                    <TableRow>
-                       <TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Document Type</TableHead>
-                       <TableHead className="text-[9px] font-black uppercase text-slate-400">Prefix</TableHead>
-                       <TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Serial Range</TableHead>
-                       <TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Preview (Next)</TableHead>
-                       <TableHead className="text-right px-8 w-24"></TableHead>
-                    </TableRow>
-                 </TableHeader>
-                 <TableBody>
-                    {DOCUMENT_NUMBERING_TYPES.map(type => {
-                      const seriesKey = `${type.id}_${currentFY}`;
-                      const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix };
-                      return (
-                        <TableRow key={type.id} className="h-20 border-b border-slate-50 hover:bg-slate-50">
-                           <TableCell className="px-8 font-bold text-slate-700 uppercase">{type.label}</TableCell>
-                           <TableCell><Badge variant="outline" className="font-code font-bold bg-slate-50 border-slate-100 text-primary">{series.prefix}</Badge></TableCell>
-                           <TableCell className="text-center font-code text-xs font-bold text-slate-400">
-                             {series.startingNumber} &rarr; {(series.currentNumber + 1)}
-                           </TableCell>
-                           <TableCell className="text-center">
-                              <Badge className="bg-[#001F3D] text-white border-none font-code font-bold uppercase px-3 py-1">
-                                 {formatDocNumber(series.prefix, series.currentNumber + 1, series.length, currentFY)}
-                              </Badge>
-                           </TableCell>
-                           <TableCell className="text-right px-8">
-                              <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-300 hover:text-primary rounded-xl" onClick={() => handleSeriesEditOpen(type.id, type.prefix)}>
-                                 <Edit3 className="h-4 w-4" />
-                              </Button>
-                           </TableCell>
+                 <div className="flex items-center gap-4 w-full md:w-auto">
+                    <Select value={selectedMatrixUserId || ''} onValueChange={setSelectedMatrixUserId}>
+                       <SelectTrigger className="w-full md:w-64 h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold uppercase text-[10px] tracking-widest shadow-inner">
+                          <SelectValue placeholder="Identify Personnel..." />
+                       </SelectTrigger>
+                       <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
+                          {users.map(u => (
+                            <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase py-2">{u.name} ({u.role})</SelectItem>
+                          ))}
+                       </SelectContent>
+                    </Select>
+                    {selectedMatrixUserId && (
+                      <Button className="h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-8 font-bold uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleSaveMatrix}>
+                        <Save className="h-4 w-4" /> COMMIT ACCESS
+                      </Button>
+                    )}
+                 </div>
+              </Card>
+
+              {selectedMatrixUserId ? (
+                <div className="space-y-10 animate-in fade-in slide-in-from-bottom-2 duration-500">
+                  {categories.map((cat) => (
+                    <Card key={cat} className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-xl rounded-[2rem]">
+                      <div className="bg-slate-50/50 dark:bg-slate-900/10 p-6 border-b border-slate-100 dark:border-border flex items-center justify-between">
+                        <h3 className="text-[11px] font-bold text-[#001F3D] dark:text-white uppercase tracking-[0.2em]">{cat}</h3>
+                        <Badge variant="outline" className="bg-white dark:bg-slate-900 border-slate-200 dark:border-border text-slate-400 text-[8px] font-bold px-3 uppercase tracking-tighter">GATED_NODES</Badge>
+                      </div>
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent bg-white dark:bg-card">
+                            <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-5 px-10">Functional Node</TableHead>
+                            <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
+                            <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
+                            <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
+                            <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {ACCESS_NODES.filter(n => n.category === cat).map((node) => (
+                            <TableRow key={node.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-900/30 h-20 border-b border-slate-50 dark:border-border transition-colors">
+                              <TableCell className="px-10">
+                                <div className="flex items-center gap-4">
+                                  <div className="p-2 bg-slate-50 dark:bg-slate-900 rounded-lg text-slate-400"><node.icon className="h-4 w-4" /></div>
+                                  <span className="text-[12px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-tight">{node.label}</span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-center">
+                                <div className="flex justify-center">
+                                  <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                    <RadioGroupItem value="none" className="h-5 w-5 border-slate-200 text-slate-400" />
+                                  </RadioGroup>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-center">
+                                <div className="flex justify-center">
+                                  <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                    <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
+                                  </RadioGroup>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-center">
+                                <div className="flex justify-center">
+                                  <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                    <RadioGroupItem value="edit" className="h-5 w-5 border-slate-200 text-primary" />
+                                  </RadioGroup>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-center">
+                                <div className="flex justify-center">
+                                  <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                    <RadioGroupItem value="full" className="h-5 w-5 border-slate-200 text-emerald-500" />
+                                  </RadioGroup>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <div className="h-[400px] flex flex-col items-center justify-center opacity-30 text-center border-4 border-dashed border-slate-200 dark:border-border rounded-[3rem]">
+                   <ShieldAlert className="h-16 w-16 mb-6 text-slate-300" />
+                   <h4 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Identity Required</h4>
+                   <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto">Select a personnel identity from the ledger above to initialize the access matrix protocol.</p>
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="numbering" className="m-0 space-y-8">
+               <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2.5rem]">
+                  <div className="p-8 border-b bg-slate-50/50 flex justify-between items-center">
+                     <div className="flex items-center gap-4">
+                        <div className="p-3 bg-primary rounded-xl text-white shadow-lg shadow-primary/20"><Hash className="h-6 w-6" /></div>
+                        <div>
+                           <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Document Serial Management</h3>
+                           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Current Governance Period: {currentFY}</p>
+                        </div>
+                     </div>
+                  </div>
+                  <Table>
+                     <TableHeader className="bg-slate-50">
+                        <TableRow>
+                           <TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Document Type</TableHead>
+                           <TableHead className="text-[9px] font-black uppercase text-slate-400">Prefix</TableHead>
+                           <TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Serial Range</TableHead>
+                           <TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Preview (Next)</TableHead>
+                           <TableHead className="text-right px-8 w-24"></TableHead>
                         </TableRow>
-                      );
-                    })}
-                 </TableBody>
-              </Table>
-           </Card>
-        </TabsContent>
+                     </TableHeader>
+                     <TableBody>
+                        {DOCUMENT_NUMBERING_TYPES.map(type => {
+                          const seriesKey = `${type.id}_${currentFY}`;
+                          const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix };
+                          return (
+                            <TableRow key={type.id} className="h-20 border-b border-slate-50 hover:bg-slate-50">
+                               <TableCell className="px-8 font-bold text-slate-700 uppercase">{type.label}</TableCell>
+                               <TableCell><Badge variant="outline" className="font-code font-bold bg-slate-50 border-slate-100 text-primary">{series.prefix}</Badge></TableCell>
+                               <TableCell className="text-center font-code text-xs font-bold text-slate-400">
+                                 {series.startingNumber} &rarr; {(series.currentNumber + 1)}
+                               </TableCell>
+                               <TableCell className="text-center">
+                                  <Badge className="bg-[#001F3D] text-white border-none font-code font-bold uppercase px-3 py-1">
+                                     {formatDocNumber(series.prefix, series.currentNumber + 1, series.length, currentFY)}
+                                  </Badge>
+                               </TableCell>
+                               <TableCell className="text-right px-8">
+                                  <button onClick={() => handleSeriesEditOpen(type.id, type.prefix)} className="h-9 w-9 text-slate-300 hover:text-primary transition-all flex items-center justify-center">
+                                     <Edit3 className="h-4 w-4" />
+                                  </button>
+                               </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                     </TableBody>
+                  </Table>
+               </Card>
+            </TabsContent>
 
-        <TabsContent value="templates" className="m-0 space-y-10">
-           <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-8">
-              <div className="flex justify-between items-center">
-                 <div className="flex items-center gap-4">
-                    <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><FileText className="h-6 w-6" /></div>
-                    <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase">Commercial Templates</h3>
-                 </div>
-                 <div className="flex gap-3">
-                    <Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px]" onClick={() => handleOpenTemplate('note')}><Plus className="h-4 w-4 mr-2" /> NEW NOTE</Button>
-                    <Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px]" onClick={() => handleOpenTemplate('terms')}><Plus className="h-4 w-4 mr-2" /> NEW TERM</Button>
-                 </div>
-              </div>
-              <Table>
-                 <TableBody>
-                    {allTemplates?.map(template => (
-                      <TableRow key={template.id} className="h-16 border-b border-slate-50 group hover:bg-slate-50">
-                         <TableCell className="px-8"><span className="text-sm font-black uppercase text-[#001F3D]">{template.name}</span></TableCell>
-                         <TableCell><Badge variant="outline" className="text-[8px] font-bold uppercase">{template.type}</Badge></TableCell>
-                         <TableCell className="text-right px-8">
-                            <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
-                               <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-primary" onClick={() => handleOpenTemplate(template.type as any, template)}><Edit3 className="h-4 w-4" /></Button>
-                               <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={() => deleteDocumentNonBlocking(doc(db, 'billing_templates', template.id))}><Trash2 className="h-4 w-4" /></Button>
-                            </div>
-                         </TableCell>
-                      </TableRow>
-                    ))}
-                 </TableBody>
-              </Table>
-           </Card>
-        </TabsContent>
+            <TabsContent value="templates" className="m-0 space-y-10">
+               <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-8">
+                  <div className="flex justify-between items-center">
+                     <div className="flex items-center gap-4">
+                        <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><FileText className="h-6 w-6" /></div>
+                        <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase">Commercial Templates</h3>
+                     </div>
+                     <div className="flex gap-3">
+                        <Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px]" onClick={() => handleOpenTemplate('note')}><Plus className="h-4 w-4 mr-2" /> NEW NOTE</Button>
+                        <Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px]" onClick={() => handleOpenTemplate('terms')}><Plus className="h-4 w-4 mr-2" /> NEW TERM</Button>
+                     </div>
+                  </div>
+                  <Table>
+                     <TableBody>
+                        {allTemplates?.map(template => (
+                          <TableRow key={template.id} className="h-16 border-b border-slate-50 group hover:bg-slate-50">
+                             <TableCell className="px-8"><span className="text-sm font-black uppercase text-[#001F3D]">{template.name}</span></TableCell>
+                             <TableCell><Badge variant="outline" className="text-[8px] font-bold uppercase">{template.type}</Badge></TableCell>
+                             <TableCell className="text-right px-8">
+                                <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                   <button className="h-8 w-8 text-slate-300 hover:text-primary flex items-center justify-center" onClick={() => handleOpenTemplate(template.type as any, template)}><Edit2 className="h-4 w-4" /></button>
+                                   <button className="h-8 w-8 text-slate-300 hover:text-red-500 flex items-center justify-center" onClick={() => handleDeleteTemplate(template.id)}><Trash2 className="h-4 w-4" /></button>
+                                </div>
+                             </TableCell>
+                          </TableRow>
+                        ))}
+                     </TableBody>
+                  </Table>
+               </Card>
+            </TabsContent>
 
-        <TabsContent value="audit" className="m-0 space-y-10">
-           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2rem]">
-              <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-                 <div className="flex items-center gap-4">
-                    <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><History className="h-6 w-6" /></div>
-                    <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase tracking-tight">Institutional Audit Ledger</h3>
-                 </div>
-              </div>
-              <Table>
-                <TableBody>
-                   {auditLogs?.map(log => (
-                     <TableRow key={log.id} className="h-16 border-b border-slate-50 hover:bg-slate-50/30">
-                        <TableCell className="px-8 font-code text-[10px] font-bold text-slate-400">{new Date(log.timestamp).toLocaleString()}</TableCell>
-                        <TableCell><span className="text-[11px] font-bold text-slate-700 uppercase">{log.user}</span></TableCell>
-                        <TableCell><Badge variant="outline" className="text-[8px] font-black uppercase border-primary/20 text-primary bg-primary/5">{log.action}</Badge></TableCell>
-                        <TableCell><span className="text-[11px] font-medium text-slate-500 italic">"{log.details}"</span></TableCell>
-                     </TableRow>
-                   ))}
-                </TableBody>
-              </Table>
-           </Card>
-        </TabsContent>
+            <TabsContent value="audit" className="m-0 space-y-10">
+               <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2rem]">
+                  <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                     <div className="flex items-center gap-4">
+                        <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><History className="h-6 w-6" /></div>
+                        <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase tracking-tight">Institutional Audit Ledger</h3>
+                     </div>
+                  </div>
+                  <Table>
+                    <TableBody>
+                       {auditLogs?.map(log => (
+                         <TableRow key={log.id} className="h-16 border-b border-slate-50 hover:bg-slate-50/30">
+                            <TableCell className="px-8 font-code text-[10px] font-bold text-slate-400">{new Date(log.timestamp).toLocaleString()}</TableCell>
+                            <TableCell><span className="text-[11px] font-bold text-slate-700 uppercase">{log.user}</span></TableCell>
+                            <TableCell><Badge variant="outline" className="text-[8px] font-black uppercase border-primary/20 text-primary bg-primary/5">{log.action}</Badge></TableCell>
+                            <TableCell><span className="text-[11px] font-medium text-slate-500 italic">"{log.details}"</span></TableCell>
+                         </TableRow>
+                       ))}
+                    </TableBody>
+                  </Table>
+               </Card>
+            </TabsContent>
 
-        <TabsContent value="ui" className="m-0 space-y-10 pb-32">
-          <div className="max-w-5xl space-y-10">
-            {/* SECTION 1: COMPANY IDENTITY */}
-            <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
-              <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 01: COMPANY IDENTITY</h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-                <div className="md:col-span-4 space-y-4">
-                   <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">INSTITUTIONAL LOGO</Label>
-                   <div className="relative group w-48 h-48 bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden">
-                      {localUI.brandLogo ? (
-                        <img src={localUI.brandLogo} className="max-h-full max-w-full object-contain p-2" />
-                      ) : (
-                        <ImageIcon className="h-10 w-10 text-slate-200" />
-                      )}
-                      <input type="file" id="logo-upload-branding" className="hidden" accept="image/*" onChange={handleLogoUpload} />
-                      <label htmlFor="logo-upload-branding" className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer">
-                         <Upload className="h-6 w-6 text-white mb-2" />
-                         <span className="text-[8px] font-black text-white uppercase">Replace Logo</span>
-                      </label>
-                   </div>
+            <TabsContent value="ui" className="m-0 space-y-10 pb-32">
+              <div className="max-w-5xl space-y-10">
+                <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
+                  <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                    <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 01: COMPANY IDENTITY</h3>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+                    <div className="md:col-span-4 space-y-4">
+                       <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">INSTITUTIONAL LOGO</Label>
+                       <div className="relative group w-48 h-48 bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden">
+                          {localUI.brandLogo ? (
+                            <img src={localUI.brandLogo} className="max-h-full max-w-full object-contain p-2" alt="Logo" />
+                          ) : (
+                            <ImageIcon className="h-10 w-10 text-slate-200" />
+                          )}
+                          <input type="file" id="logo-upload-branding" className="hidden" accept="image/*" onChange={handleLogoUpload} />
+                          <label htmlFor="logo-upload-branding" className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer">
+                             <Upload className="h-6 w-6 text-white mb-2" />
+                             <span className="text-[8px] font-black text-white uppercase">Replace Logo</span>
+                          </label>
+                       </div>
+                    </div>
+                    <div className="md:col-span-8 space-y-6">
+                       <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500">COMPANY NAME</Label>
+                          <Input className="h-12 bg-slate-50 border-none rounded-none font-black text-xs uppercase" value={localUI.erpCompanyName || ''} onChange={(e) => updateLocalUIField('erpCompanyName', e.target.value)} />
+                       </div>
+                       <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-slate-500">COMPANY TAGLINE</Label>
+                          <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.erpTagline || ''} onChange={(e) => updateLocalUIField('erpTagline', e.target.value)} />
+                       </div>
+                    </div>
+                  </div>
+                </Card>
+
+                <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
+                  <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                    <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 02: REGISTERED COMPANY INFORMATION</h3>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                     <div className="md:col-span-2 space-y-2">
+                        <Label className="text-[10px] font-bold uppercase text-slate-500">COMPANY ADDRESS</Label>
+                        <Textarea className="bg-slate-50 border-none rounded-none text-xs font-medium" value={localUI.erpAddress || ''} onChange={(e) => updateLocalUIField('erpAddress', e.target.value)} />
+                     </div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">CITY</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpCity || ''} onChange={(e) => updateLocalUIField('erpCity', e.target.value)} /></div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">STATE</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpState || ''} onChange={(e) => updateLocalUIField('erpState', e.target.value)} /></div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">PIN CODE</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold font-code" value={localUI.erpPinCode || ''} onChange={(e) => updateLocalUIField('erpPinCode', e.target.value)} /></div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">COUNTRY</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpCountry || ''} onChange={(e) => updateLocalUIField('erpCountry', e.target.value)} /></div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">GSTIN</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-black font-code uppercase" value={localUI.erpGstNumber || ''} onChange={(e) => updateLocalUIField('erpGstNumber', e.target.value)} /></div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">PAN NUMBER</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-black font-code uppercase" value={localUI.erpPanNumber || ''} onChange={(e) => updateLocalUIField('erpPanNumber', e.target.value)} /></div>
+                  </div>
+                </Card>
+
+                <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
+                  <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                    <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 03: AUTHORIZED SIGNATORY</h3>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+                    <div className="md:col-span-4 space-y-4">
+                       <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">SIGNATURE IMAGE</Label>
+                       <div className="relative group w-48 h-24 bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden">
+                          {localUI.signatorySignature ? (
+                            <img src={localUI.signatorySignature} className="max-h-full max-w-full object-contain p-2" alt="Signature" />
+                          ) : (
+                            <FileSignature className="h-8 w-8 text-slate-200" />
+                          )}
+                          <input type="file" id="sig-upload-branding" className="hidden" accept="image/*" onChange={handleSignatureUpload} />
+                          <label htmlFor="sig-upload-branding" className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer">
+                             <Upload className="h-5 w-5 text-white mb-1" />
+                             <span className="text-[7px] font-black text-white uppercase">Upload Signature</span>
+                          </label>
+                       </div>
+                    </div>
+                    <div className="md:col-span-8 space-y-6">
+                       <div className="grid grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                             <Label className="text-[10px] font-bold uppercase text-slate-500">SIGNATORY NAME</Label>
+                             <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.signatoryName || ''} onChange={(e) => updateLocalUIField('signatoryName', e.target.value)} />
+                          </div>
+                          <div className="space-y-2">
+                             <Label className="text-[10px] font-bold uppercase text-slate-500">DESIGNATION</Label>
+                             <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.signatoryDesignation || ''} onChange={(e) => updateLocalUIField('signatoryDesignation', e.target.value)} />
+                          </div>
+                       </div>
+                    </div>
+                  </div>
+                </Card>
+
+                <div className="flex justify-end pt-10">
+                  <Button className="h-16 bg-emerald-600 hover:bg-emerald-700 text-white px-20 rounded-none font-black uppercase text-[11px] tracking-[0.2em] shadow-2xl flex gap-4 transition-all" onClick={handleCommitUISettings}>
+                    <Save className="h-5 w-5" /> COMMIT INSTITUTIONAL BRANDING
+                  </Button>
                 </div>
-                <div className="md:col-span-8 space-y-6">
-                   <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase text-slate-500">COMPANY NAME</Label>
-                      <Input className="h-12 bg-slate-50 border-none rounded-none font-black text-xs uppercase" value={localUI.erpCompanyName || ''} onChange={(e) => updateLocalUIField('erpCompanyName', e.target.value)} />
-                   </div>
-                   <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase text-slate-500">COMPANY TAGLINE</Label>
-                      <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.erpTagline || ''} onChange={(e) => updateLocalUIField('erpTagline', e.target.value)} />
-                   </div>
-                </div>
               </div>
-            </Card>
-
-            {/* SECTION 2: REGISTERED COMPANY INFORMATION */}
-            <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
-              <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 02: REGISTERED COMPANY INFORMATION</h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                 <div className="md:col-span-2 space-y-2">
-                    <Label className="text-[10px] font-bold uppercase text-slate-500">COMPANY ADDRESS</Label>
-                    <Textarea className="bg-slate-50 border-none rounded-none text-xs font-medium" value={localUI.erpAddress || ''} onChange={(e) => updateLocalUIField('erpAddress', e.target.value)} />
-                 </div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">CITY</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpCity || ''} onChange={(e) => updateLocalUIField('erpCity', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">STATE</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpState || ''} onChange={(e) => updateLocalUIField('erpState', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">PIN CODE</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold font-code" value={localUI.erpPinCode || ''} onChange={(e) => updateLocalUIField('erpPinCode', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">COUNTRY</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpCountry || ''} onChange={(e) => updateLocalUIField('erpCountry', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">GSTIN</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-black font-code uppercase" value={localUI.erpGstNumber || ''} onChange={(e) => updateLocalUIField('erpGstNumber', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">PAN NUMBER</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-black font-code uppercase" value={localUI.erpPanNumber || ''} onChange={(e) => updateLocalUIField('erpPanNumber', e.target.value)} /></div>
-              </div>
-            </Card>
-
-            {/* SECTION 3: CONTACT INFORMATION */}
-            <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
-              <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 03: CONTACT INFORMATION</h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">MOBILE NUMBER</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold" value={localUI.erpContactNumber || ''} onChange={(e) => updateLocalUIField('erpContactNumber', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">SECONDARY CONTACT</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold" value={localUI.erpSecondaryContact || ''} onChange={(e) => updateLocalUIField('erpSecondaryContact', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">EMAIL ADDRESS</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold" value={localUI.erpEmail || ''} onChange={(e) => updateLocalUIField('erpEmail', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">WEBSITE</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold lowercase" value={localUI.erpWebsite || ''} onChange={(e) => updateLocalUIField('erpWebsite', e.target.value)} /></div>
-              </div>
-            </Card>
-
-            {/* SECTION 4: BANKING INFORMATION */}
-            <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
-              <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 04: BANKING INFORMATION</h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">BANK NAME</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpBankName || ''} onChange={(e) => updateLocalUIField('erpBankName', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">ACCOUNT HOLDER NAME</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.erpBankAccountHolder || ''} onChange={(e) => updateLocalUIField('erpBankAccountHolder', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">ACCOUNT NUMBER</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold font-code" value={localUI.erpBankAccountNumber || ''} onChange={(e) => updateLocalUIField('erpBankAccountNumber', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">IFSC CODE</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold font-code uppercase" value={localUI.erpBankIFSC || ''} onChange={(e) => updateLocalUIField('erpBankIFSC', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">BRANCH NAME</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={localUI.erpBankBranch || ''} onChange={(e) => updateLocalUIField('erpBankBranch', e.target.value)} /></div>
-                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">UPI IDENTIFIER</Label><Input className="h-12 bg-slate-50 border-none rounded-none text-xs font-bold" value={localUI.erpBankUPI || ''} onChange={(e) => updateLocalUIField('erpBankUPI', e.target.value)} /></div>
-              </div>
-            </Card>
-
-            {/* SECTION 5: AUTHORIZED SIGNATORY */}
-            <Card className="p-8 border-slate-200 shadow-xl rounded-none space-y-8 bg-white">
-              <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">SECTION 05: AUTHORIZED SIGNATORY</h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-                <div className="md:col-span-4 space-y-4">
-                   <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">SIGNATURE IMAGE</Label>
-                   <div className="relative group w-48 h-24 bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden">
-                      {localUI.signatorySignature ? (
-                        <img src={localUI.signatorySignature} className="max-h-full max-w-full object-contain p-2" />
-                      ) : (
-                        <FileSignature className="h-8 w-8 text-slate-200" />
-                      )}
-                      <input type="file" id="sig-upload-branding" className="hidden" accept="image/*" onChange={handleSignatureUpload} />
-                      <label htmlFor="sig-upload-branding" className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer">
-                         <Upload className="h-5 w-5 text-white mb-1" />
-                         <span className="text-[7px] font-black text-white uppercase">Upload Signature</span>
-                      </label>
-                   </div>
-                </div>
-                <div className="md:col-span-8 space-y-6">
-                   <div className="grid grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                         <Label className="text-[10px] font-bold uppercase text-slate-500">SIGNATORY NAME</Label>
-                         <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.signatoryName || ''} onChange={(e) => updateLocalUIField('signatoryName', e.target.value)} />
-                      </div>
-                      <div className="space-y-2">
-                         <Label className="text-[10px] font-bold uppercase text-slate-500">DESIGNATION</Label>
-                         <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={localUI.signatoryDesignation || ''} onChange={(e) => updateLocalUIField('signatoryDesignation', e.target.value)} />
-                      </div>
-                   </div>
-                </div>
-              </div>
-            </Card>
-
-            {/* SECTION 6: COMMIT */}
-            <div className="flex justify-end pt-10">
-              <Button className="h-16 bg-emerald-600 hover:bg-emerald-700 text-white px-20 rounded-none font-black uppercase text-[11px] tracking-[0.2em] shadow-2xl flex gap-4 transition-all" onClick={handleCommitUISettings}>
-                <Save className="h-5 w-5" /> COMMIT INSTITUTIONAL BRANDING
-              </Button>
-            </div>
-          </div>
-        </TabsContent>
+            </TabsContent>
+          </>
+        )}
       </Tabs>
 
       <Dialog open={isSeriesDialogOpen} onOpenChange={setIsSeriesDialogOpen}>
@@ -815,18 +793,6 @@ export function ProfileSettings({
               <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Prefix Identifier</Label><Input className="h-12 bg-slate-50 border-none uppercase font-bold" value={seriesForm.prefix} onChange={(e)=>setSeriesForm({...seriesForm, prefix: e.target.value.toUpperCase()})} /></div>
                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Next Serial Number</Label><Input type="number" className="h-12 bg-slate-50 border-none font-bold" value={seriesForm.currentNumber + 1} onChange={(e)=>setSeriesForm({...seriesForm, currentNumber: Math.max(0, parseInt(e.target.value) - 1)})} /></div>
-                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Min. Serial Digits</Label><Input type="number" className="h-12 bg-slate-50 border-none font-bold" value={seriesForm.length} onChange={(e)=>setSeriesForm({...seriesForm, length: Math.max(1, parseInt(e.target.value))})} /></div>
-                <div className="space-y-2">
-                   <Label className="text-[10px] font-bold uppercase text-slate-500">FY Format</Label>
-                   <Select value={seriesForm.fyFormat} onValueChange={(v: any)=>setSeriesForm({...seriesForm, fyFormat: v})}>
-                      <SelectTrigger className="h-12 bg-slate-50 border-none"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl"><SelectItem value="YY-YY">YY-YY (26-27)</SelectItem><SelectItem value="YYYY">YYYY (2026)</SelectItem><SelectItem value="NONE">No Year Prefix</SelectItem></SelectContent>
-                   </Select>
-                </div>
-              </div>
-              <div className="p-6 bg-blue-50 border border-blue-100 rounded-2xl flex flex-col gap-2">
-                 <span className="text-[9px] font-bold text-blue-400 uppercase tracking-widest">Protocol Preview:</span>
-                 <span className="text-xl font-code font-black text-[#001F3D]">{formatDocNumber(seriesForm.prefix, seriesForm.currentNumber + 1, seriesForm.length, currentFY)}</span>
               </div>
               <div className="flex gap-4 pt-6">
                  <Button variant="ghost" className="flex-1 h-14 rounded-xl uppercase font-bold text-[10px]" onClick={()=>setIsSeriesDialogOpen(false)}>Abort</Button>

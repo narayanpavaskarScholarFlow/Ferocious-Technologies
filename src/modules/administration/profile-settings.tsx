@@ -76,7 +76,9 @@ import {
   ImageIcon,
   Upload,
   ChevronLeft,
-  DollarSign
+  DollarSign,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog } from '@/lib/types';

@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -838,8 +837,30 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
   if (formData.isRoundOffActive) netMatrixValue = Math.round(netMatrixValue);
 
   return (
-    <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans" style={{ width: '210mm', minHeight: '297mm' }}>
-      <div style={{ padding: '10mm', width: '210mm', minHeight: '297mm' }} className="flex flex-col bg-white">
+    <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans relative overflow-hidden" style={{ width: '210mm', minHeight: '297mm' }}>
+      
+      {/* WATERMARK LAYER - Center of A4 */}
+      <div className="absolute inset-0 pointer-events-none z-0" style={{ opacity: 0.06 }}>
+        {[...Array(5)].map((_, i) => (
+          <div 
+            key={i} 
+            className="absolute inset-x-0 flex flex-col items-center justify-center" 
+            style={{ height: '297mm', top: `${i * 297}mm` }}
+          >
+            {uiSettings.brandLogo && (
+              <img 
+                src={uiSettings.brandLogo} 
+                alt="" 
+                style={{ width: '90mm', height: 'auto', marginBottom: '10mm' }} 
+                className="grayscale" 
+              />
+            )}
+            <p className="text-5xl font-black uppercase tracking-[0.4em] text-[#001F3D] text-center">DATUM AXIS TECH</p>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ padding: '10mm', width: '210mm', minHeight: '297mm' }} className="flex flex-col bg-transparent relative z-10">
         <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-4">
            <div className="w-[60%] flex gap-10">
               {uiSettings.brandLogo && <div className="w-32 h-32 shrink-0 flex items-center justify-center"><img src={uiSettings.brandLogo} className="object-contain w-full h-full" /></div>}
@@ -847,16 +868,16 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                  <h1 className="text-base font-black uppercase tracking-tight leading-tight">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
                  <p className="font-bold text-slate-400 uppercase tracking-widest" style={{ fontSize: '10px' }}>{uiSettings.erpTagline}</p>
                  <p className="font-medium text-slate-600 uppercase max-w-[280px]" style={{ fontSize: '11px', lineHeight: '1.8' }}>{uiSettings.erpAddress}</p>
-                 <div className="flex gap-4 font-bold uppercase mt-1" style={{ fontSize: '11px' }}>
+                 <div className="flex flex-col font-bold uppercase mt-1" style={{ fontSize: '11px', lineHeight: '2.0' }}>
                     <span>GSTIN: {uiSettings.erpGstNumber}</span>
-                 </div>
-                 <div className="font-bold text-slate-500 uppercase mt-0.5" style={{ fontSize: '11px' }}>
-                    {uiSettings.erpContactNumber}
-                 </div>
-                 <div className="font-bold text-slate-500 uppercase mt-0.5" style={{ fontSize: '11px' }}>
-                    <span className="lowercase text-primary">{uiSettings.erpWebsite}</span>
-                    <span className="mx-2 text-slate-300 normal-case">|</span>
-                    <span className="lowercase">{uiSettings.erpEmail}</span>
+                    <div className="font-bold text-slate-500 uppercase mt-0.5" style={{ fontSize: '11px' }}>
+                       {uiSettings.erpContactNumber}
+                    </div>
+                    <div className="font-bold text-slate-500 uppercase mt-0.5" style={{ fontSize: '11px' }}>
+                       <span className="lowercase text-primary">{uiSettings.erpWebsite}</span>
+                       <span className="mx-2 text-slate-300 normal-case">|</span>
+                       <span className="lowercase">{uiSettings.erpEmail}</span>
+                    </div>
                  </div>
               </div>
            </div>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -63,7 +64,6 @@ import {
   PackageCheck,
   CalendarDays,
   Contact,
-  TextCursorInput,
   Plus,
   History,
   TrendingUp,
@@ -83,7 +83,6 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
 import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
@@ -114,7 +113,6 @@ function Wallet({ className }: any) {
 }
 
 const ACCESS_NODES: { id: ViewType | string; label: string; category: string; icon: any }[] = [
-  // FUNCTIONAL HUB (Sidebar & Modules)
   { id: 'overview', label: 'Command Matrix', category: 'Functional Hub', icon: LayoutGrid },
   { id: 'analytics', label: 'Analytics Dashboard', category: 'Functional Hub', icon: LineChart },
   { id: 'activity', label: 'Performance Center', category: 'Functional Hub', icon: Activity },
@@ -131,8 +129,6 @@ const ACCESS_NODES: { id: ViewType | string; label: string; category: string; ic
   { id: 'inventory', label: 'Stock Ledger', category: 'Functional Hub', icon: Boxes },
   { id: 'hr', label: 'Employee Management', category: 'Functional Hub', icon: Users },
   { id: 'settings', label: 'Control Center', category: 'Functional Hub', icon: Settings },
-
-  // DASHBOARD MATRIX (Widgets)
   { id: 'dash-billing', label: 'Widget: Monthly Billing', category: 'Dashboard Matrix', icon: TrendingUp },
   { id: 'dash-outstanding', label: 'Widget: Outstanding Collection', category: 'Dashboard Matrix', icon: Landmark },
   { id: 'dash-po', label: 'Widget: Customer PO Value', category: 'Dashboard Matrix', icon: Receipt },
@@ -142,8 +138,6 @@ const ACCESS_NODES: { id: ViewType | string; label: string; category: string; ic
   { id: 'dash-ai', label: 'Widget: AI Insights', category: 'Dashboard Matrix', icon: BrainCircuit },
   { id: 'dash-alerts', label: 'Widget: Alert Command', category: 'Dashboard Matrix', icon: Bell },
   { id: 'dash-approvals', label: 'Widget: Quick Approvals', category: 'Dashboard Matrix', icon: UserCheck },
-  
-  // REPORTS MATRIX
   { id: 'report-financial', label: 'Report: Financial Liquidity', category: 'Reports Matrix', icon: FileBarChart },
   { id: 'report-quality', label: 'Report: Quality Audit', category: 'Reports Matrix', icon: ShieldCheck },
   { id: 'report-production', label: 'Report: Yield Analysis', category: 'Reports Matrix', icon: Factory },
@@ -151,15 +145,11 @@ const ACCESS_NODES: { id: ViewType | string; label: string; category: string; ic
   { id: 'report-machine', label: 'Report: Machine Load', category: 'Reports Matrix', icon: Cpu },
   { id: 'report-training', label: 'Report: Training Matrix', category: 'Reports Matrix', icon: GraduationCap },
   { id: 'report-management', label: 'Report: Management Summary', category: 'Reports Matrix', icon: PieChart },
-
-  // DATA VISIBILITY MATRIX
   { id: 'data-financial', label: 'Data: Institutional Financials', category: 'Data Matrix', icon: DollarSign },
   { id: 'data-payroll', label: 'Data: Payroll Details', category: 'Data Matrix', icon: Landmark },
   { id: 'data-vendor-fin', label: 'Data: Vendor Balances', category: 'Data Matrix', icon: Truck },
   { id: 'data-machine-cost', label: 'Data: Asset Cost Centers', category: 'Data Matrix', icon: Settings2 },
   { id: 'data-quality', label: 'Data: Non-Compliance Logs', category: 'Data Matrix', icon: ShieldAlert },
-
-  // AUTHORIZATION MATRIX (Approvals)
   { id: 'auth-quotation', label: 'Auth: Quotation Release', category: 'Authorization Matrix', icon: FileCheck },
   { id: 'auth-po', label: 'Auth: Customer PO Commit', category: 'Authorization Matrix', icon: ShoppingCart },
   { id: 'auth-wo', label: 'Auth: Work Order Protocol', category: 'Authorization Matrix', icon: Target },
@@ -167,8 +157,6 @@ const ACCESS_NODES: { id: ViewType | string; label: string; category: string; ic
   { id: 'auth-invoice', label: 'Auth: Invoice Certification', category: 'Authorization Matrix', icon: Receipt },
   { id: 'auth-payment', label: 'Auth: Payment Settlement', category: 'Authorization Matrix', icon: Wallet },
   { id: 'auth-quality', label: 'Auth: Quality Release', category: 'Authorization Matrix', icon: ShieldCheck },
-
-  // ACCOUNTABILITY MATRIX (Performance)
   { id: 'perf-center', label: 'Performance Center Access', category: 'Accountability Matrix', icon: Activity },
   { id: 'perf-logs', label: 'Employee Work Logs', category: 'Accountability Matrix', icon: ClipboardList },
   { id: 'perf-attendance', label: 'Attendance Records', category: 'Accountability Matrix', icon: CalendarDays },
@@ -218,7 +206,6 @@ export function ProfileSettings({
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string | null>(null);
   const [matrixPermissions, setMatrixPermissions] = useState<Record<string, PermissionLevel>>({});
 
-  // Template Manager States
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false);
   const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
   const [activeTemplateTab, setActiveTemplateTab] = useState<'note' | 'terms'>('note');
@@ -405,7 +392,6 @@ export function ProfileSettings({
     toast({ title: "SAVE DATA", description: `Permissions for ${user.name} committed to matrix.` });
   };
 
-  // Template Hub Logic
   const handleOpenTemplate = (type: 'note' | 'terms', template?: BillingTemplate) => {
     if (template) {
       setTemplateForm(template);
@@ -691,7 +677,7 @@ export function ProfileSettings({
             </TabsContent>
 
             <TabsContent value="templates" className="m-0 space-y-10">
-               <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
+               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
                   <div className="flex items-center gap-4">
                      <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><FileText className="h-6 w-6" /></div>
                      <div>
@@ -826,7 +812,6 @@ export function ProfileSettings({
         )}
       </Tabs>
 
-      {/* TEMPLATE MANAGER DIALOG */}
       <Dialog open={isTemplateDialogOpen} onOpenChange={setIsTemplateDialogOpen}>
         <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-none p-10">
           <DialogHeader className="mb-8">

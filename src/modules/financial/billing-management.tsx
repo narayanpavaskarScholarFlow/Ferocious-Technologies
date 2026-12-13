@@ -579,30 +579,30 @@ export function BillingManagement({
 
                   <Card className="p-8 border-slate-200 shadow-sm rounded-none space-y-6 bg-white">
                      <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Settlement & Bank Details</h3></div>
-                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6 text-[11px] font-medium text-slate-500 pl-4">
-                        <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">Bank Name</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankName || '---'}</span></div>
-                        <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">A/C Identifier</span><span className="text-[#001F3D] font-black uppercase">{uiSettings.erpBankAccountNumber || '---'}</span></div>
-                        <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">IFSC Protocol</span><span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankIFSC || '---'}</span></div>
-                        <div className="flex flex-col gap-1"><span className="text-[9px] font-black uppercase text-slate-400 tracking-widest min-w-[80px]">UPI Matrix</span><span className="text-[#001F3D] font-black font-code uppercase">{uiSettings.erpBankUPI || '---'}</span></div>
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-[8px] font-bold text-slate-700 uppercase pl-4">
+                        <div className="flex flex-col gap-1"><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">Bank Name</span><span className="text-[#001F3D] font-black uppercase text-[10px]">{uiSettings.erpBankName || '---'}</span></div>
+                        <div className="flex flex-col gap-1"><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">A/C Identifier</span><span className="text-[#001F3D] font-black uppercase text-[10px]">{uiSettings.erpBankAccountNumber || '---'}</span></div>
+                        <div className="flex flex-col gap-1"><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">IFSC Protocol</span><span className="text-[#001F3D] font-black font-code uppercase text-[10px]">{uiSettings.erpBankIFSC || '---'}</span></div>
+                        <div className="flex flex-col gap-1"><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">UPI Matrix</span><span className="text-[#001F3D] font-black font-code uppercase text-[10px]">{uiSettings.erpBankUPI || '---'}</span></div>
                      </div>
                     </Card>
                  </div>
 
                  <div className="lg:col-span-5 space-y-6 flex flex-col items-stretch">
-                    <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-slate-900 text-white flex flex-col justify-between">
+                    <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-white text-[#001F3D] flex flex-col justify-between">
                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                          <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>Add. Charges</span><div className="w-32"><Input type="number" readOnly={viewOnly} className="h-8 bg-white/5 border-none rounded-none text-right font-black text-[10px] text-white" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div></div>
-                          <div className="flex justify-between items-center text-[11px] font-black text-primary uppercase border-t border-white/5 pt-2"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
-                          <div className="flex justify-between items-center text-[11px] font-bold text-white/40 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                          <div className="flex flex-col gap-3 pt-4 border-t border-white/5">
-                             <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase"><span>Discount Node</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75 data-[state=checked]:bg-rose-500" /></div>
-                             <div className="flex items-center justify-between text-[11px] font-bold text-white/40 uppercase"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75 data-[state=checked]:bg-primary" /></div>
+                          <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                          <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Add. Charges</span><div className="w-32"><Input type="number" readOnly={viewOnly} className="h-8 bg-slate-50 border-none rounded-none text-right font-black text-[10px] text-[#001F3D]" value={formData.additionalCharges || 0} onChange={(e) => setFormData(prev => ({...prev, additionalCharges: Number(e.target.value)}))} /></div></div>
+                          <div className="flex justify-between items-center text-[11px] font-black text-primary uppercase border-t border-slate-100 pt-2"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                          <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                          <div className="flex flex-col gap-3 pt-4 border-t border-slate-100">
+                             <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase"><span>Discount Node</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isDiscountingActive: v}))} className="scale-75 data-[state=checked]:bg-rose-500" /></div>
+                             <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase"><span>Round Off</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v) => setFormData(prev => ({...prev, isRoundOffActive: v}))} className="scale-75 data-[state=checked]:bg-primary" /></div>
                           </div>
                        </div>
                        <div className="space-y-6 pt-10 mt-auto">
-                          <div className="bg-primary p-6 -mx-8 flex justify-between items-center text-[#001F3D]"><span className="text-sm font-black uppercase tracking-widest">Grand Total</span><span className="text-3xl font-display font-black text-[#001F3D]">₹ {netMatrixValue.toLocaleString()}</span></div>
-                          <div className="space-y-2"><p className="text-[8px] font-black text-white/20 tracking-[0.4em]">Transcription Protocol</p><p className="text-[10px] font-black uppercase text-white leading-relaxed">{numberToWords(netMatrixValue)}</p></div>
+                          <div className="bg-white p-6 -mx-8 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-sm font-black uppercase tracking-widest">Grand Total</span><span className="text-3xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
+                          <div className="space-y-2"><p className="text-[8px] font-black text-slate-300 tracking-[0.4em]">Transcription Protocol</p><p className="text-[10px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(netMatrixValue)}</p></div>
                        </div>
                     </Card>
 
@@ -850,8 +850,13 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                  <div className="flex gap-4 font-bold uppercase mt-1" style={{ fontSize: '11px' }}>
                     <span>GSTIN: {uiSettings.erpGstNumber}</span>
                  </div>
-                 <div className="font-bold text-slate-500 uppercase" style={{ fontSize: '11px' }}>
-                    {uiSettings.erpContactNumber} • {uiSettings.erpEmail}
+                 <div className="font-bold text-slate-500 uppercase mt-0.5" style={{ fontSize: '11px' }}>
+                    {uiSettings.erpContactNumber}
+                 </div>
+                 <div className="font-bold text-slate-500 uppercase mt-0.5" style={{ fontSize: '11px' }}>
+                    <span className="lowercase text-primary">{uiSettings.erpWebsite}</span>
+                    <span className="mx-2 text-slate-300 normal-case">|</span>
+                    <span className="lowercase">{uiSettings.erpEmail}</span>
                  </div>
               </div>
            </div>

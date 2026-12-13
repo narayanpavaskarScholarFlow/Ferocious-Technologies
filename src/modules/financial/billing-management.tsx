@@ -158,15 +158,12 @@ export function BillingManagement({
     notesList: [], termsList: [], dueDate: '', vehicleNo: ''
   });
 
-  const termsRef = useRef<HTMLTextAreaElement>(null);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [quotationSubTab, setQuotationSubTab] = useState<'active' | 'converted'>('active');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
-  const [isTemplateManagerOpen, setIsTemplateManagerOpen] = useState(false);
-  const [templateForm, setTemplateForm] = useState<Partial<BillingTemplate>>({ name: '', content: '', type: 'note' });
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
 
@@ -955,18 +952,18 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
               </div>
            </div>
            <div className="w-[42%] flex flex-col gap-6">
-              <div className="bg-[#1E293B] text-white p-6 space-y-3 shadow-xl">
-                 <div className="flex justify-between text-[8px] font-bold uppercase opacity-60"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                 <div className="flex justify-between text-[8px] font-bold uppercase opacity-60"><span>Add. Charges</span><span>₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span></div>
-                 <div className="flex justify-between text-[8px] font-black text-primary uppercase border-t border-white/10 pt-1.5"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
-                 <div className="flex justify-between text-[8px] font-bold uppercase opacity-60"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                 <div className="bg-[#3B82F6] p-4 -mx-6 my-2 flex justify-between items-center text-white">
+              <div className="bg-white text-[#001F3D] border border-slate-200 p-6 space-y-3 shadow-sm">
+                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Add. Charges</span><span>₹ {Number(formData.additionalCharges || 0).toLocaleString()}</span></div>
+                 <div className="flex justify-between text-[8px] font-black text-primary uppercase border-t border-slate-100 pt-1.5"><span>Net Taxable</span><span>₹ {totalTaxableValueFinal.toLocaleString()}</span></div>
+                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                 <div className="bg-white p-4 -mx-6 my-2 flex justify-between items-center text-[#001F3D] border-y border-slate-100">
                     <span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span>
                     <span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span>
                  </div>
                  <div className="pt-2 space-y-1">
-                    <p className="text-[6px] font-black text-white/30 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p>
-                    <p className="text-[7px] font-black uppercase text-white leading-tight">{numberToWords(netMatrixValue)}</p>
+                    <p className="text-[6px] font-black text-slate-300 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p>
+                    <p className="text-[7px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p>
                  </div>
               </div>
               <div className="mt-auto pt-10 flex flex-col items-end text-right">

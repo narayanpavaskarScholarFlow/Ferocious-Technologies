@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -90,6 +90,8 @@ const DOCUMENT_TYPES = [
   { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
   { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
 ];
+
+const IMAGE_SIZE_LIMIT = 200000;
 
 function numberToWords(num: number): string {
   const n = Math.floor(Math.abs(num));
@@ -320,6 +322,26 @@ export function BillingManagement({
     setFormData(prev => ({ ...prev, items: newItems }));
   };
 
+  const handleLineItemImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({
+          variant: "destructive",
+          title: "Image Matrix Overflow",
+          description: "Please use an image under 200KB for institutional synchronization."
+        });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        handleUpdateItemField(idx, 'imageUrl', reader.result as string);
+        toast({ title: "Visual Node Cached", description: "Product image initialized for matrix." });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const applyTemplate = (type: 'note' | 'terms', templateId: string) => {
     const template = allTemplates?.find(t => t.id === templateId);
     if (template) {
@@ -369,9 +391,15 @@ export function BillingManagement({
                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">IDENTIFIER:</span>
                         <span className="text-lg font-black text-[#001F3D] font-code">{formData.number}</span>
                      </div>
-                     <div className="flex justify-between items-center">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">EXECUTION DATE:</span>
-                        <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" /></div>
+                     <div className="grid grid-cols-1 gap-4">
+                       <div className="flex justify-between items-center">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">EXECUTION DATE:</span>
+                          <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>setFormData(prev => ({...prev, date: val}))} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" /></div>
+                       </div>
+                       <div className="flex justify-between items-center">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">VALID UNTIL:</span>
+                          <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>setFormData(prev => ({...prev, dueDate: val}))} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" placeholder="IDENTIFY VALIDITY" /></div>
+                       </div>
                      </div>
                   </div>
                </div>
@@ -420,7 +448,7 @@ export function BillingManagement({
                         <tr key={item.id} className="border-b border-slate-100 hover:bg-slate-50/50">
                           <td className="text-center py-6 border-r border-slate-100 text-[10px] font-black text-slate-300">{idx + 1}</td>
                           <td className="p-6 border-r border-slate-100">
-                             <div className="space-y-4">
+                             <div className="space-y-6">
                                  <Select 
                                    disabled={viewOnly} 
                                    value={item.productId} 
@@ -439,6 +467,21 @@ export function BillingManagement({
                                    <SelectTrigger className="border-none bg-slate-50 h-11 text-[11px] font-black uppercase rounded-none shadow-inner"><SelectValue placeholder="Identify Product Node..." /></SelectTrigger>
                                    <SelectContent className="rounded-none">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)}</SelectContent>
                                  </Select>
+                                 <div className="flex gap-4 items-start">
+                                  {item.imageUrl ? (
+                                    <div className="relative group shrink-0">
+                                      <div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-cover" /></div>
+                                      <button onClick={()=>handleUpdateItemField(idx, 'imageUrl', '')} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"><X className="h-3 w-3"/></button>
+                                    </div>
+                                  ) : (
+                                    <div className="relative">
+                                      <input type="file" id={`upload-${idx}`} className="hidden" accept="image/*" onChange={(e)=>handleLineItemImageUpload(idx, e)} />
+                                      <label htmlFor={`upload-${idx}`} className="flex items-center gap-2 text-[9px] font-black uppercase text-primary cursor-pointer hover:text-primary/70 transition-colors">
+                                        <ImageIcon className="h-4 w-4" /> Attach visual node
+                                      </label>
+                                    </div>
+                                  )}
+                                </div>
                              </div>
                           </td>
                           <td className="border-r border-slate-100 text-center"><Input readOnly className="border-none bg-transparent h-10 text-center text-[11px] font-code font-bold text-slate-500" value={item.hsn} /></td>
@@ -465,9 +508,37 @@ export function BillingManagement({
 
                <div className="lg:col-span-5 space-y-6">
                   <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-white text-[#001F3D] flex flex-col justify-between">
-                     <div className="space-y-4">
+                     <div className="space-y-6">
                         <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                        
+                        <div className="flex justify-between items-center py-2 border-y border-slate-50">
+                           <span className="text-[10px] font-bold text-slate-500 uppercase">Additional Charges (Freight/Pkg)</span>
+                           <Input 
+                             disabled={viewOnly}
+                             type="number" 
+                             className="w-32 h-8 text-right bg-slate-50 border-none font-bold rounded-none" 
+                             value={formData.additionalCharges} 
+                             onChange={(e)=>setFormData(prev=>({...prev, additionalCharges: Number(e.target.value)}))} 
+                           />
+                        </div>
+
                         <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+
+                        <div className="flex justify-between items-center py-2 border-b border-slate-50">
+                           <span className="text-[10px] font-bold text-slate-500 uppercase">Cash Discount</span>
+                           <Input 
+                             disabled={viewOnly}
+                             type="number" 
+                             className="w-32 h-8 text-right bg-slate-50 border-none font-bold rounded-none" 
+                             value={formData.discountTotal} 
+                             onChange={(e)=>setFormData(prev=>({...prev, discountTotal: Number(e.target.value)}))} 
+                           />
+                        </div>
+
+                        <div className="flex justify-between items-center">
+                           <span className="text-[10px] font-bold text-slate-500 uppercase">Round Off Final Value</span>
+                           <Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v)=>setFormData(prev=>({...prev, isRoundOffActive: v}))} />
+                        </div>
                      </div>
                      <div className="space-y-6 pt-10 mt-auto">
                         <div className="bg-white p-6 -mx-8 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-sm font-black uppercase tracking-widest">Grand Total</span><span className="text-3xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
@@ -555,7 +626,6 @@ export function BillingManagement({
 }
 
 const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<BillingRecord>, uiSettings: UISettings }) => {
-  const currentFY = getFinancialYear();
   const totalTaxableValueLineItems = (formData.items || []).reduce((acc, i) => acc + ((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)), 0);
   const totalTaxLiability = (formData.items || []).reduce((acc, i) => acc + (((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)) * (Number(i.gstRate || 0) / 100)), 0);
   const totalTaxableValueFinal = totalTaxableValueLineItems + (Number(formData.additionalCharges) || 0);
@@ -635,7 +705,14 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
               <div className="border border-slate-200 p-6 bg-white space-y-4 h-fit"><div className="flex items-center gap-2 mb-2"><div className="w-0.5 h-3 bg-primary" /><h4 className="text-[8px] font-black uppercase text-[#001F3D] tracking-widest">SETTLEMENT & BANK DETAILS</h4></div><div className="grid grid-cols-2 gap-y-3 gap-x-6 text-[8px] font-bold text-slate-700 uppercase"><div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">Bank Name</span>{uiSettings.erpBankName || '---'}</div><div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">A/C Identifier</span>{uiSettings.erpBankAccountNumber || '---'}</div><div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">IFSC Protocol</span>{uiSettings.erpBankIFSC || '---'}</div></div></div>
            </div>
            <div className="w-[42%] flex flex-col gap-6">
-              <div className="bg-white text-[#001F3D] border border-slate-200 p-6 space-y-3 shadow-sm"><div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div><div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div><div className="bg-white p-4 -mx-6 my-2 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span><span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div><div className="pt-2 space-y-1"><p className="text-[6px] font-black text-slate-300 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p><p className="text-[7px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p></div></div>
+              <div className="bg-white text-[#001F3D] border border-slate-200 p-6 space-y-3 shadow-sm">
+                <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                {Number(formData.additionalCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Additional Charges</span><span>₹ {Number(formData.additionalCharges).toLocaleString()}</span></div>}
+                <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                {Number(formData.discountTotal) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Cash Discount</span><span>₹ -{Number(formData.discountTotal).toLocaleString()}</span></div>}
+                <div className="bg-white p-4 -mx-6 my-2 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span><span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
+                <div className="pt-2 space-y-1"><p className="text-[6px] font-black text-slate-300 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p><p className="text-[7px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p></div>
+              </div>
               <div className="mt-auto pt-10 flex flex-col items-end text-right"><div className="w-48 border-t border-slate-900 pt-1"><p className="text-[8px] font-black uppercase text-slate-900 tracking-wider leading-none">Authorized Signatory</p></div></div>
            </div>
         </div>

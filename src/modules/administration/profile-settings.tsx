@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -26,7 +25,9 @@ import {
   Package, 
   Truck, 
   Calendar,
+  Edit2,
   Edit3,
+  Trash2,
   Unlock,
   UserCircle,
   BrainCircuit,
@@ -50,22 +51,9 @@ import {
   Phone,
   Receipt,
   Building2,
+  ArrowDownLeft,
+  ArrowUpRight,
   Landmark,
-  Trash2,
-  Globe,
-  Upload,
-  Layout,
-  DollarSign,
-  Sun,
-  Moon,
-  FileBarChart,
-  UserCheck,
-  Bell,
-  Activity,
-  FileCheck,
-  TrendingUp,
-  ImageIcon,
-  ShieldAlert,
   Search,
   Filter,
   X,
@@ -76,10 +64,22 @@ import {
   CalendarDays,
   Contact,
   TextCursorInput,
-  Plus
+  Plus,
+  History,
+  TrendingUp,
+  Activity,
+  Bell,
+  UserCheck,
+  FileBarChart,
+  FileCheck,
+  ShieldAlert,
+  ImageIcon,
+  Upload,
+  ChevronLeft,
+  DollarSign
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
@@ -180,7 +180,7 @@ const DEPARTMENTS = [
   "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
 ];
 
-const IMAGE_SIZE_LIMIT = 200000; // 200KB limit for base64 storage efficiency
+const IMAGE_SIZE_LIMIT = 200000;
 
 interface ProfileSettingsProps {
   currentUser: string | null;
@@ -192,6 +192,7 @@ interface ProfileSettingsProps {
   currentUserData: SystemUser | null;
   onNavigateToDetail?: (userId: string) => void;
   title?: string;
+  auditLogs: AuditLog[];
 }
 
 export function ProfileSettings({ 
@@ -203,7 +204,8 @@ export function ProfileSettings({
   onUpdateUISettings,
   currentUserData,
   onNavigateToDetail,
-  title = 'Control Center'
+  title = 'Control Center',
+  auditLogs
 }: ProfileSettingsProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -475,10 +477,13 @@ export function ProfileSettings({
                 <ShieldCheck className="h-4 w-4 mr-2" /> Access Matrix
               </TabsTrigger>
               <TabsTrigger value="templates" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
-                <FileText className="h-4 w-4 mr-2" /> Commercial Template Center
+                <FileText className="h-4 w-4 mr-2" /> Templates
+              </TabsTrigger>
+              <TabsTrigger value="audit" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
+                <History className="h-3.5 w-3.5 mr-2" /> Audit Trail
               </TabsTrigger>
               <TabsTrigger value="ui" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
-                <Palette className="h-4 w-4 mr-2" /> Institutional Branding
+                <Palette className="h-3.5 w-3.5 mr-2" /> Branding
               </TabsTrigger>
             </>
           )}
@@ -557,7 +562,7 @@ export function ProfileSettings({
               <Card className="p-8 border-slate-200 dark:border-border bg-white dark:bg-card shadow-xl rounded-[2rem] space-y-6">
                  <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
                     <Cpu className="h-4 w-4 text-primary" />
-                    <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#001F3D] dark:text-white">Asset Authorization</h4>
+                    <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#001F3D] dark:text-white">Asset Access Matrix</h4>
                  </div>
                  <div className="space-y-4 pt-2">
                     {MACHINE_ACCESS_LIST.map(machine => (
@@ -720,9 +725,6 @@ export function ProfileSettings({
                              </div>
                           </Card>
                         ))}
-                        {allTemplates?.filter(t => t.type === 'note').length === 0 && (
-                          <div className="col-span-full py-20 text-center opacity-20"><p className="text-xs font-bold uppercase tracking-widest italic">No Notes Templates Discovered</p></div>
-                        )}
                      </div>
                   </TabsContent>
 
@@ -743,158 +745,80 @@ export function ProfileSettings({
                              </div>
                           </Card>
                         ))}
-                        {allTemplates?.filter(t => t.type === 'terms').length === 0 && (
-                          <div className="col-span-full py-20 text-center opacity-20"><p className="text-xs font-bold uppercase tracking-widest italic">No Terms Templates Discovered</p></div>
-                        )}
                      </div>
                   </TabsContent>
                </Tabs>
             </TabsContent>
 
+            <TabsContent value="audit" className="m-0 space-y-10">
+               <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2rem]">
+                  <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                     <div className="flex items-center gap-3">
+                        <div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><History className="h-6 w-6" /></div>
+                        <h3 className="text-xl font-display font-black text-[#001F3D] uppercase tracking-tight">Institutional Audit Ledger</h3>
+                     </div>
+                     <Button variant="outline" className="rounded-xl h-10 px-6 font-bold uppercase text-[9px] tracking-widest gap-2 bg-white"><FileBarChart className="h-4 w-4" /> Export Protocol</Button>
+                  </div>
+                  <div className="overflow-x-auto">
+                     <Table>
+                        <TableHeader className="bg-white border-b border-slate-100">
+                           <TableRow>
+                              <TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Timestamp node</TableHead>
+                              <TableHead className="text-[9px] font-black uppercase text-slate-400">Identity</TableHead>
+                              <TableHead className="text-[9px] font-black uppercase text-slate-400">Protocol Action</TableHead>
+                              <TableHead className="text-[9px] font-black uppercase text-slate-400">Description</TableHead>
+                           </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                           {auditLogs?.map(log => (
+                             <TableRow key={log.id} className="h-16 border-b border-slate-50 hover:bg-slate-50/30 transition-colors group">
+                                <TableCell className="px-8 font-code text-[10px] font-bold text-slate-400">{new Date(log.timestamp).toLocaleString()}</TableCell>
+                                <TableCell><span className="text-[11px] font-bold text-slate-700 uppercase">{log.user}</span></TableCell>
+                                <TableCell><Badge variant="outline" className="text-[8px] font-black uppercase border-primary/20 text-primary bg-primary/5">{log.action}</Badge></TableCell>
+                                <TableCell><span className="text-[11px] font-medium text-slate-500 italic">"{log.details}"</span></TableCell>
+                             </TableRow>
+                           ))}
+                           {(!auditLogs || auditLogs.length === 0) && (
+                             <TableRow><TableCell colSpan={4} className="h-40 text-center opacity-20 italic text-xs uppercase font-bold tracking-widest">Master Audit Registry Null</TableCell></TableRow>
+                           )}
+                        </TableBody>
+                     </Table>
+                  </div>
+               </Card>
+            </TabsContent>
+
             <TabsContent value="ui" className="m-0 space-y-10 pb-20">
-               <div className="grid grid-cols-1 xl:grid-cols-1 gap-8">
-                 <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-10">
-                    <div className="flex items-center gap-4 border-l-4 border-primary pl-4">
-                       <div className="p-3 bg-primary/10 rounded-xl text-primary"><Building2 className="h-5 w-5" /></div>
-                       <h3 className="text-lg font-display font-black uppercase">Institutional Branding Matrix</h3>
-                    </div>
-                    <div className="space-y-10">
-                       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Company Name</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.erpCompanyName} onChange={(e) => updateLocalUIField('erpCompanyName', e.target.value)} />
-                          </div>
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Branding Tagline</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-medium" value={localUI.erpTagline} onChange={(e) => updateLocalUIField('erpTagline', e.target.value)} />
-                          </div>
-                       </div>
-
-                       <div className="space-y-2">
-                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Full Registered Address</Label>
-                          <Textarea className="min-h-[100px] bg-slate-50 border-none rounded-xl font-medium resize-none" value={localUI.erpAddress} onChange={(e) => updateLocalUIField('erpAddress', e.target.value)} />
-                       </div>
-
-                       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">GSTIN Node</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={localUI.erpGstNumber} onChange={(e) => updateLocalUIField('erpGstNumber', e.target.value)} />
-                          </div>
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">PAN Identity</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={localUI.erpPanNumber} onChange={(e) => updateLocalUIField('erpPanNumber', e.target.value)} />
-                          </div>
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Contact Protocol (Primary)</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.erpContactNumber} onChange={(e) => updateLocalUIField('erpContactNumber', e.target.value)} />
-                          </div>
-                       </div>
-
-                       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Network Email</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.erpEmail} onChange={(e) => updateLocalUIField('erpEmail', e.target.value)} />
-                          </div>
-                          <div className="space-y-2">
-                             <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Institutional Website</Label>
-                             <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.erpWebsite} onChange={(e) => updateLocalUIField('erpWebsite', e.target.value)} />
-                          </div>
-                       </div>
-
-                       <div className="pt-8 border-t space-y-8">
-                          <div className="flex items-center gap-3">
-                             <Landmark className="h-5 w-5 text-emerald-600" />
-                             <h4 className="text-sm font-bold uppercase tracking-widest text-emerald-600">Settlement Matrix (Banking)</h4>
-                          </div>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                             <div className="space-y-2">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Bank Name</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.erpBankName} onChange={(e) => updateLocalUIField('erpBankName', e.target.value)} />
-                             </div>
-                             <div className="space-y-2">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">A/C Number</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code" value={localUI.erpBankAccountNumber} onChange={(e) => updateLocalUIField('erpBankAccountNumber', e.target.value)} />
-                             </div>
-                             <div className="space-y-2">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">IFSC Protocol</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={localUI.erpBankIFSC} onChange={(e) => updateLocalUIField('erpBankIFSC', e.target.value)} />
-                             </div>
-                             <div className="space-y-2">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">UPI Identifier</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code" value={localUI.erpBankUPI} onChange={(e) => updateLocalUIField('erpBankUPI', e.target.value)} />
-                             </div>
-                          </div>
-                       </div>
-
-                       <div className="pt-8 border-t space-y-8">
-                          <div className="flex items-center gap-3">
-                             <UserCheck className="h-5 w-5 text-primary" />
-                             <h4 className="text-sm font-bold uppercase tracking-widest text-primary">Signature Management</h4>
-                          </div>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                            <div className="space-y-4">
-                              <div className="space-y-2">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Authorized Signatory Name</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.signatoryName || ''} onChange={(e) => updateLocalUIField('signatoryName', e.target.value)} />
-                              </div>
-                              <div className="space-y-2">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Official Designation</Label>
-                                <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={localUI.signatoryDesignation || ''} onChange={(e) => updateLocalUIField('signatoryDesignation', e.target.value)} />
-                              </div>
-                            </div>
-                            <div className="space-y-4">
-                              <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Institutional Signature Matrix</Label>
-                              <div className="flex items-center gap-6 bg-slate-50 p-6 rounded-2xl border border-slate-100 shadow-inner">
-                                <div className="h-24 w-40 rounded-xl bg-white border-2 border-dashed border-slate-200 flex items-center justify-center p-2 shadow-sm relative group overflow-hidden">
-                                   {localUI.signatorySignature ? (
-                                      <img src={localUI.signatorySignature} alt="Signature Preview" className="max-h-full max-w-full object-contain" />
-                                   ) : (
-                                      <Fingerprint className="h-8 w-8 text-slate-200" />
-                                   )}
-                                   <input type="file" id="signature-upload" className="hidden" accept="image/png, image/jpeg, image/jpg" onChange={handleSignatureUpload} />
-                                </div>
-                                <div className="flex flex-col gap-2">
-                                   <Button className="h-10 bg-[#001F3D] text-white rounded-xl px-6 font-bold uppercase text-[8px] tracking-widest" asChild>
-                                      <label htmlFor="signature-upload" className="cursor-pointer flex items-center gap-2"><Upload className="h-3.5 w-3.5" /> Upload Matrix</label>
-                                   </Button>
-                                   {localUI.signatorySignature && (
-                                     <Button variant="ghost" onClick={() => updateLocalUIField('signatorySignature', undefined)} className="h-10 text-red-500 hover:bg-red-50 font-bold uppercase text-[8px] tracking-widest">
-                                       <Trash2 className="h-3.5 w-3.5 mr-2" /> Remove Node
-                                     </Button>
-                                   )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                       </div>
-
-                       <div className="space-y-4 pt-8 border-t">
-                          <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Institutional Logo Matrix</Label>
-                          <div className="flex items-center gap-8 bg-slate-50 p-8 rounded-none border border-slate-100 shadow-inner">
-                             <div className="h-32 w-32 rounded-none bg-white border border-slate-200 flex items-center justify-center p-2 shadow-sm relative group overflow-hidden">
-                                {localUI.brandLogo ? <img src={localUI.brandLogo} alt="" className="max-h-full max-w-full object-contain" /> : <ImageIcon className="h-10 w-10 text-slate-200" />}
-                                <input type="file" id="logo-upload" className="hidden" accept="image/*" onChange={handleLogoUpload} />
-                             </div>
-                             <div className="space-y-6">
-                                <Button className="h-12 bg-[#001F3D] text-white rounded-none px-10 font-bold uppercase text-[9px] tracking-widest shadow-xl" asChild>
-                                   <label htmlFor="logo-upload" className="cursor-pointer flex items-center gap-2"><Upload className="h-4 w-4" /> Upload Institutional Logo</label>
-                                </Button>
-                                <div className="flex items-center gap-6">
-                                   <Label className="text-[9px] font-bold uppercase text-slate-400">Scale Logic</Label>
-                                   <Slider value={[localUI.logoSize || 32]} max={64} min={24} step={2} onValueChange={(val) => updateLocalUIField('logoSize', val[0])} className="w-48" />
-                                </div>
-                             </div>
-                          </div>
-                       </div>
-                    </div>
-                    
-                    <div className="flex justify-end pt-10">
-                       <Button className="h-14 bg-emerald-600 hover:bg-emerald-700 text-white px-16 rounded-none font-black uppercase tracking-[0.2em] text-[10px] shadow-xl flex gap-3 group" onClick={handleCommitUISettings}>
-                         <Save className="h-4 w-4" /> Commit Institutional Protocol <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                       </Button>
-                    </div>
-                 </Card>
-               </div>
+               <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-10">
+                  <div className="flex items-center gap-4 border-l-4 border-primary pl-4">
+                     <div className="p-3 bg-primary/10 rounded-xl text-primary"><Building2 className="h-5 w-5" /></div>
+                     <h3 className="text-lg font-display font-black uppercase">Institutional Branding Matrix</h3>
+                  </div>
+                  <div className="space-y-10">
+                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Company Name</Label><Input className="h-12 bg-slate-50" value={localUI.erpCompanyName} onChange={(e) => updateLocalUIField('erpCompanyName', e.target.value)} /></div>
+                        <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Tagline</Label><Input className="h-12 bg-slate-50" value={localUI.erpTagline} onChange={(e) => updateLocalUIField('erpTagline', e.target.value)} /></div>
+                     </div>
+                     <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Address</Label><Textarea className="bg-slate-50" value={localUI.erpAddress} onChange={(e) => updateLocalUIField('erpAddress', e.target.value)} /></div>
+                     <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">GSTIN</Label><Input className="h-12 bg-slate-50 uppercase font-code" value={localUI.erpGstNumber} onChange={(e) => updateLocalUIField('erpGstNumber', e.target.value)} /></div>
+                        <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">PAN</Label><Input className="h-12 bg-slate-50 uppercase font-code" value={localUI.erpPanNumber} onChange={(e) => updateLocalUIField('erpPanNumber', e.target.value)} /></div>
+                        <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Contact</Label><Input className="h-12 bg-slate-50" value={localUI.erpContactNumber} onChange={(e) => updateLocalUIField('erpContactNumber', e.target.value)} /></div>
+                     </div>
+                     <div className="space-y-4 pt-8 border-t">
+                        <Label className="text-[10px] font-bold uppercase text-slate-500">Institutional Logo</Label>
+                        <div className="flex items-center gap-8 bg-slate-50 p-8 rounded-none border border-slate-100">
+                           <div className="h-32 w-32 bg-white border border-slate-200 flex items-center justify-center p-2">
+                              {localUI.brandLogo ? <img src={localUI.brandLogo} alt="" className="max-h-full max-w-full object-contain" /> : <ImageIcon className="h-10 w-10 text-slate-200" />}
+                              <input type="file" id="logo-upload" className="hidden" accept="image/*" onChange={handleLogoUpload} />
+                           </div>
+                           <Button className="h-12 bg-[#001F3D] text-white rounded-none px-10 font-bold uppercase text-[9px]" asChild>
+                              <label htmlFor="logo-upload" className="cursor-pointer flex items-center gap-2"><Upload className="h-4 w-4" /> Upload Logo</label>
+                           </Button>
+                        </div>
+                     </div>
+                  </div>
+                  <div className="flex justify-end pt-10 border-t"><Button className="h-14 bg-emerald-600 hover:bg-emerald-700 text-white px-16 rounded-none font-black uppercase text-[10px] shadow-xl" onClick={handleCommitUISettings}><Save className="h-4 w-4 mr-2" /> Commit Branding</Button></div>
+               </Card>
             </TabsContent>
           </>
         )}
@@ -906,21 +830,13 @@ export function ProfileSettings({
           <DialogHeader className="mb-8">
             <div className="p-3 bg-primary/10 rounded-none w-fit mb-4"><FileText className="h-6 w-6 text-primary" /></div>
             <DialogTitle className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tight">Protocol Lifecycle Node</DialogTitle>
-            <DialogDescription className="text-xs text-slate-400 font-bold uppercase tracking-widest">Identify and define a reusable documentation template.</DialogDescription>
           </DialogHeader>
-
           <div className="space-y-8">
-             <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Template Label</Label>
-                <Input placeholder="e.g. Export Notes Matrix" className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={templateForm.name} onChange={(e) => setTemplateForm(prev => ({ ...prev, name: e.target.value }))} />
-             </div>
-             <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Curriculum Content</Label>
-                <Textarea placeholder="Enter template data nodes..." className="min-h-[200px] bg-slate-50 border-none rounded-none text-xs font-bold leading-relaxed resize-none shadow-inner" value={templateForm.content} onChange={(e) => setTemplateForm(prev => ({ ...prev, content: e.target.value }))} />
-             </div>
+             <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Template Label</Label><Input className="h-12 bg-slate-50" value={templateForm.name} onChange={(e) => setTemplateForm(prev => ({ ...prev, name: e.target.value }))} /></div>
+             <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Content Matrix</Label><Textarea className="min-h-[200px] bg-slate-50" value={templateForm.content} onChange={(e) => setTemplateForm(prev => ({ ...prev, content: e.target.value }))} /></div>
              <div className="flex gap-4 pt-6">
-                <Button variant="ghost" className="flex-1 h-14 rounded-none font-bold uppercase text-[10px] text-slate-400" onClick={() => setIsTemplateDialogOpen(false)}>Abort</Button>
-                <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] tracking-widest shadow-xl" onClick={handleSaveTemplate}>Commit to Registry</Button>
+                <Button variant="ghost" className="flex-1 h-14 rounded-none uppercase font-bold text-[10px]" onClick={() => setIsTemplateDialogOpen(false)}>Abort</Button>
+                <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px]" onClick={handleSaveTemplate}>Commit Matrix</Button>
              </div>
           </div>
         </DialogContent>

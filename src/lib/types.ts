@@ -96,6 +96,7 @@ export type ViewType =
   | 'messages'
   | 'messages-important'
   | 'messages-archived'
+  | 'audit-trail'
   | 'dash-billing' | 'dash-outstanding' | 'dash-po' | 'dash-production' | 'dash-health' | 'dash-ai' | 'dash-alerts' | 'dash-approvals' | 'dash-personnel' | 'dash-flow'
   | 'report-sales' | 'report-quality' | 'report-production' | 'report-dispatch' | 'report-machine' | 'report-financial'
   | 'approve-quotation' | 'approve-wo' | 'approve-dispatch' | 'approve-invoice' | 'approve-payment';
@@ -481,6 +482,14 @@ export interface NumberSeries {
   separator: string;
   resetEveryFY: boolean;
   manualOverride: boolean;
+}
+
+export interface AuditLog {
+  id: string;
+  timestamp: string;
+  user: string;
+  action: string;
+  details: string;
 }
 
 export interface UISettings {

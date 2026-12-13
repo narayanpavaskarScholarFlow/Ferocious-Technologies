@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SidebarNav } from '@/components/sidebar-nav';
-import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster } from '@/lib/types';
+import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster, AuditLog } from '@/lib/types';
 
 // COMMAND CENTER MODULES
 import { ShopFloorOverview } from '@/modules/command-center/shop-floor-overview';
@@ -74,7 +74,7 @@ import {
   deleteDocumentNonBlocking,
   FirebaseClientProvider
 } from '@/firebase';
-import { collection, doc } from 'firebase/firestore';
+import { collection, doc, query, orderBy, limit } from 'firebase/firestore';
 
 const DEFAULT_UI_SETTINGS: UISettings = {
   theme: 'light',
@@ -163,6 +163,7 @@ function IndustrialERPInternal() {
   const slipsQuery = useMemoFirebase(() => collection(db, 'salary_slips'), [db]);
   const assignmentsQuery = useMemoFirebase(() => collection(db, 'training_assignments'), [db]);
   const productsQuery = useMemoFirebase(() => collection(db, 'products'), [db]);
+  const auditQuery = useMemoFirebase(() => query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(100)), [db]);
 
   const { data: orders } = useCollection<Order>(ordersQuery);
   const { data: customers } = useCollection<Customer>(customersQuery);
@@ -177,11 +178,24 @@ function IndustrialERPInternal() {
   const { data: slips } = useCollection<SalarySlip>(slipsQuery);
   const { data: assignments } = useCollection<TrainingAssignment>(assignmentsQuery);
   const { data: products } = useCollection<ProductMaster>(productsQuery);
+  const { data: auditLogs } = useCollection<AuditLog>(auditQuery as any);
 
   const currentUserData = useMemo(() => {
     if (!currentUser || !usersData) return null;
     return usersData.find(u => u.name === currentUser || u.email === currentUser);
   }, [currentUser, usersData]);
+
+  const addAuditEntry = useCallback((action: string, details: string) => {
+    const entryId = `AUDIT-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const entry: AuditLog = {
+      id: entryId,
+      timestamp: new Date().toISOString(),
+      user: currentUser || 'System',
+      action,
+      details
+    };
+    setDocumentNonBlocking(doc(db, 'audit_logs', entryId), entry, { merge: true });
+  }, [db, currentUser]);
 
   const isMasterAdmin = useMemo(() => currentUser?.toLowerCase() === 'master admin', [currentUser]);
 
@@ -209,35 +223,43 @@ function IndustrialERPInternal() {
 
   const handleSaveCustomer = useCallback((c: Customer) => {
     setDocumentNonBlocking(doc(db, 'customers', c.id), c, { merge: true });
-  }, [db]);
+    addAuditEntry('CUSTOMER_SYNC', `Updated profile matrix for node: ${c.name}`);
+  }, [db, addAuditEntry]);
 
   const handleSaveVendor = useCallback((v: Vendor) => {
     setDocumentNonBlocking(doc(db, 'vendors', v.id), v, { merge: true });
-  }, [db]);
+    addAuditEntry('VENDOR_SYNC', `Updated supply chain node: ${v.name}`);
+  }, [db, addAuditEntry]);
 
   const handleSaveRecord = useCallback((r: BillingRecord) => {
     setDocumentNonBlocking(doc(db, 'billing', r.id), r, { merge: true });
-  }, [db]);
+    addAuditEntry('FINANCIAL_SYNC', `Authorized ${r.type} node: ${r.number} for ${r.customerName}`);
+  }, [db, addAuditEntry]);
 
   const handleDeleteRecord = useCallback((id: string) => {
-    deleteDocumentNonBlocking(doc(db, id.startsWith('REC-') ? 'billing' : 'billing', id));
-  }, [db]);
+    deleteDocumentNonBlocking(doc(db, 'billing', id));
+    addAuditEntry('FINANCIAL_PURGE', `Permanently destroyed record node: ${id}`);
+  }, [db, addAuditEntry]);
 
   const handleSaveOrder = useCallback((o: Order) => {
     setDocumentNonBlocking(doc(db, 'orders', o.id), o, { merge: true });
-  }, [db]);
+    addAuditEntry('PRODUCTION_COMMIT', `Synchronized Work Order thread: #${o.id}`);
+  }, [db, addAuditEntry]);
 
   const handleSaveItem = useCallback((i: InventoryItem) => {
     setDocumentNonBlocking(doc(db, 'inventory', i.id), i, { merge: true });
-  }, [db]);
+    addAuditEntry('INVENTORY_SYNC', `Updated stock node: ${i.name} (Qty: ${i.quantity})`);
+  }, [db, addAuditEntry]);
 
   const handleSaveUser = useCallback((u: SystemUser) => {
     setDocumentNonBlocking(doc(db, 'users', u.id), u, { merge: true });
-  }, [db]);
+    addAuditEntry('IDENTITY_SYNC', `Modified personnel identity matrix: ${u.name}`);
+  }, [db, addAuditEntry]);
 
   const handleDeleteUser = useCallback((id: string) => {
     deleteDocumentNonBlocking(doc(db, 'users', id));
-  }, [db]);
+    addAuditEntry('IDENTITY_REVOKE', `Terminated access node for identity: ${id}`);
+  }, [db, addAuditEntry]);
 
   useEffect(() => {
     setMounted(true);
@@ -357,7 +379,7 @@ function IndustrialERPInternal() {
                 {currentView === 'users' && <UserManagement users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} />}
                 {currentView === 'user-detail' && <UserDetailView userId={selectedDetailUserId} users={usersData || []} onBack={() => setCurrentView('users')} onSaveUser={handleSaveUser} onVerifyPortal={(n)=>{ setCurrentUser(n); setCurrentView('my-portal'); }} />}
                 {currentView === 'experience-studio' && <ExperienceStudio currentUser={currentUserData} />}
-                {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} />}
+                {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} auditLogs={auditLogs || []} />}
                 {currentView === 'smart-quote' && <SmartQuotingAssistant machines={machines || []} />}
                 {currentView === 'strategy-hub' && <LoanProjectHub />}
                 {['messages', 'messages-important', 'messages-archived'].includes(currentView) && <MessagingHub currentUser={currentUserData} users={usersData || []} initialFilter={currentView === 'messages' ? 'all' : currentView === 'messages-important' ? 'important' : 'archived'} />}

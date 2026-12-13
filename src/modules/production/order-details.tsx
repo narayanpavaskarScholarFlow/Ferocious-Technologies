@@ -29,10 +29,12 @@ import {
   Cpu,
   BrainCircuit
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
+import { useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { doc, increment } from 'firebase/firestore';
 
 interface OrderDetailsProps {
   orderId: string | null;
@@ -69,6 +71,7 @@ const ORDER_STATUS_WORKFLOW = [
 ];
 
 export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders, uiSettings, billing = [] }: OrderDetailsProps) {
+  const db = useFirestore();
   const { toast } = useToast();
   const isNew = !orderId;
   const [displayId, setDisplayId] = useState("");
@@ -120,9 +123,10 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
         setEndDateStr(parseToISO(existing.endDate));
       }
     } else {
-      const prefix = uiSettings?.woPrefix || 'WO-';
-      const seq = uiSettings?.woNextNumber ?? 1001;
-      const generatedId = `${prefix}${seq.toString().padStart(4, '0')}`;
+      const fy = getFinancialYear();
+      const seriesKey = `order_${fy}`;
+      const config = uiSettings.numberSeries?.[seriesKey] || { prefix: 'WO', length: 3, currentNumber: 0 };
+      const generatedId = formatDocNumber(config.prefix, config.currentNumber + 1, config.length, fy);
       
       setDisplayId(generatedId);
       setCustomer("");
@@ -157,7 +161,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
     }
   };
 
-  const handleCommitOrder = () => {
+  const handleCommitOrder = async () => {
     if (!customer || !startDateStr || !endDateStr) {
       toast({
         variant: "destructive",
@@ -192,6 +196,16 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
       orderToSave.progress = 0;
       orderToSave.amountSpent = '₹ 0.00';
       orderToSave.routing = [];
+      
+      const fy = getFinancialYear();
+      const seriesKey = `order_${fy}`;
+      const masterAdmin = staff.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin');
+      if (masterAdmin) {
+        const updatePath = `uiSettings.numberSeries.${seriesKey}.currentNumber`;
+        await updateDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
+          [updatePath]: increment(1)
+        });
+      }
     }
 
     onSave(orderToSave);

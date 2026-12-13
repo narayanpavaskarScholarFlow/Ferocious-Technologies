@@ -130,6 +130,7 @@ export interface RoutingOperation {
   department?: string;
   progress?: number;
   subTasks: SubTask[];
+  remarks?: string;
 }
 
 export interface Order {

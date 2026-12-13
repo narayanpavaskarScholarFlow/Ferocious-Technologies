@@ -19,13 +19,21 @@ interface DatePickerProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  displayFormat?: string;
 }
 
 /**
  * Standard Modern Date Picker
  * High-fidelity UI with dark theme support and precision layout.
  */
-export function DatePicker({ value, onChange, placeholder = "Select a date", className, disabled }: DatePickerProps) {
+export function DatePicker({ 
+  value, 
+  onChange, 
+  placeholder = "Select a date", 
+  className, 
+  disabled,
+  displayFormat = "dd/MM/yyyy"
+}: DatePickerProps) {
   const dateValue = React.useMemo(() => {
     if (!value) return undefined;
     const parsed = parseISO(value);
@@ -45,7 +53,7 @@ export function DatePicker({ value, onChange, placeholder = "Select a date", cla
           )}
         >
           <span className="font-bold text-xs uppercase tracking-widest">
-            {dateValue ? format(dateValue, "PPP") : placeholder}
+            {dateValue ? format(dateValue, displayFormat) : placeholder}
           </span>
           <CalendarIcon className="h-4 w-4 text-slate-400" />
         </Button>

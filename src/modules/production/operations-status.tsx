@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -24,12 +24,12 @@ import {
   Rocket
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Order, RoutingOperation, SystemUser, Machine } from '@/lib/types';
+import { Order, RoutingOperation, SystemUser, Machine, ChatRoom, ChatMessage } from '@/lib/types';
 import { useFirestore, useDoc, setDocumentNonBlocking, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
-import { parseISO, isValid, isAfter } from 'date-fns';
+import { parseISO, isValid, isAfter, format } from 'date-fns';
 
 const INITIAL_STEPS = [
   "DFM Analysis",
@@ -68,6 +68,7 @@ interface OperationsStatusProps {
   orders?: Order[];
   users?: SystemUser[];
   machines?: Machine[];
+  currentUserData?: SystemUser | null;
 }
 
 export function OperationsStatus({ 
@@ -75,7 +76,8 @@ export function OperationsStatus({
   onOrderIdChange, 
   orders = [],
   users = [],
-  machines = []
+  machines = [],
+  currentUserData
 }: OperationsStatusProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -108,6 +110,86 @@ export function OperationsStatus({
     return { total: activeOps.length, completed, pending, delayed, progress };
   }, [operations]);
 
+  const sendERPNotification = async (targetUserId: string, subject: string, text: string) => {
+    if (!currentUserData || !db) return;
+    
+    // Deterministic room ID for private chats to avoid duplicates
+    const participants = [currentUserData.id, targetUserId].sort();
+    const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
+    
+    // Ensure room exists
+    const roomRef = doc(db, 'chat_rooms', roomId);
+    const targetUser = users.find(u => u.id === targetUserId);
+    
+    const roomData: ChatRoom = {
+      id: roomId,
+      name: targetUser?.name || 'Private Chat',
+      type: 'private',
+      participants: participants,
+      lastMessage: text.substring(0, 50) + '...',
+      lastMessageTime: new Date().toISOString()
+    };
+    
+    setDocumentNonBlocking(roomRef, roomData, { merge: true });
+    
+    // Add message
+    const msgId = `MSG-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const message: ChatMessage = {
+      id: msgId,
+      roomId: roomId,
+      senderId: currentUserData.id,
+      senderName: currentUserData.name,
+      text: text,
+      timestamp: new Date().toISOString()
+    };
+    
+    setDocumentNonBlocking(doc(db, `chat_rooms/${roomId}/messages`, msgId), message, { merge: true });
+  };
+
+  const triggerAssignmentMessaging = async (oldOp: RoutingOperation, newOp: RoutingOperation) => {
+    if (!currentUserData) return;
+    
+    // 1. Notify Removal
+    if (oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
+      sendERPNotification(
+        oldOp.responsiblePersonId,
+        `Task Assignment Removed - ${oldOp.name}`,
+        `You have been removed from the operation: ${oldOp.name} for Work Order #${orderData?.id}.`
+      );
+    }
+
+    // 2. Notify New Assignment
+    if (newOp.responsiblePersonId && newOp.responsiblePersonId !== oldOp.responsiblePersonId) {
+      const startDate = newOp.startDate ? format(parseISO(newOp.startDate), 'dd/MM/yyyy') : 'N/A';
+      const endDate = newOp.endDate ? format(parseISO(newOp.endDate), 'dd/MM/yyyy') : 'N/A';
+      
+      const body = `
+MESSAGE TYPE: Task Assignment
+SUBJECT: New Operation Assigned - ${newOp.name}
+
+MESSAGE DETAILS:
+Work Order Number: ${orderData?.id}
+Project / Job Name: ${orderData?.customer}
+Operation: ${newOp.name}
+Sequence: ${operations.indexOf(oldOp) + 1}
+Assigned By: ${currentUserData.name}
+Assigned To: ${newOp.responsiblePersonName}
+Planned Start Date: ${startDate}
+Planned End Date: ${endDate}
+Current Status: ${newOp.status}
+Remarks: ${newOp.remarks || 'None'}
+
+VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #${orderData?.id}
+      `.trim();
+
+      sendERPNotification(
+        newOp.responsiblePersonId,
+        `New Operation Assigned - ${newOp.name}`,
+        body
+      );
+    }
+  };
+
   const saveRouting = (newRouting: RoutingOperation[]) => {
     if (!selectedWorkOrder) return;
     
@@ -124,6 +206,12 @@ export function OperationsStatus({
 
   const handleUpdateOp = (idx: number, updates: Partial<RoutingOperation>) => {
     const newRouting = [...operations];
+    const oldOp = { ...newRouting[idx] };
+    
+    if (updates.responsiblePersonId !== undefined && updates.responsiblePersonId !== oldOp.responsiblePersonId) {
+      triggerAssignmentMessaging(oldOp, { ...oldOp, ...updates });
+    }
+
     newRouting[idx] = { ...newRouting[idx], ...updates };
     saveRouting(newRouting);
   };
@@ -250,15 +338,16 @@ export function OperationsStatus({
             </div>
 
             <div className="overflow-x-auto">
-              <Table className="min-w-[1400px]">
+              <Table className="min-w-[1500px]">
                 <TableHeader className="bg-slate-50/80 dark:bg-card border-b border-slate-100 dark:border-border">
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-10 w-24">Seq.</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400">Operation Identity</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 w-[210px]">Operation Identity</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-slate-400">Responsible Node</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-[280px]">Planned Matrix</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-[350px]">Planned Matrix</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-center w-24">Yield %</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-center w-40">Status Node</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400">Remarks</TableHead>
                     <TableHead className="w-20"></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -288,9 +377,9 @@ export function OperationsStatus({
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-2 justify-center items-center p-1 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
-                          <DatePicker value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
+                          <DatePicker displayFormat="dd/MM/yyyy" value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
                           <div className="h-4 w-[1px] bg-slate-200 dark:bg-border" />
-                          <DatePicker value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
+                          <DatePicker displayFormat="dd/MM/yyyy" value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
                         </div>
                       </TableCell>
                       <TableCell>
@@ -313,6 +402,14 @@ export function OperationsStatus({
                           </SelectContent>
                         </Select>
                       </TableCell>
+                      <TableCell>
+                        <Input 
+                          className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-xs font-medium rounded-lg px-3 focus-visible:ring-primary/20" 
+                          value={op.remarks || ''} 
+                          onChange={(e) => handleUpdateOp(idx, { remarks: e.target.value })} 
+                          placeholder="Add remarks..."
+                        />
+                      </TableCell>
                       <TableCell className="text-right px-10">
                          <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-200 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded-xl" onClick={() => saveRouting(operations.filter(o => o.id !== op.id))}>
                             <Trash2 className="h-5 w-5" />
@@ -321,7 +418,7 @@ export function OperationsStatus({
                     </TableRow>
                   ))}
                   {operations.length === 0 && (
-                    <TableRow><TableCell colSpan={7} className="h-64 text-center text-[10px] font-black uppercase text-slate-300 tracking-widest italic">Routing Matrix Node Offline</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={8} className="h-64 text-center text-[10px] font-black uppercase text-slate-300 tracking-widest italic">Routing Matrix Node Offline</TableCell></TableRow>
                   )}
                 </TableBody>
               </Table>

@@ -317,6 +317,7 @@ export interface BillingRecord {
   discountTotal?: number;
   transportationCharges?: number;
   packingCharges?: number;
+  labourCharges?: number;
   paymentTerms?: string;
   dueDate?: string;
   placeOfSupply?: string;

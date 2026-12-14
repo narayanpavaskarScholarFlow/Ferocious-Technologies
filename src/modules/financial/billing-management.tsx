@@ -154,7 +154,8 @@ export function BillingManagement({
     roundOff: 0, notes: '', terms: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0,
-    notesList: [], termsList: [], dueDate: '', vehicleNo: ''
+    notesList: [], termsList: [], dueDate: '', vehicleNo: '',
+    transportationCharges: 0, packingCharges: 0, labourCharges: 0
   });
 
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -192,16 +193,21 @@ export function BillingManagement({
     return (formData.items || []).reduce((acc, i) => acc + ((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)), 0);
   }, [formData.items]);
 
-  const totalTaxLiability = useMemo(() => {
-    return (formData.items || []).reduce((acc, i) => acc + (((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)) * (Number(i.gstRate || 0) / 100)), 0);
-  }, [formData.items]);
+  const totalAdditionalCharges = useMemo(() => {
+    return (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+  }, [formData.transportationCharges, formData.packingCharges, formData.labourCharges]);
 
-  const totalTaxableValueFinal = totalTaxableValueLineItems + (Number(formData.additionalCharges) || 0);
+  const netTaxableValue = totalTaxableValueLineItems + totalAdditionalCharges;
+
+  const totalTaxLiability = useMemo(() => {
+    // Applying standard GST (18%) on the combined net taxable value for total estimation in matrix
+    return netTaxableValue * 0.18;
+  }, [netTaxableValue]);
 
   const netMatrixValue = useMemo(() => {
-    let total = totalTaxableValueFinal + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
+    let total = netTaxableValue + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
     return formData.isRoundOffActive ? Math.round(total) : total;
-  }, [totalTaxableValueFinal, totalTaxLiability, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+  }, [netTaxableValue, totalTaxLiability, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
   const handleOpenForm = (type: string, record?: BillingRecord, readOnly = false) => {
     setViewOnly(readOnly);
@@ -222,7 +228,8 @@ export function BillingManagement({
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, isDiscountingActive: false, tcsRate: 0, tcsAmount: 0,
-        notesList: [], termsList: [], dueDate: '', vehicleNo: ''
+        notesList: [], termsList: [], dueDate: '', vehicleNo: '',
+        transportationCharges: 0, packingCharges: 0, labourCharges: 0
       });
     }
     setIsRecordFormOpen(true);
@@ -230,7 +237,14 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (!formData.customerId || !formData.number) return;
-    const finalRecord = sanitizeForFirestore({ ...formData, status: 'Authorized', subTotal: totalTaxableValueLineItems, taxTotal: totalTaxLiability, amount: netMatrixValue });
+    const finalRecord = sanitizeForFirestore({ 
+      ...formData, 
+      status: 'Authorized', 
+      subTotal: totalTaxableValueLineItems, 
+      additionalCharges: totalAdditionalCharges,
+      taxTotal: totalTaxLiability, 
+      amount: netMatrixValue 
+    });
     onSaveRecord(finalRecord as BillingRecord);
 
     if (!editingRecordId) {
@@ -239,13 +253,8 @@ export function BillingManagement({
       const masterAdmin = users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin');
       if (masterAdmin) {
         const updatePath = `uiSettings.numberSeries.${seriesKey}.currentNumber`;
-        const lastNumPath = `uiSettings.numberSeries.${seriesKey}.lastGeneratedNumber`;
-        const lastDatePath = `uiSettings.numberSeries.${seriesKey}.lastGeneratedDate`;
-        
         await updateDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
-          [updatePath]: increment(1),
-          [lastNumPath]: formData.number,
-          [lastDatePath]: new Date().toISOString()
+          [updatePath]: increment(1)
         });
       }
     }
@@ -254,63 +263,10 @@ export function BillingManagement({
     setIsRecordFormOpen(false);
   };
 
-  const handleFinalDelete = () => {
-    if (recordToDelete) {
-      onDeleteRecord(recordToDelete.id);
-      setIsDeleteDialogOpen(false);
-      setRecordToDelete(null);
-      toast({ 
-        title: "Record Purged", 
-        description: `${recordToDelete.type} node ${recordToDelete.number} has been removed.`,
-        variant: "destructive" 
-      });
-    }
-  };
-
-  const handleConvert = (sourceRecord: BillingRecord, targetType: string) => {
-    const fy = getFinancialYear();
-    const seriesKey = `${targetType}_${fy}`;
-    const config = uiSettings.numberSeries?.[seriesKey] || { prefix: DOCUMENT_TYPES.find(t=>t.id===targetType)?.prefix || 'DOC', length: 3, currentNumber: 0 };
-    const generatedNumber = formatDocNumber(config.prefix, config.currentNumber + 1, config.length, fy);
-
-    const convertedData: Partial<BillingRecord> = {
-      ...sourceRecord,
-      id: `REC-${Date.now()}`,
-      type: targetType,
-      number: generatedNumber,
-      status: 'Draft',
-      date: new Date().toISOString().split('T')[0],
-      quotationId: sourceRecord.number,
-    };
-
-    setEditingRecordId(null);
-    setFormData(convertedData);
-    setActiveTab(targetType); 
-    setIsRecordFormOpen(true);
-    setViewOnly(false);
-  };
-
-  const handleConvertPDF = async () => {
-    const element = document.getElementById('quotation-print-node');
-    if (!element) return;
-    element.classList.remove('hidden');
-    const canvas = await html2canvas(element, { scale: 2, useCORS: true });
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    pdf.addImage(imgData, 'PNG', 0, 0, 210, (canvas.height * 210) / canvas.width);
-    pdf.save(`${formData.type}_${formData.number}.pdf`);
-    element.classList.add('hidden');
-    toast({ title: "PDF Protocol Complete" });
-  };
-
   const handleAddItemNode = () => {
     const newItems = [...(formData.items || [])];
     newItems.push({ id: Date.now().toString(), description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'amount', gstRate: 18, total: 0 });
     setFormData(prev => ({ ...prev, items: newItems }));
-  };
-
-  const handleRemoveItemNode = (id: string) => {
-    setFormData(prev => ({ ...prev, items: (prev.items || []).filter(i => i.id !== id) }));
   };
 
   const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
@@ -326,17 +282,13 @@ export function BillingManagement({
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({
-          variant: "destructive",
-          title: "Image Matrix Overflow",
-          description: "Please use an image under 200KB for institutional synchronization."
-        });
+        toast({ variant: "destructive", title: "Matrix Overflow", description: "Image under 200KB required." });
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         handleUpdateItemField(idx, 'imageUrl', reader.result as string);
-        toast({ title: "Visual Node Cached", description: "Product image initialized for matrix." });
+        toast({ title: "Visual Node Cached" });
       };
       reader.readAsDataURL(file);
     }
@@ -403,34 +355,13 @@ export function BillingManagement({
                      </div>
                   </div>
                </div>
-
-               <div className="space-y-6">
-                  <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">BILL TO ACCOUNT:</h3></div>
-                  <div className="space-y-6 pl-4">
-                     <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { 
-                        const c = customers.find(x => x.id === id); 
-                        setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '' })); 
-                     }}>
-                        <SelectTrigger className="h-12 bg-white border-slate-200 rounded-none text-xs font-black uppercase shadow-sm w-full"><SelectValue placeholder="Identify Account Matrix..." /></SelectTrigger>
-                        <SelectContent className="rounded-none">{customers.map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}</SelectContent>
-                     </Select>
-                     <div className="space-y-1">
-                        <p className="font-black text-2xl text-[#001F3D] uppercase tracking-tight leading-none">{formData.customerName || 'IDENTIFY CUSTOMER ACCOUNT'}</p>
-                        <p className="text-[12px] text-slate-600 font-bold uppercase leading-relaxed pt-4 border-t border-slate-50 max-w-lg">{formData.address || 'ACCOUNT BILLING ADDRESS REQUIRED.'}</p>
-                     </div>
-                  </div>
-               </div>
-
-               <div className="space-y-6">
-                  <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">DISPATCH DESTINATION:</h3></div>
-                  <div className="bg-slate-50/30 border border-slate-100 p-2 ml-4 h-full">
-                     <Textarea readOnly={viewOnly} placeholder="IDENTIFIED SHIPPING NODE..." className="bg-transparent border-none rounded-none text-[11px] font-bold h-full min-h-[140px] resize-none shadow-none leading-relaxed uppercase focus-visible:ring-0" value={formData.shipTo || ''} onChange={(e)=>setFormData(prev => ({...prev, shipTo: e.target.value}))} />
-                  </div>
-               </div>
             </div>
 
             <div className="space-y-6">
-               <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Technical Yield Matrix</h3></div>
+               <div className="flex items-center justify-between border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Technical Yield Matrix</h3>
+                  <Button variant="ghost" className="text-[10px] font-black uppercase gap-2 text-primary" onClick={handleAddItemNode}><Plus className="h-3 w-3"/> Append Product Node</Button>
+               </div>
                <Card className="bg-white border-slate-200 shadow-sm rounded-none overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -439,7 +370,7 @@ export function BillingManagement({
                         <th className="py-4 px-6 border-r border-white/5 min-w-[300px] text-white">IDENTITY PROTOCOL</th>
                         <th className="py-4 px-4 w-32 border-r border-white/5 text-center">HSN/SAC</th>
                         <th className="py-4 px-4 w-20 text-center border-r border-white/5">QTY.</th>
-                        <th className="py-4 px-4 w-32 text-center border-r border-white/5">RATE</th>
+                        <th className="py-4 px-4 w-32 border-r border-white/5 text-center">RATE</th>
                         <th className="py-4 px-28 text-right text-white">TOTAL</th>
                       </tr>
                     </thead>
@@ -481,6 +412,7 @@ export function BillingManagement({
                                       </label>
                                     </div>
                                   )}
+                                  <Textarea readOnly={viewOnly} className="flex-1 min-h-[120px] bg-slate-50 border-none rounded-none text-[11px] font-medium" placeholder="Technical specifications & line item notes..." value={item.note || ''} onChange={(e)=>handleUpdateItemField(idx, 'note', e.target.value)} />
                                 </div>
                              </div>
                           </td>
@@ -496,7 +428,25 @@ export function BillingManagement({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-               <div className="lg:col-span-7 space-y-6">
+               <div className="lg:col-span-7 space-y-8">
+                  <Card className="p-8 border-slate-200 shadow-sm rounded-none bg-white space-y-6">
+                    <div className="flex items-center gap-3 border-l-4 border-accent pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Additional Charges Matrix</h3></div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                       <div className="space-y-2">
+                          <Label className="text-[9px] font-black uppercase text-slate-400">Transport</Label>
+                          <Input type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.transportationCharges} onChange={(e)=>setFormData(prev => ({...prev, transportationCharges: Number(e.target.value)}))} />
+                       </div>
+                       <div className="space-y-2">
+                          <Label className="text-[9px] font-black uppercase text-slate-400">Packaging</Label>
+                          <Input type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.packingCharges} onChange={(e)=>setFormData(prev => ({...prev, packingCharges: Number(e.target.value)}))} />
+                       </div>
+                       <div className="space-y-2">
+                          <Label className="text-[9px] font-black uppercase text-slate-400">Labour / Service</Label>
+                          <Input type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.labourCharges} onChange={(e)=>setFormData(prev => ({...prev, labourCharges: Number(e.target.value)}))} />
+                       </div>
+                    </div>
+                  </Card>
+
                   <Card className="p-8 border-slate-200 shadow-sm rounded-none flex flex-col space-y-6 bg-white">
                      <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3></div>
                      <div className="space-y-4">
@@ -509,31 +459,23 @@ export function BillingManagement({
                <div className="lg:col-span-5 space-y-6">
                   <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-white text-[#001F3D] flex flex-col justify-between">
                      <div className="space-y-6">
-                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Taxable Value (Items)</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
+                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Add. Charges Matrix</span><span>₹ {totalAdditionalCharges.toLocaleString()}</span></div>
+                        <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-[11px] font-black text-[#001F3D] uppercase"><span>Net Taxable Value</span><span>₹ {netTaxableValue.toLocaleString()}</span></div>
+                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix (18%)</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
                         
-                        <div className="flex justify-between items-center py-2 border-y border-slate-50">
-                           <span className="text-[10px] font-bold text-slate-500 uppercase">Additional Charges (Freight/Pkg)</span>
-                           <Input 
-                             disabled={viewOnly}
-                             type="number" 
-                             className="w-32 h-8 text-right bg-slate-50 border-none font-bold rounded-none" 
-                             value={formData.additionalCharges} 
-                             onChange={(e)=>setFormData(prev=>({...prev, additionalCharges: Number(e.target.value)}))} 
-                           />
-                        </div>
-
-                        <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-
-                        <div className="flex justify-between items-center py-2 border-b border-slate-50">
-                           <span className="text-[10px] font-bold text-slate-500 uppercase">Cash Discount</span>
-                           <Input 
-                             disabled={viewOnly}
-                             type="number" 
-                             className="w-32 h-8 text-right bg-slate-50 border-none font-bold rounded-none" 
-                             value={formData.discountTotal} 
-                             onChange={(e)=>setFormData(prev=>({...prev, discountTotal: Number(e.target.value)}))} 
-                           />
-                        </div>
+                        {(formData.status === 'Authorized' || formData.isDiscountingActive) && (
+                          <div className="flex justify-between items-center py-2 border-y border-slate-50">
+                             <span className="text-[10px] font-bold text-slate-500 uppercase">Commercial Discount</span>
+                             <Input 
+                               disabled={viewOnly}
+                               type="number" 
+                               className="w-32 h-8 text-right bg-slate-50 border-none font-bold rounded-none" 
+                               value={formData.discountTotal} 
+                               onChange={(e)=>setFormData(prev=>({...prev, discountTotal: Number(e.target.value)}))} 
+                             />
+                          </div>
+                        )}
 
                         <div className="flex justify-between items-center">
                            <span className="text-[10px] font-bold text-slate-500 uppercase">Round Off Final Value</span>
@@ -606,30 +548,17 @@ export function BillingManagement({
         </div>
       )}
 
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none">
-          <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
-            <Trash2 className="h-8 w-8" />
-            <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
-          </DialogHeader>
-          <div className="p-10 space-y-10 text-center">
-            <p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p>
-            <div className="flex gap-4">
-              <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
-              <Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}><DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none"><DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none"><Trash2 className="h-8 w-8" /><DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle></DialogHeader><div className="p-10 space-y-10 text-center"><p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p><div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button><Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button></div></div></DialogContent></Dialog>
     </div>
   );
 }
 
 const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<BillingRecord>, uiSettings: UISettings }) => {
   const totalTaxableValueLineItems = (formData.items || []).reduce((acc, i) => acc + ((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)), 0);
-  const totalTaxLiability = (formData.items || []).reduce((acc, i) => acc + (((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)) * (Number(i.gstRate || 0) / 100)), 0);
-  const totalTaxableValueFinal = totalTaxableValueLineItems + (Number(formData.additionalCharges) || 0);
-  let netMatrixValue = totalTaxableValueFinal + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
+  const totalAdditionalCharges = (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+  const netTaxableValue = totalTaxableValueLineItems + totalAdditionalCharges;
+  const totalTaxLiability = netTaxableValue * 0.18;
+  let netMatrixValue = netTaxableValue + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
   if (formData.isRoundOffActive) netMatrixValue = Math.round(netMatrixValue);
 
   return (
@@ -707,7 +636,9 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
            <div className="w-[42%] flex flex-col gap-6">
               <div className="bg-white text-[#001F3D] border border-slate-200 p-6 space-y-3 shadow-sm">
                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                {Number(formData.additionalCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Additional Charges</span><span>₹ {Number(formData.additionalCharges).toLocaleString()}</span></div>}
+                {Number(formData.transportationCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Transport</span><span>₹ {Number(formData.transportationCharges).toLocaleString()}</span></div>}
+                {Number(formData.packingCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Packaging</span><span>₹ {Number(formData.packingCharges).toLocaleString()}</span></div>}
+                {Number(formData.labourCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Labour</span><span>₹ {Number(formData.labourCharges).toLocaleString()}</span></div>}
                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
                 {Number(formData.discountTotal) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Cash Discount</span><span>₹ -{Number(formData.discountTotal).toLocaleString()}</span></div>}
                 <div className="bg-white p-4 -mx-6 my-2 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span><span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>

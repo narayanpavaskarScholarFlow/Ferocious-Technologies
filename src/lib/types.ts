@@ -363,6 +363,8 @@ export interface BillingRecord {
   gstNumber?: string;
   panNumber?: string;
   quotationId?: string;
+  parentNumber?: string;
+  revisionNumber?: string;
   fy?: string;
   salesExecutive?: string;
   deliveryTerms?: string;

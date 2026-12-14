@@ -35,7 +35,9 @@ import {
   FileDown,
   Target,
   ImageIcon,
-  FileSpreadsheet
+  FileSpreadsheet,
+  RefreshCw,
+  History
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, NumberSeries, ProductMaster, BillingTemplate, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -104,15 +106,40 @@ function sanitizeForFirestore(obj: any): any {
 }
 
 const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<BillingRecord>, uiSettings: UISettings }) => {
-  const totalTaxableValueLineItems = (formData.items || []).reduce((acc, i) => acc + ((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)), 0);
+  const isRevision = !!formData.parentNumber || (formData.number?.includes('-R'));
+  
+  const totalTaxableValueLineItems = (formData.items || []).reduce((acc, i) => {
+    const qty = Number(i.qty || 0);
+    const rate = Number(i.price || 0);
+    let discAmt = 0;
+    if (isRevision && formData.type === 'quotation') {
+       discAmt = (qty * rate) * (Number(i.discount || 0) / 100);
+    } else {
+       discAmt = Number(i.discount || 0);
+    }
+    return acc + ((qty * rate) - discAmt);
+  }, 0);
+
   const totalAdditionalCharges = (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
   const netTaxableValue = totalTaxableValueLineItems + totalAdditionalCharges;
+  
   const totalTaxLiability = (formData.items || []).reduce((acc, i) => {
-    const lineTaxable = (Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0);
-    return acc + (lineTaxable * (Number(i.gstRate || 0) / 100));
+    const qty = Number(i.qty || 0);
+    const rate = Number(i.price || 0);
+    let discAmt = 0;
+    if (isRevision && formData.type === 'quotation') {
+       discAmt = (qty * rate) * (Number(i.discount || 0) / 100);
+    } else {
+       discAmt = Number(i.discount || 0);
+    }
+    const taxable = (qty * rate) - discAmt;
+    return acc + (taxable * (Number(i.gstRate || 0) / 100));
   }, 0) + (totalAdditionalCharges * 0.18);
+
   let netMatrixValue = netTaxableValue + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
   if (formData.isRoundOffActive) netMatrixValue = Math.round(netMatrixValue);
+
+  const idWidth = isRevision ? '27%' : '35%';
 
   return (
     <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans relative overflow-hidden" style={{ width: '210mm', minHeight: '297mm' }}>
@@ -175,11 +202,12 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                  <thead className="bg-[#1E293B] text-white">
                     <tr className="text-[7px] font-black uppercase tracking-wider">
                       <th style={{ width: '5%' }} className="p-2 border-r border-white/10 text-center">SR.</th>
-                      <th style={{ width: '35%' }} className="p-2 border-r border-white/10 text-left">IDENTITY PROTOCOL</th>
+                      <th style={{ width: idWidth }} className="p-2 border-r border-white/10 text-left">IDENTITY PROTOCOL</th>
                       <th style={{ width: '10%' }} className="p-2 border-r border-white/10 text-center">HSN/SAC</th>
                       <th style={{ width: '7%' }} className="p-2 border-r border-white/10 text-center">QTY</th>
                       <th style={{ width: '7%' }} className="p-2 border-r border-white/10 text-center">UOM</th>
                       <th style={{ width: '12%' }} className="p-2 border-r border-white/10 text-right">RATE</th>
+                      {isRevision && <th style={{ width: '8%' }} className="p-2 border-r border-white/10 text-center">DISC %</th>}
                       <th style={{ width: '8%' }} className="p-2 border-r border-white/10 text-center">GST %</th>
                       <th style={{ width: '16%' }} className="p-2 text-right">TOTAL</th>
                     </tr>
@@ -192,12 +220,14 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                            <div className="space-y-3">
                              <p className="font-black uppercase text-[#001F3D]">{item.description}</p>
                              {item.imageUrl && <div className="w-24 h-24 border border-slate-100 p-1 bg-white"><img src={item.imageUrl} className="object-contain w-full h-full" /></div>}
+                             {item.note && <p className="text-[7px] text-slate-500 uppercase leading-relaxed italic">{item.note}</p>}
                            </div>
                          </td>
                          <td className="p-2 border-r border-slate-200 text-center font-code text-[7px]">{item.hsn}</td>
                          <td className="p-2 border-r border-slate-200 text-center font-black">{item.qty}</td>
                          <td className="p-2 border-r border-slate-200 text-center uppercase font-bold">{item.unit}</td>
                          <td className="p-2 border-r border-slate-200 text-right font-black">₹ {item.price?.toLocaleString()}</td>
+                         {isRevision && <td className="p-2 border-r border-slate-200 text-center font-bold text-indigo-600">{item.discount}%</td>}
                          <td className="p-2 border-r border-slate-200 text-center font-bold">{item.gstRate}%</td>
                          <td className="p-2 text-right font-black">₹ {item.total?.toLocaleString()}</td>
                        </tr>
@@ -280,19 +310,37 @@ export function BillingManagement({
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
 
   const filteredRecords = useMemo(() => {
-    return (records || []).filter(r => {
-      if (r.type !== activeTab) return false;
-      const searchLower = searchTerm.toLowerCase();
-      const matchesSearch = (r.number || '').toLowerCase().includes(searchLower) || 
-                           (r.customerName || '').toLowerCase().includes(searchLower);
+    const base = (records || []).filter(r => r.type === activeTab);
 
-      if (activeTab === 'quotation') {
-        const conversions = (records || []).filter(other => other.quotationId === r.number);
-        const hasConversions = conversions.length > 0;
-        if (quotationSubTab === 'active') return matchesSearch && !hasConversions;
-        return searchLower === '' ? hasConversions : matchesSearch && hasConversions;
-      }
-      return matchesSearch;
+    if (activeTab === 'quotation') {
+      const familyGroups: Record<string, BillingRecord> = {};
+      base.forEach(r => {
+        const baseNum = r.parentNumber || r.number;
+        const current = familyGroups[baseNum];
+        if (!current) {
+          familyGroups[baseNum] = r;
+        } else {
+          const currentRev = parseInt(current.number.split('-R')[1] || '0');
+          const rRev = parseInt(r.number.split('-R')[1] || '0');
+          if (rRev > currentRev) familyGroups[baseNum] = r;
+        }
+      });
+
+      return Object.values(familyGroups).filter(r => {
+        const searchLower = searchTerm.toLowerCase();
+        const matchesSearch = (r.number || '').toLowerCase().includes(searchLower) || 
+                             (r.customerName || '').toLowerCase().includes(searchLower);
+        if (!matchesSearch) return false;
+        const hasConversions = (records || []).some(other => other.quotationId === r.number);
+        if (quotationSubTab === 'active') return !hasConversions;
+        return hasConversions;
+      });
+    }
+
+    return base.filter(r => {
+      const searchLower = searchTerm.toLowerCase();
+      return (r.number || '').toLowerCase().includes(searchLower) || 
+             (r.customerName || '').toLowerCase().includes(searchLower);
     });
   }, [records, activeTab, searchTerm, quotationSubTab]);
 
@@ -323,19 +371,99 @@ export function BillingManagement({
     setIsRecordFormOpen(true);
   };
 
+  const handleRevise = (original: BillingRecord) => {
+    const baseNum = original.parentNumber || original.number;
+    const revisions = (records || []).filter(r => r.parentNumber === baseNum || r.number === baseNum);
+    const nextRev = revisions.length;
+    const revStr = `R${nextRev.toString().padStart(2, '0')}`;
+    const newNumber = `${baseNum}-${revStr}`;
+    
+    setFormData({
+      ...original,
+      id: `REC-${Date.now()}`,
+      number: newNumber,
+      parentNumber: baseNum,
+      status: 'Draft',
+      date: new Date().toISOString().split('T')[0],
+      items: (original.items || []).map(i => ({ ...i, discountType: 'percentage' }))
+    });
+    setEditingRecordId(null);
+    setViewOnly(false);
+    setIsRecordFormOpen(true);
+    toast({ title: "Revision Matrix Active", description: "Line item discounts are now enabled." });
+  };
+
+  const isRevisionMode = useMemo(() => {
+    return !!formData.parentNumber || formData.number?.includes('-R');
+  }, [formData.parentNumber, formData.number]);
+
+  const totalTaxableValueLineItems = useMemo(() => {
+    return (formData.items || []).reduce((acc, i) => {
+      const qty = Number(i.qty || 0);
+      const rate = Number(i.price || 0);
+      let discAmt = 0;
+      if (isRevisionMode && formData.type === 'quotation') {
+         discAmt = (qty * rate) * (Number(i.discount || 0) / 100);
+      } else {
+         discAmt = Number(i.discount || 0);
+      }
+      return acc + ((qty * rate) - discAmt);
+    }, 0);
+  }, [formData.items, isRevisionMode, formData.type]);
+
+  const totalTaxLiability = useMemo(() => {
+    const additional = (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+    const itemsTax = (formData.items || []).reduce((acc, i) => {
+      const qty = Number(i.qty || 0);
+      const rate = Number(i.price || 0);
+      let discAmt = 0;
+      if (isRevisionMode && formData.type === 'quotation') {
+         discAmt = (qty * rate) * (Number(i.discount || 0) / 100);
+      } else {
+         discAmt = Number(i.discount || 0);
+      }
+      const taxable = (qty * rate) - discAmt;
+      return acc + (taxable * (Number(i.gstRate || 0) / 100));
+    }, 0);
+    return itemsTax + (additional * 0.18);
+  }, [formData.items, formData.transportationCharges, formData.packingCharges, formData.labourCharges, isRevisionMode, formData.type]);
+
+  const netMatrixValue = useMemo(() => {
+    let total = totalTaxableValueLineItems + totalTaxLiability + (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+    total += (Number(formData.tcsAmount) || 0);
+    total -= (Number(formData.discountTotal) || 0);
+    if (formData.isRoundOffActive) return Math.round(total);
+    return total;
+  }, [totalTaxableValueLineItems, totalTaxLiability, formData.transportationCharges, formData.packingCharges, formData.labourCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+
+  const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
+    const newItems = [...(formData.items || [])];
+    newItems[idx] = { ...newItems[idx], [field]: value };
+    const qty = Number(newItems[idx].qty || 0);
+    const rate = Number(newItems[idx].price || 0);
+    let discAmt = 0;
+    if (isRevisionMode && formData.type === 'quotation') {
+       discAmt = (qty * rate) * (Number(newItems[idx].discount || 0) / 100);
+    } else {
+       discAmt = Number(newItems[idx].discount || 0);
+    }
+    const lineTaxable = (qty * rate) - discAmt;
+    newItems[idx].total = lineTaxable + (lineTaxable * (Number(newItems[idx].gstRate || 0) / 100));
+    setFormData(prev => ({ ...prev, items: newItems }));
+  };
+
   const handleSave = async () => {
     if (!formData.customerId || !formData.number) return;
     const finalRecord = sanitizeForFirestore({ 
       ...formData, 
       status: 'Authorized', 
       subTotal: totalTaxableValueLineItems, 
-      additionalCharges: totalAdditionalCharges,
       taxTotal: totalTaxLiability, 
       amount: netMatrixValue 
     });
     onSaveRecord(finalRecord as BillingRecord);
 
-    if (!editingRecordId) {
+    if (!editingRecordId && !isRevisionMode) {
       const fy = getFinancialYear();
       const seriesKey = `${formData.type}_${fy}`;
       const masterAdmin = users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin');
@@ -386,43 +514,12 @@ export function BillingManagement({
 
   const handleCreateWorkOrder = (record: BillingRecord) => {
     const existingJW = (jobWorks || []).find(jw => jw.quotationId === record.id);
-    if (existingJW) {
-      onNavigateToJobWork?.(existingJW.id);
-      return;
-    }
-
+    if (existingJW) { onNavigateToJobWork?.(existingJW.id); return; }
     const jwId = `JW-${Date.now()}`;
-    const newJW: JobWork = {
-      id: jwId, quotationId: record.id, quotationNumber: record.number,
-      customerName: record.customerName, customerId: record.customerId,
-      items: record.items || [], amount: record.amount, date: record.date,
-      status: 'Pending', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
-    };
+    const newJW: JobWork = { id: jwId, quotationId: record.id, quotationNumber: record.number, customerName: record.customerName, customerId: record.customerId, items: record.items || [], amount: record.amount, date: record.date, status: 'Pending', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     setDocumentNonBlocking(doc(db, 'job_work', jwId), newJW, { merge: true });
     onNavigateToJobWork?.(jwId);
   };
-
-  const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
-    const newItems = [...(formData.items || [])];
-    newItems[idx] = { ...newItems[idx], [field]: value };
-    const lineTaxable = (Number(newItems[idx].qty || 0) * Number(newItems[idx].price || 0)) - Number(newItems[idx].discount || 0);
-    newItems[idx].total = lineTaxable + (lineTaxable * (Number(newItems[idx].gstRate || 0) / 100));
-    setFormData(prev => ({ ...prev, items: newItems }));
-  };
-
-  const updateField = (field: keyof BillingRecord, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const totalTaxableValueLineItems = (formData.items || []).reduce((acc, i) => acc + ((Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0)), 0);
-  const totalAdditionalCharges = (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
-  const netTaxableValue = totalTaxableValueLineItems + totalAdditionalCharges;
-  const totalTaxLiability = (formData.items || []).reduce((acc, i) => {
-    const lineTaxable = (Number(i.qty || 0) * Number(i.price || 0)) - Number(i.discount || 0);
-    return acc + (lineTaxable * (Number(i.gstRate || 0) / 100));
-  }, 0) + (totalAdditionalCharges * 0.18);
-  let netMatrixValue = netTaxableValue + totalTaxLiability + (Number(formData.tcsAmount) || 0) - (Number(formData.discountTotal) || 0);
-  if (formData.isRoundOffActive) netMatrixValue = Math.round(netMatrixValue);
 
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700 font-body">
@@ -531,18 +628,19 @@ export function BillingManagement({
             <div className="space-y-6">
                <div className="flex items-center justify-between border-l-4 border-primary pl-4">
                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Technical Yield Matrix</h3>
-                  {!viewOnly && <Button type="button" variant="ghost" className="text-[10px] font-black uppercase gap-2 text-primary" onClick={() => setFormData(prev => ({ ...prev, items: [...(prev.items || []), { id: Date.now().toString(), description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'amount', gstRate: 18, total: 0 }] }))}><Plus className="h-3.5 w-3.5"/> Append Product Node</Button>}
+                  {!viewOnly && <Button type="button" variant="ghost" className="text-[10px] font-black uppercase gap-2 text-primary" onClick={() => setFormData(prev => ({ ...prev, items: [...(prev.items || []), { id: Date.now().toString(), description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: isRevisionMode ? 'percentage' : 'amount', gstRate: 18, total: 0 }] }))}><Plus className="h-3.5 w-3.5"/> Append Product Node</Button>}
                </div>
                <Card className="bg-white border-slate-200 shadow-sm rounded-none overflow-hidden">
                   <table className="w-full text-left border-collapse table-fixed">
                     <thead>
                       <tr className="bg-slate-900 border-b border-slate-800 text-[8px] font-black uppercase text-slate-400">
                         <th style={{ width: '5%' }} className="py-4 px-2 text-center border-r border-white/5">SR.</th>
-                        <th style={{ width: '35%' }} className="py-4 px-4 border-r border-white/5 text-white">IDENTITY PROTOCOL</th>
+                        <th style={{ width: isRevisionMode && formData.type === 'quotation' ? '27%' : '35%' }} className="py-4 px-4 border-r border-white/5 text-white">IDENTITY PROTOCOL</th>
                         <th style={{ width: '10%' }} className="py-4 px-2 border-r border-white/5 text-center">HSN/SAC</th>
                         <th style={{ width: '7%' }} className="py-4 px-2 border-r border-white/5 text-center">QTY.</th>
                         <th style={{ width: '7%' }} className="py-4 px-2 border-r border-white/5 text-center">UOM</th>
                         <th style={{ width: '12%' }} className="py-4 px-2 border-r border-white/5 text-center">RATE</th>
+                        {isRevisionMode && formData.type === 'quotation' && <th style={{ width: '8%' }} className="py-4 px-2 border-r border-white/5 text-center text-white">DISC %</th>}
                         <th style={{ width: '8%' }} className="py-4 px-2 border-r border-white/5 text-center">GST %</th>
                         <th style={{ width: '16%' }} className="py-4 px-4 text-right text-white">TOTAL</th>
                       </tr>
@@ -571,8 +669,11 @@ export function BillingManagement({
                           <td className="border-r border-slate-100 text-center"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-[#001F3D]" value={item.qty} onChange={(e) => handleUpdateItemField(idx, 'qty', e.target.value)} /></td>
                           <td className="border-r border-slate-100 text-center"><Select disabled={viewOnly} value={item.unit} onValueChange={(val)=>handleUpdateItemField(idx, 'unit', val)}><SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-black uppercase shadow-none text-center justify-center"><SelectValue /></SelectTrigger><SelectContent className="rounded-none">{['Nos', 'Pcs', 'Kg', 'Set', 'Mtr', 'Box', 'Lot'].map(u => <SelectItem key={u} value={u} className="text-[10px] font-bold uppercase">{u}</SelectItem>)}</SelectContent></Select></td>
                           <td className="border-r border-slate-100 text-center"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-[#001F3D]" value={item.price} onChange={(e) => handleUpdateItemField(idx, 'price', e.target.value)} /></td>
+                          {isRevisionMode && formData.type === 'quotation' && (
+                             <td className="border-r border-slate-100 text-center"><Input readOnly={viewOnly} type="number" className="border-none bg-transparent h-10 text-center text-sm font-black text-indigo-600" value={item.discount} onChange={(e) => handleUpdateItemField(idx, 'discount', e.target.value)} placeholder="0" /></td>
+                          )}
                           <td className="border-r border-slate-100 text-center"><Select disabled={viewOnly} value={item.gstRate?.toString()} onValueChange={(val)=>handleUpdateItemField(idx, 'gstRate', Number(val))}><SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-black uppercase shadow-none text-center justify-center"><SelectValue /></SelectTrigger><SelectContent className="rounded-none">{[0, 5, 12, 18, 28].map(r => <SelectItem key={r} value={r.toString()} className="text-[10px] font-bold uppercase">{r}%</SelectItem>)}</SelectContent></Select></td>
-                          <td className="text-right px-4 text-sm font-black text-[#001F3D]">₹ {((Number(item.qty || 0) * Number(item.price || 0)) - Number(item.discount || 0) + (((Number(item.qty || 0) * Number(item.price || 0)) - Number(item.discount || 0)) * (Number(item.gstRate || 0) / 100))).toLocaleString()}</td>
+                          <td className="text-right px-4 text-sm font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -607,6 +708,29 @@ export function BillingManagement({
                        <div className="space-y-1"><span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">IFSC Protocol</span><p className="text-sm font-black font-code text-[#001F3D]">{uiSettings.erpBankIFSC || '---'}</p></div>
                     </div>
                   </Card>
+
+                  {viewOnly && formData.type === 'quotation' && (
+                    <div className="mt-12 space-y-6">
+                      <h3 className="text-sm font-bold uppercase text-slate-400 tracking-widest border-b pb-2">Revision History</h3>
+                      <div className="space-y-4">
+                        {records.filter(r => (r.parentNumber || r.number) === (formData.parentNumber || formData.number) && r.id !== formData.id)
+                          .sort((a,b) => b.number.localeCompare(a.number))
+                          .map(rev => (
+                            <div key={rev.id} className="flex justify-between items-center p-4 bg-slate-50 border border-slate-100 group">
+                              <div>
+                                <p className="text-xs font-bold text-[#001F3D] uppercase">{rev.number}</p>
+                                <p className="text-[10px] text-slate-400 font-medium">{rev.date} • {rev.status}</p>
+                              </div>
+                              <div className="flex items-center gap-4">
+                                <span className="text-xs font-bold text-slate-700">₹ {rev.amount?.toLocaleString()}</span>
+                                <Button variant="ghost" size="sm" className="text-[10px] font-bold uppercase text-primary h-8" onClick={() => setFormData(rev)}>View Revision</Button>
+                              </div>
+                            </div>
+                          ))
+                        }
+                      </div>
+                    </div>
+                  )}
                </div>
 
                <div className="lg:col-span-5 space-y-8">
@@ -614,9 +738,9 @@ export function BillingManagement({
                     <div className="space-y-6">
                       <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
                       <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Add. Charges Matrix</span><span>₹ {totalAdditionalCharges.toLocaleString()}</span></div>
-                      <div className="flex justify-between items-center pt-2 border-t border-white/5 text-[11px] font-black text-white uppercase"><span>Net Taxable Value</span><span>₹ {netTaxableValue.toLocaleString()}</span></div>
-                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix (18%)</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                      {formData.status === 'Authorized' && <div className="flex justify-between items-center py-2 border-y border-white/5"><div className="flex items-center gap-2"><span className="text-[10px] font-bold text-slate-400 uppercase">Commercial Discount</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => updateField('isDiscountingActive', v)} className="scale-75" /></div>{formData.isDiscountingActive && <Input readOnly={viewOnly} type="number" className="w-32 h-8 text-right bg-white/5 border-none text-white font-bold rounded-none" value={formData.discountTotal} onChange={(e)=>updateField('discountTotal', Number(e.target.value))} />}</div>}
+                      <div className="flex justify-between items-center pt-2 border-t border-white/5 text-[11px] font-black text-white uppercase"><span>Net Taxable Value</span><span>₹ {(totalTaxableValueLineItems + totalAdditionalCharges).toLocaleString()}</span></div>
+                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
+                      {(formData.status === 'Authorized' || isRevisionMode) && <div className="flex justify-between items-center py-2 border-y border-white/5"><div className="flex items-center gap-2"><span className="text-[10px] font-bold text-slate-400 uppercase">Commercial Discount</span><Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => updateField('isDiscountingActive', v)} className="scale-75" /></div>{formData.isDiscountingActive && <Input readOnly={viewOnly} type="number" className="w-32 h-8 text-right bg-white/5 border-none text-white font-bold rounded-none" value={formData.discountTotal} onChange={(e)=>updateField('discountTotal', Number(e.target.value))} />}</div>}
                       <div className="flex justify-between items-center"><span className="text-[10px] font-bold text-slate-400 uppercase">Round Off Final Value</span><Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v)=>updateField('isRoundOffActive', v)} /></div>
                     </div>
                     <div className="space-y-6 pt-10 mt-auto">
@@ -659,10 +783,11 @@ export function BillingManagement({
                     <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
                     <TableCell className="text-right px-8">
                       <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-64 rounded-none p-1 shadow-2xl border-slate-100">
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleRevise(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" /> REVISE</DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Receipt className="h-3.5 w-3.5" /> Convert to Invoice</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handleConvert(r, 'delivery_challan')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Truck className="h-3.5 w-3.5" /> Convert to Challan</DropdownMenuItem>
@@ -684,7 +809,7 @@ export function BillingManagement({
                 <TableCell className="font-black text-[#001F3D] uppercase">{r.customerName}</TableCell>
                 <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
                 <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
-                <TableCell className="text-right px-8"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100"><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
+                <TableCell className="text-right px-8"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100"><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
               </TableRow>
             ))}</TableBody></Table></Card>
           )}
@@ -708,7 +833,7 @@ export function BillingManagement({
               {deleteStep === 2 && (
                 <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
                    <div className="space-y-3"><Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest ml-1">Identity Security Key (Password)</Label><div className="relative"><Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} /><button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div>
-                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button><Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => { if (passwordAttempt === 'admin123') setDeleteStep(3); else toast({ variant: "destructive", title: "Auth Fail" }); }}>Authenticate Node</Button></div>
+                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button><Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => { if (passwordAttempt === 'admin123') setDeleteStep(3); else toast({ variant: "destructive", title: "Auth Fail" }); }}>Authenticate Node</Button></div>
                 </div>
               )}
               {deleteStep === 3 && (

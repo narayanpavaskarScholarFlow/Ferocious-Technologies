@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -24,7 +25,8 @@ import {
   Rocket,
   ArrowLeft,
   ShieldCheck,
-  FileDown
+  FileDown,
+  Send
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Order, RoutingOperation, SystemUser, Machine, ChatRoom, ChatMessage, DropdownOption, UISettings } from '@/lib/types';
@@ -153,23 +155,30 @@ export function OperationsStatus({
 
   const sendERPNotification = async (targetUserId: string, subject: string, text: string) => {
     if (!currentUserData || !db || readOnly) return;
-    const participants = [currentUserData.id, targetUserId].sort();
-    const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
-    const roomRef = doc(db, 'chat_rooms', roomId);
-    const targetUser = users.find(u => u.id === targetUserId);
     
+    const targetUser = users.find(u => u.id === targetUserId);
     if (!targetUser) {
-      console.warn(`[PROTOCOL_WARNING] Target identity ${targetUserId} not found in directory.`);
+      toast({
+        variant: "destructive",
+        title: "Protocol Blocked",
+        description: "Selected resource does not have a linked ERP Messaging account."
+      });
       return;
     }
 
+    const participants = [currentUserData.id, targetUser.id].sort();
+    const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
+    const roomRef = doc(db, 'chat_rooms', roomId);
+
     const roomData: ChatRoom = { 
       id: roomId, 
-      name: targetUser.name, 
+      name: `${currentUserData.name} <> ${targetUser.name}`, 
       type: 'private', 
       participants: participants, 
       lastMessage: subject, 
-      lastMessageTime: new Date().toISOString() 
+      lastMessageTime: new Date().toISOString(),
+      isArchived: false,
+      isImportant: false
     };
     
     setDocumentNonBlocking(roomRef, roomData, { merge: true });
@@ -187,7 +196,7 @@ export function OperationsStatus({
     setDocumentNonBlocking(doc(db, `chat_rooms/${roomId}/messages`, msgId), message, { merge: true });
   };
 
-  const triggerAssignmentMessaging = async (oldOp: RoutingOperation, newOp: RoutingOperation, sequenceIndex: number) => {
+  const triggerAssignmentMessaging = async (oldOp: RoutingOperation | null, newOp: RoutingOperation, sequenceIndex: number) => {
     if (!currentUserData || readOnly || !orderData) return;
 
     const woNumber = orderData.id;
@@ -200,26 +209,21 @@ export function OperationsStatus({
     const remarks = newOp.remarks || 'No specific remarks provided.';
 
     // REASSIGNMENT PROTOCOL
-    if (oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
-      const targetUser = users.find(u => u.id === oldOp.responsiblePersonId);
-      if (targetUser) {
-        const subject = `TASK REASSIGNED - ${opName}`;
-        const body = `The operation previously assigned to you has been reassigned.
+    if (oldOp && oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
+      const subject = `TASK REASSIGNED - ${opName}`;
+      const body = `The operation previously assigned to you has been reassigned.
 
 WORK ORDER: ${woNumber}
 OPERATION: ${opName}
 NEW RESPONSIBLE RESOURCE: ${newOp.responsiblePersonName || 'Unassigned'}`.trim();
-        
-        sendERPNotification(oldOp.responsiblePersonId, subject, body);
-      }
+      
+      sendERPNotification(oldOp.responsiblePersonId, subject, body);
     }
 
     // NEW ASSIGNMENT PROTOCOL
-    if (newOp.responsiblePersonId && newOp.responsiblePersonId !== oldOp.responsiblePersonId) {
-      const targetUser = users.find(u => u.id === newOp.responsiblePersonId);
-      if (targetUser) {
-        const subject = `NEW TASK ASSIGNED - ${opName}`;
-        const body = `You have been assigned a new operation.
+    if (newOp.responsiblePersonId && (!oldOp || newOp.responsiblePersonId !== oldOp.responsiblePersonId)) {
+      const subject = `NEW TASK ASSIGNED - ${opName}`;
+      const body = `You have been assigned a new production task.
 
 WORK ORDER: ${woNumber}
 CUSTOMER: ${customerName}
@@ -235,16 +239,18 @@ REMARKS:
 ${remarks}
 
 Please review the assigned operation and follow the existing production workflow.`.trim();
-        
-        sendERPNotification(newOp.responsiblePersonId, subject, body);
-      } else {
-        toast({
-          variant: "destructive",
-          title: "Messaging Protocol Failure",
-          description: "Selected resource does not have a linked ERP Messaging account."
-        });
-      }
+      
+      sendERPNotification(newOp.responsiblePersonId, subject, body);
     }
+  };
+
+  const transmitManualNotification = (op: RoutingOperation, idx: number) => {
+    if (!op.responsiblePersonId) {
+      toast({ variant: "destructive", title: "Target Missing", description: "Assign a Responsible Node before transmitting signal." });
+      return;
+    }
+    triggerAssignmentMessaging(null, op, idx);
+    toast({ title: "Signal Transmitted", description: `Task notification sent to ${op.responsiblePersonName}.` });
   };
 
   const saveRouting = (newRouting: RoutingOperation[]) => {
@@ -483,20 +489,33 @@ Please review the assigned operation and follow the existing production workflow
                         )}
                       </TableCell>
                       <TableCell className="px-1">
-                         {readOnly ? (
-                           <div className="flex items-center gap-2 px-2">
-                             <div className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-900 flex items-center justify-center text-[10px] font-black text-slate-400">{op.responsiblePersonName?.charAt(0) || '?'}</div>
-                             <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">{op.responsiblePersonName || 'Unassigned'}</span>
-                           </div>
-                         ) : (
-                           <Select value={op.responsiblePersonId} onValueChange={(val) => handleUpdateOp(idx, { responsiblePersonId: val, responsiblePersonName: users.find(u => u.id === val)?.name })}>
-                              <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-2 shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
-                              <SelectContent className="rounded-xl shadow-2xl">
-                                <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
-                                {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
-                              </SelectContent>
-                           </Select>
-                         )}
+                         <div className="flex items-center gap-1">
+                           {readOnly ? (
+                             <div className="flex items-center gap-2 px-2">
+                               <div className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-900 flex items-center justify-center text-[10px] font-black text-slate-400">{op.responsiblePersonName?.charAt(0) || '?'}</div>
+                               <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">{op.responsiblePersonName || 'Unassigned'}</span>
+                             </div>
+                           ) : (
+                             <Select value={op.responsiblePersonId} onValueChange={(val) => handleUpdateOp(idx, { responsiblePersonId: val, responsiblePersonName: users.find(u => u.id === val)?.name })}>
+                                <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-2 shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
+                                <SelectContent className="rounded-xl shadow-2xl">
+                                  <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
+                                  {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
+                                </SelectContent>
+                             </Select>
+                           )}
+                           {!readOnly && op.responsiblePersonId && (
+                             <Button 
+                               variant="ghost" 
+                               size="icon" 
+                               className="h-8 w-8 text-slate-300 hover:text-emerald-500 rounded-lg shrink-0" 
+                               title="Transmit Protocol Signal"
+                               onClick={() => transmitManualNotification(op, idx)}
+                             >
+                               <Send className="h-3.5 w-3.5" />
+                             </Button>
+                           )}
+                         </div>
                       </TableCell>
                       <TableCell className="px-1">
                         {readOnly ? (

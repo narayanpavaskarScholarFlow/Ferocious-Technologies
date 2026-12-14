@@ -243,7 +243,7 @@ export function ShopFloorOrders({
               <h2 className="text-2xl font-black uppercase text-[#001F3D]">Work Order</h2>
               <div className="text-[11px] font-bold uppercase">
                  <p><span className="text-slate-400">Node ID:</span> {order.id}</p>
-                 <p><span className="text-slate-400">Sync Date:</span> {format(new Date(), 'dd.MM.yyyy')}</p>
+                 <p><span className="text-slate-400">Sync Date:</span> {new Date().toLocaleDateString('en-GB')}</p>
               </div>
            </div>
         </div>
@@ -312,13 +312,6 @@ export function ShopFloorOrders({
       </div>
     );
   };
-
-  function format(date: Date, fmt: string) {
-    const d = date.getDate().toString().padStart(2, '0');
-    const m = (date.getMonth() + 1).toString().padStart(2, '0');
-    const y = date.getFullYear();
-    return fmt.replace('dd', d).replace('MM', m).replace('yyyy', y.toString());
-  }
 
   return (
     <div className="flex flex-col gap-6 md:gap-10 animate-in fade-in duration-1000">
@@ -446,6 +439,10 @@ export function ShopFloorOrders({
       {/* VIEW DIALOG */}
       <Dialog open={!!viewOrderId} onOpenChange={(open) => !open && setViewOrderId(null)}>
         <DialogContent className="max-w-[95vw] w-[1400px] h-[95vh] bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden flex flex-col">
+           <DialogHeader className="sr-only">
+             <DialogTitle>View Work Order</DialogTitle>
+             <DialogDescription>Read-only view of Work Order identification and commercial metadata.</DialogDescription>
+           </DialogHeader>
            <div className="flex-1 overflow-y-auto">
               <OrderDetails 
                 readOnly 
@@ -465,6 +462,10 @@ export function ShopFloorOrders({
       {/* READ-ONLY MATRIX DIALOG */}
       <Dialog open={!!readOnlyMatrixOrderId} onOpenChange={(open) => !open && setReadOnlyMatrixOrderId(null)}>
         <DialogContent className="max-w-[95vw] w-[1500px] h-[95vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden flex flex-col">
+           <DialogHeader className="sr-only">
+             <DialogTitle>Execution Control Matrix</DialogTitle>
+             <DialogDescription>Protected view of manufacturing sequence and real-time operational status.</DialogDescription>
+           </DialogHeader>
            <div className="flex-1 overflow-y-auto p-10 bg-slate-50">
               <OperationsStatus 
                 readOnly
@@ -572,6 +573,7 @@ export function ShopFloorOrders({
               <DialogTitle className="text-2xl font-display font-bold text-[#001F3D] uppercase tracking-tight">
                 WO #{breakupOrderId}
               </DialogTitle>
+              <DialogDescription className="sr-only">Detailed financial breakup of external procurement and resource yield for this work order.</DialogDescription>
             </div>
             <Badge className="bg-[#001F3D] text-white border-none px-4 py-1.5 rounded-full font-display text-lg">
               {selectedOrderForBreakup?.amountSpent || "₹ 0.00"}

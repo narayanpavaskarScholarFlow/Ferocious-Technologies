@@ -516,6 +516,17 @@ export interface AuditLog {
   details: string;
 }
 
+export interface DropdownOption {
+  id: string;
+  module: string;
+  page: string;
+  field: string;
+  label: string;
+  value: string;
+  displayOrder: number;
+  status: 'Active' | 'Inactive';
+}
+
 export interface UISettings {
   theme?: 'light' | 'dark';
   fontSize: number;

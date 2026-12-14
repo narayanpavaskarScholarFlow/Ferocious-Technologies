@@ -80,17 +80,19 @@ import {
   Moon,
   FileSignature,
   Wallet,
-  PieChart
+  PieChart,
+  AlignLeft,
+  PlusCircle
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
 import { doc, collection, increment } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
@@ -187,6 +189,16 @@ const DEFAULT_NUMBER_SERIES: NumberSeries = {
   manualOverride: false,
 };
 
+const DROPDOWN_MODULES = ["Production", "Financial", "Strategic", "Resources"];
+const DROPDOWN_FIELDS = [
+  { module: 'Production', field: 'operation_type', label: 'Operation Type' },
+  { module: 'Strategic', field: 'work_type', label: 'Work Type' },
+  { module: 'Strategic', field: 'priority', label: 'Priority Protocol' },
+  { module: 'Financial', field: 'product_category', label: 'Product Category' },
+  { module: 'Financial', field: 'uom', label: 'Unit of Measure' },
+  { module: 'Financial', field: 'charge_type', label: 'Additional Charge Type' },
+];
+
 interface ProfileSettingsProps {
   currentUser: string | null;
   users: SystemUser[];
@@ -228,8 +240,14 @@ export function ProfileSettings({
   const [editingSeriesType, setEditingSeriesType] = useState<string | null>(null);
   const [seriesForm, setSeriesForm] = useState<NumberSeries>(DEFAULT_NUMBER_SERIES);
 
+  const [isDropdownDialogOpen, setIsDropdownDialogOpen] = useState(false);
+  const [dropdownForm, setDropdownForm] = useState<Partial<DropdownOption>>({ module: 'Production', field: 'operation_type', status: 'Active', displayOrder: 0 });
+
   const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
+
+  const dropdownsQuery = useMemoFirebase(() => collection(db, 'dropdown_options'), [db]);
+  const { data: allDropdowns } = useCollection<DropdownOption>(dropdownsQuery);
 
   const isMasterAdmin = currentUser?.toLowerCase() === 'master admin';
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin' || u.username === 'admin'), [users]);
@@ -394,7 +412,23 @@ export function ProfileSettings({
     toast({ title: "Template Purged", variant: "destructive" });
   };
 
-  const categories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
+  const handleOpenDropdown = (option?: DropdownOption) => {
+    if (option) setDropdownForm(option);
+    else setDropdownForm({ id: `OPT-${Date.now()}`, module: 'Production', field: 'operation_type', status: 'Active', displayOrder: 0, label: '', value: '' });
+    setIsDropdownDialogOpen(true);
+  };
+
+  const handleSaveDropdown = () => {
+    if (!dropdownForm.label || !dropdownForm.value) return;
+    setDocumentNonBlocking(doc(db, 'dropdown_options', dropdownForm.id!), dropdownForm, { merge: true });
+    setIsDropdownDialogOpen(false);
+    toast({ title: "Dropdown Matrix Updated" });
+  };
+
+  const handleDeleteDropdown = (id: string) => {
+    deleteDocumentNonBlocking(doc(db, 'dropdown_options', id));
+    toast({ title: "Option Purged", variant: "destructive" });
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in duration-1000">
@@ -429,6 +463,7 @@ export function ProfileSettings({
               <TabsTrigger value="users" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">IDENTITY LEDGER</TabsTrigger>
               <TabsTrigger value="access-matrix" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">ACCESS MATRIX</TabsTrigger>
               <TabsTrigger value="numbering" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">SEQUENCE MATRIX</TabsTrigger>
+              <TabsTrigger value="dropdowns" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">DROPDOWN MASTER</TabsTrigger>
               <TabsTrigger value="templates" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">TEMPLATES</TabsTrigger>
               <TabsTrigger value="audit" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">AUDIT TRAIL</TabsTrigger>
               <TabsTrigger value="ui" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">BRANDING</TabsTrigger>
@@ -629,6 +664,57 @@ export function ProfileSettings({
                </Card>
             </TabsContent>
 
+            <TabsContent value="dropdowns" className="m-0 space-y-10">
+               <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2.5rem]">
+                  <div className="p-8 border-b bg-slate-50/50 flex justify-between items-center">
+                     <div className="flex items-center gap-4">
+                        <div className="p-3 bg-primary rounded-xl text-white shadow-lg shadow-primary/20"><AlignLeft className="h-6 w-6" /></div>
+                        <div>
+                           <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Dropdown Master Registry</h3>
+                           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Centralized term governance node.</p>
+                        </div>
+                     </div>
+                     <Button className="rounded-xl bg-[#001F3D] text-white h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={() => handleOpenDropdown()}><Plus className="h-4 w-4" /> Add Option Node</Button>
+                  </div>
+                  <Table>
+                    <TableHeader className="bg-slate-50">
+                      <TableRow>
+                        <TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Module / Field</TableHead>
+                        <TableHead className="text-[9px] font-black uppercase text-slate-400">Option Label</TableHead>
+                        <TableHead className="text-[9px] font-black uppercase text-slate-400">Stored Value</TableHead>
+                        <TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Order</TableHead>
+                        <TableHead className="text-center text-[9px] font-black uppercase text-slate-400">State</TableHead>
+                        <TableHead className="text-right px-8 w-24"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {allDropdowns?.sort((a,b) => (a.module + a.field).localeCompare(b.module + b.field) || a.displayOrder - b.displayOrder).map(opt => (
+                        <TableRow key={opt.id} className="h-16 border-b border-slate-50 hover:bg-slate-50">
+                           <TableCell className="px-8">
+                             <div className="flex flex-col">
+                               <span className="text-[10px] font-bold text-slate-700 uppercase">{opt.module}</span>
+                               <span className="text-[8px] font-black text-primary uppercase tracking-tighter">{opt.field}</span>
+                             </div>
+                           </TableCell>
+                           <TableCell><span className="text-xs font-black text-[#001F3D] uppercase">{opt.label}</span></TableCell>
+                           <TableCell><span className="text-[10px] font-code font-bold text-slate-500">{opt.value}</span></TableCell>
+                           <TableCell className="text-center font-code text-xs font-bold text-slate-400">{opt.displayOrder}</TableCell>
+                           <TableCell className="text-center">
+                              <Badge className={cn("text-[8px] font-black uppercase px-3 py-1 rounded-full", opt.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400')}>{opt.status}</Badge>
+                           </TableCell>
+                           <TableCell className="text-right px-8">
+                              <div className="flex justify-end gap-1">
+                                <button className="h-8 w-8 text-slate-300 hover:text-primary flex items-center justify-center" onClick={() => handleOpenDropdown(opt)}><Edit2 className="h-4 w-4" /></button>
+                                <button className="h-8 w-8 text-slate-300 hover:text-red-500 flex items-center justify-center" onClick={() => handleDeleteDropdown(opt.id)}><Trash2 className="h-4 w-4" /></button>
+                              </div>
+                           </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+               </Card>
+            </TabsContent>
+
             <TabsContent value="templates" className="m-0 space-y-10">
                <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-8">
                   <div className="flex justify-between items-center">
@@ -814,6 +900,44 @@ export function ProfileSettings({
               <div className="flex gap-4 pt-6">
                  <Button variant="ghost" className="flex-1 h-14 rounded-xl uppercase font-bold text-[10px]" onClick={()=>setIsTemplateDialogOpen(false)}>Abort</Button>
                  <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px]" onClick={handleSaveTemplate}>Save Template Node</Button>
+              </div>
+           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isDropdownDialogOpen} onOpenChange={setIsDropdownDialogOpen}>
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2rem] p-10">
+           <DialogHeader className="mb-8">
+              <div className="p-3 bg-primary/10 rounded-xl w-fit mb-4"><AlignLeft className="h-6 w-6 text-primary" /></div>
+              <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Dropdown Option Protocol</DialogTitle>
+           </DialogHeader>
+           <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500">Target Field</Label>
+                  <Select value={dropdownForm.field} onValueChange={(val) => {
+                    const match = DROPDOWN_FIELDS.find(f => f.field === val);
+                    setDropdownForm({...dropdownForm, field: val, module: match?.module || 'Production'});
+                  }}>
+                    <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase"><SelectValue /></SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      {DROPDOWN_FIELDS.map(f => <SelectItem key={f.field} value={f.field} className="text-[10px] font-bold uppercase">{f.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Display Order</Label><Input type="number" className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={dropdownForm.displayOrder} onChange={(e)=>setDropdownForm({...dropdownForm, displayOrder: Number(e.target.value)})} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Option Label</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={dropdownForm.label} onChange={(e)=>setDropdownForm({...dropdownForm, label: e.target.value})} /></div>
+                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Stored Value</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-code font-bold" value={dropdownForm.value} onChange={(e)=>setDropdownForm({...dropdownForm, value: e.target.value})} /></div>
+              </div>
+              <div className="flex items-center gap-4 py-4 border-y border-slate-50">
+                <Label className="text-[10px] font-bold uppercase text-slate-500">Active Status</Label>
+                <Switch checked={dropdownForm.status === 'Active'} onCheckedChange={(v) => setDropdownForm({...dropdownForm, status: v ? 'Active' : 'Inactive'})} />
+              </div>
+              <div className="flex gap-4 pt-4">
+                 <Button variant="ghost" className="flex-1 h-14 rounded-xl uppercase font-bold text-[10px]" onClick={()=>setIsDropdownDialogOpen(false)}>Abort</Button>
+                 <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-xl" onClick={handleSaveDropdown}>Save Option Node</Button>
               </div>
            </div>
         </DialogContent>

@@ -116,7 +116,6 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
 
   return (
     <div id="quotation-print-node" className="hidden print:block w-full bg-white text-black p-0 m-0 font-sans relative overflow-hidden" style={{ width: '210mm', minHeight: '297mm' }}>
-      {/* Background Watermark Node */}
       <div className="absolute inset-0 pointer-events-none z-0" style={{ opacity: 0.06 }}>
         {[...Array(5)].map((_, i) => (
           <div key={i} className="absolute inset-x-0 flex flex-col items-center justify-center" style={{ height: '297mm', top: `${i * 297}mm` }}>
@@ -469,11 +468,11 @@ export function BillingManagement({
                      <div className="grid grid-cols-1 gap-4">
                        <div className="flex justify-between items-center">
                           <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">EXECUTION DATE:</span>
-                          <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.date} onChange={(val)=>updateField('date', val)} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" /></div>
+                          <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} displayFormat="dd/MM/yyyy" value={formData.date} onChange={(val)=>updateField('date', val)} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" /></div>
                        </div>
                        <div className="flex justify-between items-center">
                           <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">VALID UNTIL:</span>
-                          <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} value={formData.dueDate} onChange={(val)=>updateField('dueDate', val)} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" placeholder="IDENTIFY VALIDITY" /></div>
+                          <div className="w-64 flex justify-end"><DatePicker disabled={viewOnly} displayFormat="dd/MM/yyyy" value={formData.dueDate} onChange={(val)=>updateField('dueDate', val)} className="h-10 border-none bg-white font-black text-right shadow-sm rounded-none uppercase text-[11px]" placeholder="IDENTIFY VALIDITY" /></div>
                        </div>
                      </div>
                   </div>
@@ -553,18 +552,18 @@ export function BillingManagement({
                         <tr key={item.id} className="border-b border-slate-100 hover:bg-slate-50/50">
                           <td className="text-center py-6 border-r border-slate-100 text-[10px] font-black text-slate-300">{idx + 1}</td>
                           <td className="p-6 border-r border-slate-100">
-                             <div className="space-y-6">
+                             <div className="flex flex-col gap-3">
                                  <Select disabled={viewOnly} value={item.productId} onValueChange={(pId) => { const p = (products || []).find(x => x.id === pId); if (p) { handleUpdateItemField(idx, 'productId', pId); handleUpdateItemField(idx, 'description', p.name); handleUpdateItemField(idx, 'hsn', p.hsn); handleUpdateItemField(idx, 'price', p.saleRate); handleUpdateItemField(idx, 'gstRate', p.gstRate); handleUpdateItemField(idx, 'unit', p.uom || 'Nos'); } }}>
                                    <SelectTrigger className="border-none bg-slate-50 h-11 text-[11px] font-black uppercase rounded-none shadow-inner"><SelectValue placeholder="Identify Product Node..." /></SelectTrigger>
                                    <SelectContent className="rounded-none">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)}</SelectContent>
                                  </Select>
-                                 <div className="flex gap-4 items-start">
+                                 <Textarea readOnly={viewOnly} className="w-full min-h-[100px] bg-slate-50 border-none rounded-none text-[11px] font-medium" placeholder="Technical specifications & line item notes..." value={item.note || ''} onChange={(e)=>handleUpdateItemField(idx, 'note', e.target.value)} />
+                                 <div className="w-full">
                                   {item.imageUrl ? (
-                                    <div className="relative group shrink-0"><div className="h-24 w-24 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-cover" /></div>{!viewOnly && <button type="button" onClick={()=>handleUpdateItemField(idx, 'imageUrl', '')} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"><X className="h-3.5 w-3.5"/></button>}</div>
+                                    <div className="relative group w-fit"><div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-cover" /></div>{!viewOnly && <button type="button" onClick={()=>handleUpdateItemField(idx, 'imageUrl', '')} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"><X className="h-3.5 w-3.5"/></button>}</div>
                                   ) : (
-                                    <div className="relative"><input type="file" id={`upload-${idx}`} className="hidden" accept="image/*" onChange={(e)=>{ const file = e.target.files?.[0]; if (file && file.size < IMAGE_SIZE_LIMIT) { const r = new FileReader(); r.onloadend = () => handleUpdateItemField(idx, 'imageUrl', r.result as string); r.readAsDataURL(file); } }} />{!viewOnly && <label htmlFor={`upload-${idx}`} className="flex items-center gap-2 text-[9px] font-black uppercase text-primary cursor-pointer hover:text-primary/70"><ImageIcon className="h-4 w-4" /> Attach visual node</label>}</div>
+                                    <div className="relative"><input type="file" id={`upload-${idx}`} className="hidden" accept="image/*" onChange={(e)=>{ const file = e.target.files?.[0]; if (file && file.size < IMAGE_SIZE_LIMIT) { const r = new FileReader(); r.onloadend = () => handleUpdateItemField(idx, 'imageUrl', r.result as string); r.readAsDataURL(file); } }} />{!viewOnly && <label htmlFor={`upload-${idx}`} className="flex items-center gap-2 text-[9px] font-black uppercase text-primary cursor-pointer hover:bg-slate-100 transition-colors h-10 border-2 border-dashed border-slate-100 px-4 w-fit bg-slate-50/50"><ImageIcon className="h-4 w-4" /> Attach visual node</label>}</div>
                                   )}
-                                  <Textarea readOnly={viewOnly} className="flex-1 min-h-[100px] bg-slate-50 border-none rounded-none text-[11px] font-medium" placeholder="Technical specifications & notes..." value={item.note || ''} onChange={(e)=>handleUpdateItemField(idx, 'note', e.target.value)} />
                                 </div>
                              </div>
                           </td>
@@ -718,6 +717,7 @@ export function BillingManagement({
            </div>
         </DialogContent>
       </Dialog>
+      <QuotationPrintDocument formData={formData} uiSettings={uiSettings} />
     </div>
   );
 }

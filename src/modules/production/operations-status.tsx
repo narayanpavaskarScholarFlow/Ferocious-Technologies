@@ -157,23 +157,93 @@ export function OperationsStatus({
     const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
     const roomRef = doc(db, 'chat_rooms', roomId);
     const targetUser = users.find(u => u.id === targetUserId);
-    const roomData: ChatRoom = { id: roomId, name: targetUser?.name || 'Private Chat', type: 'private', participants: participants, lastMessage: text.substring(0, 50) + '...', lastMessageTime: new Date().toISOString() };
+    
+    if (!targetUser) {
+      console.warn(`[PROTOCOL_WARNING] Target identity ${targetUserId} not found in directory.`);
+      return;
+    }
+
+    const roomData: ChatRoom = { 
+      id: roomId, 
+      name: targetUser.name, 
+      type: 'private', 
+      participants: participants, 
+      lastMessage: subject, 
+      lastMessageTime: new Date().toISOString() 
+    };
+    
     setDocumentNonBlocking(roomRef, roomData, { merge: true });
+    
     const msgId = `MSG-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-    const message: ChatMessage = { id: msgId, roomId: roomId, senderId: currentUserData.id, senderName: currentUserData.name, text: text, timestamp: new Date().toISOString() };
+    const message: ChatMessage = { 
+      id: msgId, 
+      roomId: roomId, 
+      senderId: currentUserData.id, 
+      senderName: currentUserData.name, 
+      text: `SUBJECT: ${subject}\n\n${text}`, 
+      timestamp: new Date().toISOString() 
+    };
+    
     setDocumentNonBlocking(doc(db, `chat_rooms/${roomId}/messages`, msgId), message, { merge: true });
   };
 
-  const triggerAssignmentMessaging = async (oldOp: RoutingOperation, newOp: RoutingOperation) => {
-    if (!currentUserData || readOnly) return;
+  const triggerAssignmentMessaging = async (oldOp: RoutingOperation, newOp: RoutingOperation, sequenceIndex: number) => {
+    if (!currentUserData || readOnly || !orderData) return;
+
+    const woNumber = orderData.id;
+    const customerName = orderData.customer;
+    const opName = newOp.name;
+    const assignedBy = currentUserData.name;
+    const startDate = newOp.startDate ? format(parseISO(newOp.startDate), 'dd/MM/yyyy') : 'N/A';
+    const endDate = newOp.endDate ? format(parseISO(newOp.endDate), 'dd/MM/yyyy') : 'N/A';
+    const status = newOp.status || 'Yet To Start';
+    const remarks = newOp.remarks || 'No specific remarks provided.';
+
+    // REASSIGNMENT PROTOCOL
     if (oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
-      sendERPNotification(oldOp.responsiblePersonId, `Task Assignment Removed - ${oldOp.name}`, `You have been removed from the operation: ${oldOp.name} for Work Order #${orderData?.id}.`);
+      const targetUser = users.find(u => u.id === oldOp.responsiblePersonId);
+      if (targetUser) {
+        const subject = `TASK REASSIGNED - ${opName}`;
+        const body = `The operation previously assigned to you has been reassigned.
+
+WORK ORDER: ${woNumber}
+OPERATION: ${opName}
+NEW RESPONSIBLE RESOURCE: ${newOp.responsiblePersonName || 'Unassigned'}`.trim();
+        
+        sendERPNotification(oldOp.responsiblePersonId, subject, body);
+      }
     }
+
+    // NEW ASSIGNMENT PROTOCOL
     if (newOp.responsiblePersonId && newOp.responsiblePersonId !== oldOp.responsiblePersonId) {
-      const startDate = newOp.startDate ? format(parseISO(newOp.startDate), 'dd/MM/yyyy') : 'N/A';
-      const endDate = newOp.endDate ? format(parseISO(newOp.endDate), 'dd/MM/yyyy') : 'N/A';
-      const body = `MESSAGE TYPE: Task Assignment\nSUBJECT: New Operation Assigned - ${newOp.name}\n\nWork Order: ${orderData?.id}\nProject: ${orderData?.customer}\nOperation: ${newOp.name}\nPlanned: ${startDate} - ${endDate}`.trim();
-      sendERPNotification(newOp.responsiblePersonId, `New Operation Assigned - ${newOp.name}`, body);
+      const targetUser = users.find(u => u.id === newOp.responsiblePersonId);
+      if (targetUser) {
+        const subject = `NEW TASK ASSIGNED - ${opName}`;
+        const body = `You have been assigned a new operation.
+
+WORK ORDER: ${woNumber}
+CUSTOMER: ${customerName}
+OPERATION: ${opName}
+SEQUENCE: ${(sequenceIndex + 1).toString().padStart(2, '0')}
+ASSIGNED BY: ${assignedBy}
+
+PLANNED START: ${startDate}
+PLANNED COMPLETION: ${endDate}
+CURRENT STATUS: ${status}
+
+REMARKS:
+${remarks}
+
+Please review the assigned operation and follow the existing production workflow.`.trim();
+        
+        sendERPNotification(newOp.responsiblePersonId, subject, body);
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Messaging Protocol Failure",
+          description: "Selected resource does not have a linked ERP Messaging account."
+        });
+      }
     }
   };
 
@@ -222,7 +292,7 @@ export function OperationsStatus({
 
     const oldOp = { ...newRouting[idx] };
     if (updates.responsiblePersonId !== undefined && updates.responsiblePersonId !== oldOp.responsiblePersonId) {
-      triggerAssignmentMessaging(oldOp, opToUpdate);
+      triggerAssignmentMessaging(oldOp, opToUpdate, idx);
     }
     newRouting[idx] = opToUpdate;
     saveRouting(newRouting);

@@ -253,19 +253,6 @@ export function SidebarNav({
           ))}
         </div>
       </ScrollArea>
-
-      <div className="p-4 border-t border-white/5 bg-[#1E293B]">
-        <button 
-          onClick={() => onViewChange('settings')}
-          className={cn(
-            "w-full flex items-center gap-3 px-3 h-10 rounded-none text-slate-400 hover:text-white hover:bg-white/5 transition-colors",
-            isSlim && !isMobile && "justify-center"
-          )}
-        >
-          <Settings className="h-4 w-4 shrink-0" />
-          {(!isSlim || isMobile) && <span className="text-[11px] font-medium uppercase tracking-wider">Configuration</span>}
-        </button>
-      </div>
     </div>
   );
 }

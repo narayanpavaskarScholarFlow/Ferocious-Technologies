@@ -37,7 +37,9 @@ import {
   ImageIcon,
   FileSpreadsheet,
   RefreshCw,
-  History
+  History,
+  ShieldCheck,
+  AlertTriangle
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, NumberSeries, ProductMaster, BillingTemplate, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -371,6 +373,10 @@ export function BillingManagement({
     setIsRecordFormOpen(true);
   };
 
+  const updateField = (field: string, value: any) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
   const handleRevise = (original: BillingRecord) => {
     const baseNum = original.parentNumber || original.number;
     const revisions = (records || []).filter(r => r.parentNumber === baseNum || r.number === baseNum);
@@ -390,7 +396,6 @@ export function BillingManagement({
     setEditingRecordId(null);
     setViewOnly(false);
     setIsRecordFormOpen(true);
-    toast({ title: "Revision Matrix Active", description: "Line item discounts are now enabled." });
   };
 
   const isRevisionMode = useMemo(() => {
@@ -411,8 +416,12 @@ export function BillingManagement({
     }, 0);
   }, [formData.items, isRevisionMode, formData.type]);
 
+  const totalAdditionalCharges = useMemo(() => {
+    return (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+  }, [formData.transportationCharges, formData.packingCharges, formData.labourCharges]);
+
   const totalTaxLiability = useMemo(() => {
-    const additional = (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+    const additional = totalAdditionalCharges;
     const itemsTax = (formData.items || []).reduce((acc, i) => {
       const qty = Number(i.qty || 0);
       const rate = Number(i.price || 0);
@@ -426,15 +435,15 @@ export function BillingManagement({
       return acc + (taxable * (Number(i.gstRate || 0) / 100));
     }, 0);
     return itemsTax + (additional * 0.18);
-  }, [formData.items, formData.transportationCharges, formData.packingCharges, formData.labourCharges, isRevisionMode, formData.type]);
+  }, [formData.items, totalAdditionalCharges, isRevisionMode, formData.type]);
 
   const netMatrixValue = useMemo(() => {
-    let total = totalTaxableValueLineItems + totalTaxLiability + (Number(formData.transportationCharges) || 0) + (Number(formData.packingCharges) || 0) + (Number(formData.labourCharges) || 0);
+    let total = totalTaxableValueLineItems + totalTaxLiability + totalAdditionalCharges;
     total += (Number(formData.tcsAmount) || 0);
     total -= (Number(formData.discountTotal) || 0);
     if (formData.isRoundOffActive) return Math.round(total);
     return total;
-  }, [totalTaxableValueLineItems, totalTaxLiability, formData.transportationCharges, formData.packingCharges, formData.labourCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+  }, [totalTaxableValueLineItems, totalTaxLiability, totalAdditionalCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
   const handleUpdateItemField = (idx: number, field: keyof BillingLineItem, value: any) => {
     const newItems = [...(formData.items || [])];
@@ -633,7 +642,7 @@ export function BillingManagement({
                <Card className="bg-white border-slate-200 shadow-sm rounded-none overflow-hidden">
                   <table className="w-full text-left border-collapse table-fixed">
                     <thead>
-                      <tr className="bg-slate-900 border-b border-slate-800 text-[8px] font-black uppercase text-slate-400">
+                      <tr className="bg-[#1E293B] border-b border-slate-800 text-[8px] font-black uppercase text-slate-400">
                         <th style={{ width: '5%' }} className="py-4 px-2 text-center border-r border-white/5">SR.</th>
                         <th style={{ width: isRevisionMode && formData.type === 'quotation' ? '27%' : '35%' }} className="py-4 px-4 border-r border-white/5 text-white">IDENTITY PROTOCOL</th>
                         <th style={{ width: '10%' }} className="py-4 px-2 border-r border-white/5 text-center">HSN/SAC</th>

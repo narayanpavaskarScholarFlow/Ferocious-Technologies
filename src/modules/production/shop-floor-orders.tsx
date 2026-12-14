@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings } from '@/lib/types';
+import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings, Customer } from '@/lib/types';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { 
@@ -68,6 +68,7 @@ interface ShopFloorOrdersProps {
   initialSearch?: string;
   users?: SystemUser[];
   uiSettings?: UISettings;
+  customers?: Customer[];
 }
 
 export function ShopFloorOrders({ 
@@ -79,7 +80,8 @@ export function ShopFloorOrders({
   machines = [],
   initialSearch = '',
   users = [],
-  uiSettings
+  uiSettings,
+  customers = []
 }: ShopFloorOrdersProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -303,6 +305,13 @@ export function ShopFloorOrders({
       </div>
     );
   };
+
+  function format(date: Date, fmt: string) {
+    const d = date.getDate().toString().padStart(2, '0');
+    const m = (date.getMonth() + 1).toString().padStart(2, '0');
+    const y = date.getFullYear();
+    return fmt.replace('dd', d).replace('MM', m).replace('yyyy', y.toString());
+  }
 
   return (
     <div className="flex flex-col gap-6 md:gap-10 animate-in fade-in duration-1000">

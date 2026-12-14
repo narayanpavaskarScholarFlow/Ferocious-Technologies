@@ -1,11 +1,20 @@
-
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow full access for MVP prototyping
-    // In production, these should be locked down to authenticated users
+    // Message Inbox Privacy: Restrict access to chat rooms and messages based on participants and authenticated UID
+    match /chat_rooms/{roomId} {
+      allow read: if request.auth != null && request.auth.uid in resource.data.participants;
+      allow write: if request.auth != null;
+      
+      match /messages/{messageId} {
+        allow read: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.participants;
+        allow write: if request.auth != null;
+      }
+    }
+
+    // Default allow read/write for other collections (Inventory, Orders, etc.)
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if !request.path.startsWith(['databases', '(default)', 'documents', 'chat_rooms']);
     }
   }
 }

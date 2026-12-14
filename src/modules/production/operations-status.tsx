@@ -153,7 +153,6 @@ export function OperationsStatus({
   }, [orderData?.startDate, orderData?.endDate]);
 
   const sendERPNotification = async (targetUserId: string, subject: string, text: string) => {
-    // SECURITY GUARD: Ensure sender and target are valid nodes in the identity matrix
     if (!currentUserData || !db || readOnly) return;
     
     const targetUser = users.find(u => u.id === targetUserId);
@@ -171,7 +170,6 @@ export function OperationsStatus({
     const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
     const roomRef = doc(db, 'chat_rooms', roomId);
 
-    // Initialize/Update Room Metadata
     const roomData: ChatRoom = { 
       id: roomId, 
       name: `${currentUserData.name} <> ${targetUser.name}`, 
@@ -185,14 +183,13 @@ export function OperationsStatus({
     
     setDocumentNonBlocking(roomRef, roomData, { merge: true });
     
-    // Commit Message Node
     const msgId = `MSG-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
     const message: ChatMessage = { 
       id: msgId, 
       roomId: roomId, 
       senderId: senderId, 
       senderName: currentUserData.name, 
-      text: `SUBJECT: ${subject}\n\n${text}`, 
+      text: `${subject}\n\n${text}`, 
       timestamp: new Date().toISOString() 
     };
     
@@ -203,47 +200,22 @@ export function OperationsStatus({
     if (!currentUserData || readOnly || !orderData) return;
 
     const woNumber = orderData.id;
-    const customerName = orderData.customer;
     const opName = newOp.name;
-    const assignedBy = currentUserData.name;
-    const startDate = newOp.startDate ? format(parseISO(newOp.startDate), 'dd/MM/yyyy') : 'N/A';
-    const endDate = newOp.endDate ? format(parseISO(newOp.endDate), 'dd/MM/yyyy') : 'N/A';
-    const status = newOp.status || 'Yet To Start';
-    const remarks = newOp.remarks || 'No specific remarks provided.';
+    const assignedTo = newOp.responsiblePersonName || 'Unassigned';
+    const startDate = formatDateString(newOp.startDate);
+    const endDate = formatDateString(newOp.endDate);
 
-    // REASSIGNMENT PROTOCOL: Notify previous assignee
+    // CRITICAL: SIMPLIFIED MESSAGE FORMAT (5 FIELDS ONLY)
+    const text = `Task: ${opName}\n\nWork Order No: ${woNumber}\n\nAssigned To: ${assignedTo}\n\nStart Date: ${startDate}\n\nTarget Date: ${endDate}`;
+
+    // REASSIGNMENT PROTOCOL
     if (oldOp && oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
-      const subject = `TASK REASSIGNED - ${opName}`;
-      const body = `The operation previously assigned to you has been reassigned.
-
-WORK ORDER: ${woNumber}
-OPERATION: ${opName}
-NEW RESPONSIBLE RESOURCE: ${newOp.responsiblePersonName || 'Unassigned'}`.trim();
-      
-      sendERPNotification(oldOp.responsiblePersonId, subject, body);
+      sendERPNotification(oldOp.responsiblePersonId, 'TASK REASSIGNED', text);
     }
 
-    // NEW ASSIGNMENT PROTOCOL: Notify current assignee
+    // NEW ASSIGNMENT PROTOCOL
     if (newOp.responsiblePersonId && (!oldOp || newOp.responsiblePersonId !== oldOp.responsiblePersonId)) {
-      const subject = `NEW TASK ASSIGNED - ${opName}`;
-      const body = `You have been assigned a new production task.
-
-WORK ORDER: ${woNumber}
-CUSTOMER: ${customerName}
-OPERATION: ${opName}
-SEQUENCE: ${(sequenceIndex + 1).toString().padStart(2, '0')}
-ASSIGNED BY: ${assignedBy}
-
-PLANNED START: ${startDate}
-PLANNED COMPLETION: ${endDate}
-CURRENT STATUS: ${status}
-
-REMARKS:
-${remarks}
-
-Please review the assigned operation and follow the existing production workflow.`.trim();
-      
-      sendERPNotification(newOp.responsiblePersonId, subject, body);
+      sendERPNotification(newOp.responsiblePersonId, 'TASK ASSIGNED', text);
     }
   };
 
@@ -269,7 +241,6 @@ Please review the assigned operation and follow the existing production workflow
     const newRouting = [...operations];
     const opToUpdate = { ...newRouting[idx], ...updates };
 
-    // DATE BOUNDARY VALIDATION
     if (updates.startDate || updates.endDate) {
       const woStart = woBoundaries.start;
       const woEnd = woBoundaries.end;

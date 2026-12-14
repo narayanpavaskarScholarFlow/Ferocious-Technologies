@@ -55,8 +55,15 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
   const [roomSearch, setRoomSearch] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Firestore Queries
-  const roomsQuery = useMemoFirebase(() => collection(db, 'chat_rooms'), [db]);
+  // CRITICAL: Filter rooms where current authenticated identity is a participant
+  const roomsQuery = useMemoFirebase(() => {
+    if (!currentUser?.id) return null;
+    return query(
+      collection(db, 'chat_rooms'),
+      where('participants', 'array-contains', currentUser.id)
+    );
+  }, [db, currentUser?.id]);
+  
   const { data: allRooms } = useCollection<ChatRoom>(roomsQuery);
 
   const messagesQuery = useMemoFirebase(() => {
@@ -73,14 +80,13 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
     if (!allRooms) return [];
     return allRooms.filter(r => {
       const matchesSearch = r.name.toLowerCase().includes(roomSearch.toLowerCase());
-      const isParticipant = r.participants.includes(currentUser?.id || '');
       const matchesFilter = initialFilter === 'all' 
         ? (!r.isArchived)
         : initialFilter === 'important' ? r.isImportant : r.isArchived;
       
-      return matchesSearch && isParticipant && matchesFilter;
+      return matchesSearch && matchesFilter;
     });
-  }, [allRooms, roomSearch, currentUser?.id, initialFilter]);
+  }, [allRooms, roomSearch, initialFilter]);
 
   const activeRoom = useMemo(() => {
     return allRooms?.find(r => r.id === activeRoomId);
@@ -100,7 +106,6 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
       const otherUser = users.find(u => u.id === otherId);
       if (otherUser) return otherUser.name;
       
-      // FALLBACK: System Identities
       if (otherId === 'admin-master-node') return 'Master Admin';
       return room.name;
     }
@@ -121,7 +126,6 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
 
     setDocumentNonBlocking(doc(db, `chat_rooms/${activeRoomId}/messages`, message.id), message, { merge: true });
     
-    // Update last message in room
     setDocumentNonBlocking(doc(db, 'chat_rooms', activeRoomId), {
       lastMessage: messageInput,
       lastMessageTime: message.timestamp
@@ -156,7 +160,6 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
 
   return (
     <div className="flex h-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-border rounded-[2.5rem] overflow-hidden shadow-2xl animate-in fade-in duration-700">
-      {/* ROOMS SIDEBAR */}
       <div className="w-[380px] border-r border-slate-100 dark:border-border flex flex-col bg-slate-50/30 dark:bg-slate-900/10">
         <header className="p-8 space-y-6">
            <div className="flex justify-between items-center">
@@ -207,7 +210,6 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
         </ScrollArea>
       </div>
 
-      {/* CHAT INTERFACE */}
       <div className="flex-1 flex flex-col relative bg-white dark:bg-slate-950">
         {activeRoom ? (
           <>
@@ -243,10 +245,10 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
                            <span className="text-[8px] font-bold text-slate-300 uppercase">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                         </div>
                         <div className={cn(
-                          "max-w-[80%] p-6 rounded-[2rem] shadow-sm relative group",
+                          "max-w-[80%] p-6 rounded-[2rem] shadow-sm relative group whitespace-pre-wrap",
                           isMe ? "bg-[#001F3D] text-white rounded-tr-none" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-tl-none"
                         )}>
-                           <p className="text-sm font-medium leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                           <p className="text-sm font-medium leading-relaxed">{msg.text}</p>
                            {isMe && <div className="absolute -left-8 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity"><Check className="h-3 w-3 text-emerald-500" /></div>}
                         </div>
                       </div>

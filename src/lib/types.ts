@@ -328,6 +328,10 @@ export interface BillingRecord {
   revCharge?: 'Yes' | 'No';
   address?: string;
   shipTo?: string;
+  shipCity?: string;
+  shipState?: string;
+  shipPincode?: string;
+  shippingSameAsBilling?: boolean;
   distanceEWay?: string;
   challanNo?: string;
   challanDate?: string;

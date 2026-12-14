@@ -27,7 +27,8 @@ import {
   Sparkles,
   Link2,
   Cpu,
-  BrainCircuit
+  BrainCircuit,
+  Eye
 } from 'lucide-react';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem } from '@/lib/types';
@@ -46,6 +47,7 @@ interface OrderDetailsProps {
   orders: Order[];
   uiSettings: UISettings;
   billing?: BillingRecord[];
+  readOnly?: boolean;
 }
 
 const WORK_TYPES = [
@@ -71,7 +73,7 @@ const ORDER_STATUS_WORKFLOW = [
   "Delivered"
 ];
 
-export function OrderDetails({ orderId, prefilledData, onBack, customers, staff, onSave, orders, uiSettings, billing = [] }: OrderDetailsProps) {
+export function OrderDetails({ orderId, prefilledData, onBack, customers, staff, onSave, orders, uiSettings, billing = [], readOnly = false }: OrderDetailsProps) {
   const db = useFirestore();
   const { toast } = useToast();
   const isNew = !orderId;
@@ -169,6 +171,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   }, [orderId, prefilledData, orders, uiSettings]);
 
   const handleCommitOrder = async () => {
+    if (readOnly) return;
     if (!customer || !startDateStr || !endDateStr) {
       toast({
         variant: "destructive",
@@ -242,7 +245,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
           <div className="flex flex-col">
             <div className="flex items-center gap-2 mb-1">
               <h2 className="text-3xl font-display font-bold uppercase text-[#001F3D] tracking-tight leading-none">
-                {isNew ? 'Initialize Work Order' : 'Work Orders'}
+                {readOnly ? 'View Work Order' : isNew ? 'Initialize Work Order' : 'Work Orders'}
               </h2>
               <div className="h-2 w-2 rounded-full bg-accent animate-pulse-red" />
             </div>
@@ -256,15 +259,22 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
             className="flex-1 md:flex-none h-12 font-bold text-[10px] uppercase tracking-widest rounded-xl" 
             onClick={onBack}
           >
-            Discard Changes
+            {readOnly ? 'Close View' : 'Discard Changes'}
           </Button>
-          <Button 
-            type="button"
-            className="flex-1 md:flex-none bg-[#001F3D] hover:bg-black text-white gap-3 h-12 px-8 font-bold text-[10px] uppercase tracking-widest rounded-xl shadow-xl shadow-primary/20 transition-all" 
-            onClick={handleCommitOrder}
-          >
-            <Save className="h-4 w-4" /> {isNew ? 'Finalize Work Order' : 'Synchronize Identity'}
-          </Button>
+          {!readOnly && (
+            <Button 
+              type="button"
+              className="flex-1 md:flex-none bg-[#001F3D] hover:bg-black text-white gap-3 h-12 px-8 font-bold text-[10px] uppercase tracking-widest rounded-xl shadow-xl shadow-primary/20 transition-all" 
+              onClick={handleCommitOrder}
+            >
+              <Save className="h-4 w-4" /> {isNew ? 'Finalize Work Order' : 'Synchronize Identity'}
+            </Button>
+          )}
+          {readOnly && (
+            <div className="bg-slate-100 px-6 h-12 flex items-center gap-3 text-[#001F3D] font-bold text-[10px] uppercase tracking-widest rounded-xl">
+              <Eye className="h-4 w-4" /> Read-Only Node
+            </div>
+          )}
         </div>
       </div>
 
@@ -283,7 +293,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                   <Building2 className="h-3 w-3" /> Customer Master
                 </Label>
-                <Select value={customer} onValueChange={setCustomer}>
+                <Select disabled={readOnly} value={customer} onValueChange={setCustomer}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                     <SelectValue placeholder="Identify Account..." />
                   </SelectTrigger>
@@ -306,7 +316,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                   <Hammer className="h-3 w-3" /> Type of Work
                 </Label>
-                <Select value={typeOfWork} onValueChange={setTypeOfWork}>
+                <Select disabled={readOnly} value={typeOfWork} onValueChange={setTypeOfWork}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner">
                     <SelectValue placeholder="Identify work type..." />
                   </SelectTrigger>
@@ -323,6 +333,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   <CalendarIcon className="h-3 w-3" /> Execution Start
                 </Label>
                 <DatePicker 
+                  disabled={readOnly}
                   value={startDateStr}
                   onChange={setStartDateStr}
                   placeholder="SELECT START DATE"
@@ -335,6 +346,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   <CalendarIcon className="h-3.5 w-3.5 text-primary" /> Promised Delivery
                 </Label>
                 <DatePicker 
+                  disabled={readOnly}
                   value={endDateStr}
                   onChange={setEndDateStr}
                   placeholder="SELECT DELIVERY DATE"
@@ -361,6 +373,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Total Value Matrix</Label>
                   <div className="relative">
                     <Input 
+                      disabled={readOnly}
                       placeholder="0.00" 
                       className="h-16 bg-slate-50 border-none rounded-2xl font-display font-bold text-2xl text-[#001F3D] shadow-inner pl-12 focus-visible:ring-primary/20"
                       value={targetBudget}
@@ -374,7 +387,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                     <User className="h-3 w-3" /> Production Command Lead
                   </Label>
-                  <Select value={lead} onValueChange={setLead}>
+                  <Select disabled={readOnly} value={lead} onValueChange={setLead}>
                     <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                       <SelectValue placeholder="Assign Commander..." />
                     </SelectTrigger>
@@ -391,7 +404,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12 pt-6">
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Priority Protocol</Label>
-                <Select value={priority} onValueChange={(val: any) => setPriority(val)}>
+                <Select disabled={readOnly} value={priority} onValueChange={(val: any) => setPriority(val)}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                     <SelectValue />
                   </SelectTrigger>
@@ -404,7 +417,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
               </div>
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Operational State</Label>
-                <Select value={status} onValueChange={(val: any) => setStatus(val)}>
+                <Select disabled={readOnly} value={status} onValueChange={(val: any) => setStatus(val)}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                     <SelectValue />
                   </SelectTrigger>
@@ -462,9 +475,11 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
               </div>
             </div>
 
-            <Button variant="outline" type="button" className="w-full border-white/10 bg-white/5 text-white/40 hover:text-white hover:bg-white/10 gap-3 mt-12 text-[10px] font-bold uppercase tracking-widest h-14 rounded-2xl transition-all shadow-sm">
-              <Plus className="h-4 w-4" /> Add Custom Sub-Node
-            </Button>
+            {!readOnly && (
+              <Button variant="outline" type="button" className="w-full border-white/10 bg-white/5 text-white/40 hover:text-white hover:bg-white/10 gap-3 mt-12 text-[10px] font-bold uppercase tracking-widest h-14 rounded-2xl transition-all shadow-sm">
+                <Plus className="h-4 w-4" /> Add Custom Sub-Node
+              </Button>
+            )}
           </Card>
           
           <div className="p-6 bg-emerald-50 border border-emerald-100 rounded-3xl flex items-center gap-4 animate-in slide-in-from-right-2 duration-1000">

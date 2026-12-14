@@ -80,7 +80,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const [displayId, setDisplayId] = useState("");
   const [customer, setCustomer] = useState("");
   const [lead, setLead] = useState("");
-  const [priority, setPriority] = useState<'High' | 'Medium' | 'Low'>('Medium');
+  const [priority, setPriority] = useState<Order['priority']>('Medium');
   const [status, setStatus] = useState<Order['status']>('Planning');
   
   const [startDateStr, setStartDateStr] = useState("");
@@ -137,7 +137,12 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setCustomer(prefilledData.customer || "");
       setQuotationId(prefilledData.quotationNumber || "");
       setJobWorkId(prefilledData.jobWorkId || "");
-      setTargetBudget(prefilledData.targetBudget || "");
+      
+      // REQUIREMENT: 30% REDUCTION PROTOCOL FROM SOURCE QUOTATION
+      const sourceAmount = parseFloat(prefilledData.targetBudget || "0");
+      const workOrderAmount = (sourceAmount * 0.7).toFixed(2);
+      setTargetBudget(workOrderAmount);
+      
       setOrderItems(prefilledData.items || []);
       setLead("");
       setPriority("Medium");
@@ -412,6 +417,10 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                     <SelectItem value="High" className="text-xs font-bold uppercase text-red-600">Flash_Priority (Critical)</SelectItem>
                     <SelectItem value="Medium" className="text-xs font-bold uppercase">Standard_Protocol</SelectItem>
                     <SelectItem value="Low" className="text-xs font-bold uppercase">Backlog_Queue</SelectItem>
+                    <SelectItem value="1st Priority" className="text-xs font-bold uppercase">1st Priority</SelectItem>
+                    <SelectItem value="2nd Priority" className="text-xs font-bold uppercase">2nd Priority</SelectItem>
+                    <SelectItem value="3rd Priority" className="text-xs font-bold uppercase">3rd Priority</SelectItem>
+                    <SelectItem value="Very Important" className="text-xs font-bold uppercase">Very Important</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

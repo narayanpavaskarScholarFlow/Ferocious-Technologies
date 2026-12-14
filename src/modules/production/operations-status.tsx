@@ -28,7 +28,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Order, RoutingOperation, SystemUser, Machine, ChatRoom, ChatMessage, DropdownOption } from '@/lib/types';
 import { useFirestore, useDoc, setDocumentNonBlocking, useMemoFirebase, useCollection } from '@/firebase';
-import { doc, collection } from 'firebase/firestore';
+import { doc, collection, increment } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
 import { parseISO, isValid, isAfter, format, isBefore, startOfDay } from 'date-fns';
@@ -241,32 +241,48 @@ export function OperationsStatus({
       {orderData ? (
         <div className="space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <Card className="lg:col-span-8 p-10 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[3rem] relative overflow-hidden flex flex-col justify-between group">
+            <Card className="lg:col-span-8 p-7 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[2.5rem] relative overflow-hidden flex flex-col justify-between group">
               <div className="absolute inset-0 opacity-[0.03] group-hover:opacity-[0.05] pointer-events-none transition-opacity" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '60px 60px' }} />
               <div className="flex justify-between items-start relative z-10">
-                <div className="space-y-6">
-                   <div><Badge className="bg-primary/20 text-primary border-none text-[9px] font-black uppercase px-4 mb-3">Operational_Context_Active</Badge><h3 className="text-5xl font-display font-black tracking-tighter uppercase leading-none">#{orderData.id}</h3></div>
-                   <div className="grid grid-cols-2 gap-x-12 gap-y-3">
-                      <div className="flex items-center gap-3"><Building2 className="h-4 w-4 text-white/20" /><span className="text-[11px] font-bold text-white/60 uppercase">{orderData.customer}</span></div>
-                      <div className="flex items-center gap-3"><User className="h-4 w-4 text-white/20" /><span className="text-[11px] font-bold text-white/60 uppercase">{orderData.owner}</span></div>
-                      <div className="flex items-center gap-3"><CalendarDays className="h-4 w-4 text-white/20" /><span className="text-[10px] font-code font-bold text-white/40">{orderData.startDate} — {orderData.endDate}</span></div>
-                      <div className="flex items-center gap-3"><Rocket className="h-4 w-4 text-white/20" /><span className="text-[11px] font-bold text-white/60 uppercase">{orderData.typeOfWork}</span></div>
+                <div className="space-y-4">
+                   <div>
+                      <Badge className="bg-primary/20 text-primary border-none text-[9px] font-black uppercase px-4 mb-3">Operational_Context_Active</Badge>
+                      <h3 className="text-2xl font-display font-black tracking-tighter uppercase leading-none">#{orderData.id}</h3>
+                   </div>
+                   <div className="grid grid-cols-2 gap-x-8 gap-y-2">
+                      <div className="flex items-center gap-3"><Building2 className="h-4 w-4 text-white/20" /><span className="text-[13px] font-semibold text-white/60 uppercase">{orderData.customer}</span></div>
+                      <div className="flex items-center gap-3"><User className="h-4 w-4 text-white/20" /><span className="text-[12px] font-medium text-white/60 uppercase">{orderData.owner}</span></div>
+                      <div className="flex items-center gap-3"><CalendarDays className="h-4 w-4 text-white/20" /><span className="text-[12px] font-code font-bold text-white/40">{orderData.startDate} — {orderData.endDate}</span></div>
+                      <div className="flex items-center gap-3"><Rocket className="h-4 w-4 text-white/20" /><span className="text-[12px] font-bold text-white/60 uppercase">{orderData.typeOfWork}</span></div>
                    </div>
                 </div>
-                <div className="text-right"><p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em] mb-2">Aggregate Yield</p><div className="text-7xl font-display font-black text-primary tracking-tighter">{summary.progress}%</div></div>
+                <div className="text-right">
+                   <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em] mb-2">Aggregate Yield</p>
+                   <div className="text-5xl font-display font-black text-primary tracking-tighter">{summary.progress}%</div>
+                </div>
               </div>
-              <div className="mt-12 space-y-4 relative z-10"><div className="h-3 bg-white/5 rounded-full overflow-hidden p-[1px] shadow-inner"><div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_20px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} /></div></div>
+              <div className="mt-8 space-y-4 relative z-10">
+                 <div className="h-3 bg-white/5 rounded-full overflow-hidden p-[1px] shadow-inner">
+                    <div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_20px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} />
+                 </div>
+              </div>
             </Card>
-            <div className="lg:col-span-4 grid grid-cols-2 gap-4">
+
+            <div className="lg:col-span-4 grid grid-cols-2 gap-3">
                {[
                  { label: 'Total Nodes', val: summary.total, icon: LayoutGrid, color: 'text-blue-500', bg: 'bg-blue-50/50 dark:bg-blue-900/10' },
                  { label: 'Completed', val: summary.completed, icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-50/50 dark:bg-emerald-900/10' },
                  { label: 'Pending', val: summary.pending, icon: Clock, color: 'text-amber-500', bg: 'bg-amber-50/50 dark:bg-amber-900/10' },
                  { label: 'Delayed', val: summary.delayed, icon: AlertTriangle, color: 'text-rose-500', bg: 'bg-rose-50/50 dark:bg-rose-900/10' },
                ].map((item) => (
-                 <Card key={item.label} className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-3xl flex flex-col justify-between group hover:border-primary transition-all">
-                    <div className={cn("p-2.5 rounded-xl w-fit mb-4 transition-transform group-hover:scale-110 shadow-sm", item.bg, item.color)}><item.icon className="h-5 w-5" /></div>
-                    <div><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{item.label}</p><p className={cn("text-3xl font-display font-black mt-1", item.color)}>{item.val}</p></div>
+                 <Card key={item.label} className="p-5 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
+                    <div className={cn("p-2.5 rounded-xl w-fit mb-4 transition-transform group-hover:scale-110 shadow-sm", item.bg, item.color)}>
+                       <item.icon className="h-5 w-5" />
+                    </div>
+                    <div>
+                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{item.label}</p>
+                       <p className={cn("text-3xl font-display font-black mt-1", item.color)}>{item.val}</p>
+                    </div>
                  </Card>
                ))}
             </div>
@@ -296,25 +312,25 @@ export function OperationsStatus({
               <Table className="min-w-[1500px]">
                 <TableHeader className="bg-slate-50/80 dark:bg-card border-b border-slate-100 dark:border-border">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-7 w-20">Seq.</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400 w-[200px]">Operation Identity</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-5 w-16">Seq.</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 w-[180px]">Operation Identity</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-slate-400">Responsible Node</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-[300px]">Planned Matrix</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-20">Yield %</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-36">Status Node</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-[280px]">Planned Matrix</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-16">Yield %</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-32">Status Node</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-slate-400">Remarks</TableHead>
-                    <TableHead className="w-16"></TableHead>
+                    <TableHead className="w-14"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="bg-white dark:bg-card">
                   {operations.map((op, idx) => (
                     <TableRow key={op.id} className="h-24 border-b border-slate-50 dark:border-border hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-all group">
-                      <TableCell className="px-7">
+                      <TableCell className="px-5">
                         <span className="text-[13px] font-display font-black text-slate-200 group-hover:text-primary transition-colors">{(idx + 1).toString().padStart(2, '0')}</span>
                       </TableCell>
                       <TableCell className="px-1">
                         {readOnly ? (
-                          <span className="text-sm font-black uppercase text-slate-700 dark:text-white px-3">{op.name}</span>
+                          <span className="text-sm font-black uppercase text-slate-700 dark:text-white px-2">{op.name}</span>
                         ) : (
                           <Input 
                             className="h-10 border-none bg-transparent font-black text-sm uppercase text-[#001F3D] dark:text-white focus-visible:ring-primary/20" 
@@ -325,13 +341,13 @@ export function OperationsStatus({
                       </TableCell>
                       <TableCell className="px-1">
                          {readOnly ? (
-                           <div className="flex items-center gap-2 px-3">
+                           <div className="flex items-center gap-2 px-2">
                              <div className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-900 flex items-center justify-center text-[10px] font-black text-slate-400">{op.responsiblePersonName?.charAt(0) || '?'}</div>
                              <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">{op.responsiblePersonName || 'Unassigned'}</span>
                            </div>
                          ) : (
                            <Select value={op.responsiblePersonId} onValueChange={(val) => handleUpdateOp(idx, { responsiblePersonId: val, responsiblePersonName: users.find(u => u.id === val)?.name })}>
-                              <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-4 shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
+                              <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-3 shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
                               <SelectContent className="rounded-xl shadow-2xl">
                                 <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
                                 {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
@@ -347,10 +363,10 @@ export function OperationsStatus({
                             <span className="text-[10px] font-black font-code text-primary">{formatDateString(op.endDate)}</span>
                           </div>
                         ) : (
-                          <div className="flex gap-2 justify-center items-center p-1 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
-                            <DatePicker displayFormat="dd/MM/yyyy" value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
+                          <div className="flex gap-2 justify-center items-center p-0.5 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
+                            <DatePicker displayFormat="dd/MM/yyyy" value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-28 text-[9px] font-black border-none shadow-none bg-transparent" />
                             <div className="h-4 w-[1px] bg-slate-200 dark:bg-border" />
-                            <DatePicker displayFormat="dd/MM/yyyy" value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
+                            <DatePicker displayFormat="dd/MM/yyyy" value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-28 text-[9px] font-black border-none shadow-none bg-transparent" />
                           </div>
                         )}
                       </TableCell>
@@ -366,9 +382,9 @@ export function OperationsStatus({
                           />
                         )}
                       </TableCell>
-                      <TableCell className="text-center px-2">
+                      <TableCell className="text-center px-1">
                         {readOnly ? (
-                          <Badge className={cn("h-9 border-none rounded-xl text-[9px] font-black uppercase shadow-sm justify-center w-full max-w-[140px] mx-auto", STATUS_OPTIONS.find(o => o.label === op.status)?.color)}>{op.status}</Badge>
+                          <Badge className={cn("h-9 border-none rounded-xl text-[9px] font-black uppercase shadow-sm justify-center w-full max-w-[120px] mx-auto", STATUS_OPTIONS.find(o => o.label === op.status)?.color)}>{op.status}</Badge>
                         ) : (
                           <Select value={op.status} onValueChange={(val: any) => handleUpdateOp(idx, { status: val })}>
                             <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-md transition-all", STATUS_OPTIONS.find(o => o.label === op.status)?.color)}><SelectValue /></SelectTrigger>
@@ -378,12 +394,12 @@ export function OperationsStatus({
                       </TableCell>
                       <TableCell className="px-1">
                         {readOnly ? (
-                          <p className="text-[10px] font-medium text-slate-500 italic px-3 truncate max-w-[200px]">{op.remarks || '---'}</p>
+                          <p className="text-[10px] font-medium text-slate-500 italic px-2 truncate max-w-[180px]">{op.remarks || '---'}</p>
                         ) : (
-                          <Input className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-xs font-medium rounded-lg px-3 focus-visible:ring-primary/20" value={op.remarks || ''} onChange={(e) => handleUpdateOp(idx, { remarks: e.target.value })} placeholder="Add remarks..." />
+                          <Input className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-xs font-medium rounded-lg px-2 focus-visible:ring-primary/20" value={op.remarks || ''} onChange={(e) => handleUpdateOp(idx, { remarks: e.target.value })} placeholder="Add remarks..." />
                         )}
                       </TableCell>
-                      <TableCell className="text-right px-7">
+                      <TableCell className="text-right px-5">
                          {!readOnly && <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-200 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded-xl" onClick={() => saveRouting(operations.filter(o => o.id !== op.id))}><Trash2 className="h-5 w-5" /></Button>}
                       </TableCell>
                     </TableRow>

@@ -197,8 +197,7 @@ export function ShopFloorOrders({
       <div className="flex justify-between items-start">
         <div className="flex flex-col">
           <span 
-            className="text-lg font-display font-black text-primary cursor-pointer hover:underline"
-            onClick={() => setReadOnlyMatrixOrderId(order.id)}
+            className="text-lg font-display font-black text-primary"
           >
             #{order.id}
           </span>
@@ -400,8 +399,7 @@ export function ShopFloorOrders({
                 {filteredOrders.map((order) => (
                   <TableRow key={order.id} className="hover:bg-slate-50/50 h-24 border-slate-50 group transition-colors">
                     <TableCell 
-                      className="px-10 font-display font-bold text-lg text-primary cursor-pointer hover:underline"
-                      onClick={() => setReadOnlyMatrixOrderId(order.id)}
+                      className="px-10 font-display font-bold text-lg text-primary"
                     >
                       #{order.id}
                     </TableCell>
@@ -418,7 +416,7 @@ export function ShopFloorOrders({
                        <span className="text-[9px] font-code text-primary font-bold">{order.endDate}</span>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-col gap-3 cursor-pointer" onClick={() => onNavigateToOperations?.(order.id)}>
+                      <div className="flex flex-col gap-3">
                         <div className="flex justify-between items-end">
                           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Yield: {order.progress || 0}%</span>
                         </div>
@@ -562,7 +560,7 @@ export function ShopFloorOrders({
               {deleteStep === 2 && (
                 <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
                    <div className="space-y-3">
-                      <Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest ml-1">Identity Security Key (Password)</Label>
+                      <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Security Key (Password)</Label>
                       <div className="relative">
                         <Input 
                           type={showDeletePassword ? "text" : "password"} 

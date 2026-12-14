@@ -200,7 +200,6 @@ export function BillingManagement({
   const netTaxableValue = totalTaxableValueLineItems + totalAdditionalCharges;
 
   const totalTaxLiability = useMemo(() => {
-    // Applying standard GST (18%) on the combined net taxable value for total estimation in matrix
     return netTaxableValue * 0.18;
   }, [netTaxableValue]);
 
@@ -261,6 +260,61 @@ export function BillingManagement({
 
     toast({ title: "Ledger Matrix Synchronized" });
     setIsRecordFormOpen(false);
+  };
+
+  const handleFinalDelete = () => {
+    if (recordToDelete) {
+      onDeleteRecord(recordToDelete.id);
+      setIsDeleteDialogOpen(false);
+      setRecordToDelete(null);
+      toast({ title: "Record Node Purged", variant: "destructive" });
+    }
+  };
+
+  const handleConvert = (sourceRecord: BillingRecord, targetType: string) => {
+    const fy = getFinancialYear();
+    const seriesKey = `${targetType}_${fy}`;
+    const config = uiSettings.numberSeries?.[seriesKey] || { prefix: DOCUMENT_TYPES.find(t=>t.id===targetType)?.prefix || 'DOC', length: 3, currentNumber: 0 };
+    const generatedNumber = formatDocNumber(config.prefix, config.currentNumber + 1, config.length, fy);
+
+    const newRecord: BillingRecord = {
+      ...sourceRecord,
+      id: `REC-${Date.now()}`,
+      type: targetType,
+      number: generatedNumber,
+      date: new Date().toISOString().split('T')[0],
+      status: 'Draft',
+      quotationId: sourceRecord.number, // Permanent relationship node
+    };
+
+    setFormData(newRecord);
+    setEditingRecordId(null);
+    setIsRecordFormOpen(true);
+    toast({ title: "Matrix Conversion Initialized", description: `Source: ${sourceRecord.number}` });
+  };
+
+  const handleConvertPDF = async () => {
+    const element = document.getElementById('quotation-print-node');
+    if (!element) return;
+    
+    element.classList.remove('hidden');
+    
+    try {
+      const canvas = await html2canvas(element, { scale: 2 });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`${formData.number}_${formData.customerName}.pdf`);
+      toast({ title: "PDF Protocol Complete" });
+    } catch (error) {
+      console.error('PDF Error:', error);
+      toast({ variant: "destructive", title: "PDF Conversion Failure" });
+    } finally {
+      element.classList.add('hidden');
+    }
   };
 
   const handleAddItemNode = () => {
@@ -360,7 +414,7 @@ export function BillingManagement({
             <div className="space-y-6">
                <div className="flex items-center justify-between border-l-4 border-primary pl-4">
                   <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Technical Yield Matrix</h3>
-                  <Button variant="ghost" className="text-[10px] font-black uppercase gap-2 text-primary" onClick={handleAddItemNode}><Plus className="h-3 w-3"/> Append Product Node</Button>
+                  {!viewOnly && <Button variant="ghost" className="text-[10px] font-black uppercase gap-2 text-primary" onClick={handleAddItemNode}><Plus className="h-3.5 w-3.5"/> Append Product Node</Button>}
                </div>
                <Card className="bg-white border-slate-200 shadow-sm rounded-none overflow-hidden">
                   <table className="w-full text-left border-collapse">
@@ -402,14 +456,14 @@ export function BillingManagement({
                                   {item.imageUrl ? (
                                     <div className="relative group shrink-0">
                                       <div className="h-32 w-32 border-2 border-slate-100 overflow-hidden bg-white shadow-inner"><img src={item.imageUrl} alt="" className="h-full w-full object-cover" /></div>
-                                      <button onClick={()=>handleUpdateItemField(idx, 'imageUrl', '')} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"><X className="h-3 w-3"/></button>
+                                      {!viewOnly && <button onClick={()=>handleUpdateItemField(idx, 'imageUrl', '')} className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"><X className="h-3 w-3"/></button>}
                                     </div>
                                   ) : (
                                     <div className="relative">
                                       <input type="file" id={`upload-${idx}`} className="hidden" accept="image/*" onChange={(e)=>handleLineItemImageUpload(idx, e)} />
-                                      <label htmlFor={`upload-${idx}`} className="flex items-center gap-2 text-[9px] font-black uppercase text-primary cursor-pointer hover:text-primary/70 transition-colors">
+                                      {!viewOnly && <label htmlFor={`upload-${idx}`} className="flex items-center gap-2 text-[9px] font-black uppercase text-primary cursor-pointer hover:text-primary/70 transition-colors">
                                         <ImageIcon className="h-4 w-4" /> Attach visual node
-                                      </label>
+                                      </label>}
                                     </div>
                                   )}
                                   <Textarea readOnly={viewOnly} className="flex-1 min-h-[120px] bg-slate-50 border-none rounded-none text-[11px] font-medium" placeholder="Technical specifications & line item notes..." value={item.note || ''} onChange={(e)=>handleUpdateItemField(idx, 'note', e.target.value)} />
@@ -434,15 +488,15 @@ export function BillingManagement({
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                        <div className="space-y-2">
                           <Label className="text-[9px] font-black uppercase text-slate-400">Transport</Label>
-                          <Input type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.transportationCharges} onChange={(e)=>setFormData(prev => ({...prev, transportationCharges: Number(e.target.value)}))} />
+                          <Input readOnly={viewOnly} type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.transportationCharges} onChange={(e)=>setFormData(prev => ({...prev, transportationCharges: Number(e.target.value)}))} />
                        </div>
                        <div className="space-y-2">
                           <Label className="text-[9px] font-black uppercase text-slate-400">Packaging</Label>
-                          <Input type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.packingCharges} onChange={(e)=>setFormData(prev => ({...prev, packingCharges: Number(e.target.value)}))} />
+                          <Input readOnly={viewOnly} type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.packingCharges} onChange={(e)=>setFormData(prev => ({...prev, packingCharges: Number(e.target.value)}))} />
                        </div>
                        <div className="space-y-2">
                           <Label className="text-[9px] font-black uppercase text-slate-400">Labour / Service</Label>
-                          <Input type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.labourCharges} onChange={(e)=>setFormData(prev => ({...prev, labourCharges: Number(e.target.value)}))} />
+                          <Input readOnly={viewOnly} type="number" className="bg-slate-50 border-none h-10 font-bold" value={formData.labourCharges} onChange={(e)=>setFormData(prev => ({...prev, labourCharges: Number(e.target.value)}))} />
                        </div>
                     </div>
                   </Card>
@@ -521,7 +575,17 @@ export function BillingManagement({
                     <TableCell className="font-black uppercase text-[#001F3D]">{r.customerName}</TableCell>
                     <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
                     <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
-                    <TableCell className="text-right px-8"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56"><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem><DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase gap-3 py-3"><Receipt className="h-3.5 w-3.5" /> Convert to Invoice</DropdownMenuItem><DropdownMenuItem onSelect={() => { setRecordToDelete(r); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600"><Trash2 className="h-3.5 w-3.5" /> Purge</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
+                    <TableCell className="text-right px-8">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase gap-3 py-3"><Receipt className="h-3.5 w-3.5" /> Convert to Invoice</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600"><Trash2 className="h-3.5 w-3.5" /> Purge</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
                   </TableRow>
                 ))}</TableBody></Table></Card></TabsContent>
                 <TabsContent value="converted" className="m-0"><Card className="overflow-hidden border-none bg-white shadow-sm"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase">Source</TableHead><TableHead className="text-[9px] font-black uppercase">Customer</TableHead><TableHead className="text-[9px] font-black uppercase">Outcome</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{filteredRecords.map(r => (
@@ -548,7 +612,21 @@ export function BillingManagement({
         </div>
       )}
 
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}><DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none"><DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none"><Trash2 className="h-8 w-8" /><DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle></DialogHeader><div className="p-10 space-y-10 text-center"><p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p><div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button><Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button></div></div></DialogContent></Dialog>
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none">
+          <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
+            <Trash2 className="h-8 w-8" />
+            <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
+          </DialogHeader>
+          <div className="p-10 space-y-10 text-center">
+            <p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p>
+            <div className="flex gap-4">
+              <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
+              <Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -32,6 +32,7 @@ import {
   Zap,
   MoreVertical,
   Eye,
+  EyeOff,
   FileDown,
   Target,
   ImageIcon,
@@ -39,7 +40,8 @@ import {
   RefreshCw,
   History,
   ShieldCheck,
-  AlertTriangle
+  AlertTriangle,
+  Wallet
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, NumberSeries, ProductMaster, BillingTemplate, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -242,18 +244,25 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
         <div className="flex gap-6 mt-auto">
            <div className="w-[58%] space-y-4">
               <div className="border border-slate-200 p-6 bg-white space-y-4 h-fit"><div className="flex items-center gap-2 mb-2"><div className="w-0.5 h-3 bg-primary" /><h4 className="text-[8px] font-black uppercase text-[#001F3D] tracking-widest">COMMERCIAL TERMS</h4></div><div className="text-[8px] font-bold text-slate-700 leading-normal uppercase whitespace-pre-wrap">{formData.terms}</div></div>
-              <div className="border border-slate-200 p-6 bg-white space-y-4 h-fit"><div className="flex items-center gap-2 mb-2"><div className="w-0.5 h-3 bg-primary" /><h4 className="text-[8px] font-black uppercase text-[#001F3D] tracking-widest">SETTLEMENT & BANK DETAILS</h4></div><div className="grid grid-cols-2 gap-y-3 gap-x-6 text-[8px] font-bold text-slate-700 uppercase"><div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">Bank Name</span>{uiSettings.erpBankName || '---'}</div><div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">A/C Identifier</span>{uiSettings.erpBankAccountNumber || '---'}</div><div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">IFSC Protocol</span>{uiSettings.erpBankIFSC || '---'}</div></div></div>
+              <div className="border border-slate-200 p-6 bg-white space-y-4 h-fit">
+                <div className="flex items-center gap-2 mb-2"><div className="w-0.5 h-3 bg-primary" /><h4 className="text-[8px] font-black uppercase text-[#001F3D] tracking-widest">SETTLEMENT & BANK DETAILS</h4></div>
+                <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-[8px] font-bold text-slate-700 uppercase">
+                  <div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">Bank Name</span>{uiSettings.erpBankName || '---'}</div>
+                  <div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">A/C Identifier</span>{uiSettings.erpBankAccountNumber || '---'}</div>
+                  <div><span className="text-[6px] text-slate-400 block uppercase tracking-tighter mb-0.5">IFSC Protocol</span>{uiSettings.erpBankIFSC || '---'}</div>
+                </div>
+              </div>
            </div>
            <div className="w-[42%] flex flex-col gap-6">
-              <div className="bg-white text-[#001F3D] border border-slate-200 p-6 space-y-3 shadow-sm">
+              <div className="bg-[#1E293B] text-white p-6 space-y-3 shadow-sm border border-[#0F2745]">
                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Taxable Value</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
                 {Number(formData.transportationCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Transport</span><span>₹ {Number(formData.transportationCharges).toLocaleString()}</span></div>}
                 {Number(formData.packingCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Packaging</span><span>₹ {Number(formData.packingCharges).toLocaleString()}</span></div>}
                 {Number(formData.labourCharges) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Labour</span><span>₹ {Number(formData.labourCharges).toLocaleString()}</span></div>}
                 <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>GST Matrix</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
                 {Number(formData.discountTotal) > 0 && <div className="flex justify-between text-[8px] font-bold uppercase text-slate-400"><span>Cash Discount</span><span>₹ -{Number(formData.discountTotal).toLocaleString()}</span></div>}
-                <div className="bg-white p-4 -mx-6 my-2 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span><span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
-                <div className="pt-2 space-y-1"><p className="text-[6px] font-black text-slate-300 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p><p className="text-[7px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p></div>
+                <div className="bg-[#3B82F6] p-4 -mx-6 my-2 flex justify-between items-center text-white"><span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span><span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
+                <div className="pt-2 space-y-1"><p className="text-[6px] font-black text-slate-300 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p><p className="text-[7px] font-black uppercase text-white leading-tight">{numberToWords(netMatrixValue)}</p></div>
               </div>
               <div className="mt-auto pt-10 flex flex-col items-end text-right">
                 <div className="space-y-4">

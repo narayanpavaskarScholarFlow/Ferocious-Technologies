@@ -118,8 +118,8 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
               </div>
            </div>
            <div className="flex items-center gap-6">
-              <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-red-500" /><span className="text-[8px] font-bold text-slate-400 uppercase">Order Pending</span></div>
-              <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-emerald-500" /><span className="text-[8px] font-bold text-slate-400 uppercase">Order Created</span></div>
+              <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-[#DC2626]" /><span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Order Pending</span></div>
+              <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-[#16A34A]" /><span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Order Created</span></div>
            </div>
         </div>
         <div className="overflow-x-auto">
@@ -130,7 +130,7 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
                 <TableHead className="font-bold text-[10px] uppercase text-slate-400">Source Quotation</TableHead>
                 <TableHead className="font-bold text-[10px] uppercase text-slate-400">Identity Account</TableHead>
                 <TableHead className="font-bold text-[10px] uppercase text-center w-32">Status</TableHead>
-                <TableHead className="font-bold text-[10px] uppercase text-center w-40">Work Order</TableHead>
+                <TableHead className="font-bold text-[10px] uppercase text-center w-40">Work Order Status</TableHead>
                 <TableHead className="text-right px-10 w-24"></TableHead>
               </TableRow>
             </TableHeader>
@@ -152,13 +152,15 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
                        <Badge variant="outline" className="text-[8px] font-bold uppercase border-slate-200 text-slate-400">{jw.status}</Badge>
                     </TableCell>
                     <TableCell className="text-center">
-                       <Badge className={cn(
-                         "text-[9px] font-bold uppercase px-4 py-1.5 rounded-full border shadow-sm flex items-center justify-center gap-2 mx-auto w-fit",
-                         isOrdered ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-red-50 text-red-700 border-red-100"
-                       )}>
-                         <div className={cn("h-1.5 w-1.5 rounded-full", isOrdered ? "bg-emerald-500" : "bg-red-500 animate-pulse")} />
-                         Order - {isOrdered ? 'Green' : 'Red'}
-                       </Badge>
+                       <div className="flex justify-center">
+                          <div className={cn(
+                            "px-4 py-1.5 rounded-full border shadow-sm flex items-center justify-center gap-2 w-fit",
+                            isOrdered ? "bg-emerald-50 text-[#16A34A] border-emerald-100" : "bg-red-50 text-[#DC2626] border-red-100"
+                          )}>
+                             <div className={cn("h-1.5 w-1.5 rounded-full", isOrdered ? "bg-[#16A34A]" : "bg-[#DC2626] animate-pulse")} />
+                             <span className="text-[9px] font-bold uppercase tracking-widest">ORDER</span>
+                          </div>
+                       </div>
                     </TableCell>
                     <TableCell className="text-right px-10">
                        <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-all">
@@ -170,12 +172,14 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
                           >
                              <Eye className="h-5 w-5" />
                           </Button>
-                          <Button 
-                            className="h-10 px-6 bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[9px] tracking-widest rounded-xl shadow-xl flex gap-2"
-                            onClick={() => handleInitializeOrder(jw)}
-                          >
-                             Initialize Order <ChevronRight className="h-4 w-4" />
-                          </Button>
+                          {!isOrdered && (
+                            <Button 
+                              className="h-10 px-6 bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[9px] tracking-widest rounded-xl shadow-xl flex gap-2"
+                              onClick={() => handleInitializeOrder(jw)}
+                            >
+                               Initialize Order <ChevronRight className="h-4 w-4" />
+                            </Button>
+                          )}
                        </div>
                     </TableCell>
                   </TableRow>
@@ -263,7 +267,7 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
               
               <footer className="p-8 border-t border-slate-100 flex justify-end gap-4 bg-white/80 backdrop-blur-md">
                  <Button variant="ghost" className="h-12 px-10 rounded-xl font-bold uppercase text-[9px] text-slate-400" onClick={() => setSelectedQuotation(null)}>Close Viewer</Button>
-                 <Button className="h-12 px-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold uppercase text-[9px] shadow-xl flex gap-3" onClick={() => { const jw = selectedQuotation; setSelectedQuotation(null); handleInitializeOrder(jw); }}><Plus className="h-4 w-4" /> Initialize Order Node</Button>
+                 {!selectedQuotation.orderId && <Button className="h-12 px-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold uppercase text-[9px] shadow-xl flex gap-3" onClick={() => { const jw = selectedQuotation; setSelectedQuotation(null); handleInitializeOrder(jw); }}><Plus className="h-4 w-4" /> Initialize Order Node</Button>}
               </footer>
             </>
           )}

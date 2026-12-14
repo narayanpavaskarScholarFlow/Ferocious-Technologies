@@ -57,8 +57,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useFirestore, setDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { doc, collection, increment } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const DOCUMENT_TYPES = [
   { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
@@ -399,7 +399,7 @@ export function BillingManagement({
   };
 
   const isRevisionMode = useMemo(() => {
-    return !!formData.parentNumber || formData.number?.includes('-R');
+    return !!formData.parentNumber || (formData.number && formData.number.includes('-R'));
   }, [formData.parentNumber, formData.number]);
 
   const totalTaxableValueLineItems = useMemo(() => {
@@ -522,10 +522,33 @@ export function BillingManagement({
   };
 
   const handleCreateWorkOrder = (record: BillingRecord) => {
+    if (record.status !== 'Authorized' && record.status !== 'Approved') {
+      toast({
+        variant: "destructive",
+        title: "Protocol Interrupted",
+        description: "Only Authorized quotations can be transitioned to the manufacturing matrix."
+      });
+      return;
+    }
+
     const existingJW = (jobWorks || []).find(jw => jw.quotationId === record.id);
     if (existingJW) { onNavigateToJobWork?.(existingJW.id); return; }
+    
     const jwId = `JW-${Date.now()}`;
-    const newJW: JobWork = { id: jwId, quotationId: record.id, quotationNumber: record.number, customerName: record.customerName, customerId: record.customerId, items: record.items || [], amount: record.amount, date: record.date, status: 'Pending', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    const newJW: JobWork = { 
+      id: jwId, 
+      quotationId: record.id, 
+      quotationNumber: record.number, 
+      customerName: record.customerName, 
+      customerId: record.customerId, 
+      items: record.items || [], 
+      amount: record.amount, 
+      date: record.date, 
+      status: 'Pending', 
+      createdAt: new Date().toISOString(), 
+      updatedAt: new Date().toISOString() 
+    };
+    
     setDocumentNonBlocking(doc(db, 'job_work', jwId), newJW, { merge: true });
     onNavigateToJobWork?.(jwId);
   };
@@ -798,12 +821,9 @@ export function BillingManagement({
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handleRevise(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" /> REVISE</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Receipt className="h-3.5 w-3.5" /> Convert to Invoice</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleConvert(r, 'delivery_challan')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Truck className="h-3.5 w-3.5" /> Convert to Challan</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleConvert(r, 'proforma')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><FileCheck className="h-3.5 w-3.5" /> Convert to Proforma</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handleCreateWorkOrder(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Target className="h-3.5 w-3.5" /> Create Work Order</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Quotation</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> DELETE QUOTATION</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -818,7 +838,19 @@ export function BillingManagement({
                 <TableCell className="font-black text-[#001F3D] uppercase">{r.customerName}</TableCell>
                 <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
                 <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
-                <TableCell className="text-right px-8"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100"><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
+                <TableCell className="text-right px-8">
+                   <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                         <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                         <DropdownMenuSeparator />
+                         <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer">
+                            <Trash2 className="h-3.5 w-3.5" /> DELETE {r.type.replace('_', ' ').toUpperCase()}
+                         </DropdownMenuItem>
+                      </DropdownMenuContent>
+                   </DropdownMenu>
+                </TableCell>
               </TableRow>
             ))}</TableBody></Table></Card>
           )}
@@ -855,3 +887,4 @@ export function BillingManagement({
     </div>
   );
 }
+

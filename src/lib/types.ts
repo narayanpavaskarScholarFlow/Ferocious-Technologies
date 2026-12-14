@@ -85,6 +85,7 @@ export type ViewType =
   | 'settings'
   | 'smart-quote'
   | 'strategy-hub'
+  | 'job-work'
   | 'experience-studio'
   | 'business-planning'
   | 'dpr-generator'
@@ -142,6 +143,7 @@ export interface Order {
   poId?: string;
   quotationNumber?: string;
   quotationId?: string;
+  jobWorkId?: string;
   typeOfWork?: string;
   startDate: string;
   endDate: string;
@@ -154,6 +156,21 @@ export interface Order {
   routing?: RoutingOperation[];
   items?: BillingLineItem[];
   deliveredAt?: string;
+}
+
+export interface JobWork {
+  id: string;
+  quotationId: string;
+  quotationNumber: string;
+  customerName: string;
+  customerId: string;
+  items: BillingLineItem[];
+  amount: number;
+  date: string;
+  status: 'Pending' | 'In Progress' | 'Completed';
+  orderId?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface BillingLineItem {
@@ -194,7 +211,7 @@ export interface ProductMaster {
   status: 'Active' | 'Inactive';
   updatedAt: string;
   
-  // Business Info
+  // Business Unit
   businessUnit: 'Manufacturing' | 'Electricals';
   brand?: string;
   launchDate?: string;

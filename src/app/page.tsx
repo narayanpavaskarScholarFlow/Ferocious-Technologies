@@ -1,9 +1,8 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SidebarNav } from '@/components/sidebar-nav';
-import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster, AuditLog } from '@/lib/types';
+import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster, AuditLog, JobWork } from '@/lib/types';
 
 // COMMAND CENTER MODULES
 import { ShopFloorOverview } from '@/modules/command-center/shop-floor-overview';
@@ -50,6 +49,7 @@ import { ExperienceStudio } from '@/modules/administration/experience-studio';
 // STRATEGIC HUB MODULES
 import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
 import { LoanProjectHub } from '@/modules/strategic/loan-project-hub';
+import { JobWorkHub } from '@/modules/strategic/job-work-hub';
 
 import { LoginScreen } from '@/components/login-screen';
 import { Toaster } from '@/components/ui/toaster';
@@ -137,6 +137,7 @@ const VIEW_CONFIG: Record<ViewType | string, ViewMetadata> = {
   settings: { title: 'System Settings', category: 'Administration' },
   'smart-quote': { title: 'AI Quoting Assistant', category: 'Strategic Hub' },
   'strategy-hub': { title: 'Loan Project Hub', category: 'Strategic Hub' },
+  'job-work': { title: 'Job Work Matrix', category: 'Strategic Hub' },
 };
 
 function IndustrialERPInternal() {
@@ -167,6 +168,7 @@ function IndustrialERPInternal() {
   const assignmentsQuery = useMemoFirebase(() => collection(db, 'training_assignments'), [db]);
   const productsQuery = useMemoFirebase(() => collection(db, 'products'), [db]);
   const auditQuery = useMemoFirebase(() => query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(100)), [db]);
+  const jobWorksQuery = useMemoFirebase(() => collection(db, 'job_work'), [db]);
 
   const { data: orders } = useCollection<Order>(ordersQuery);
   const { data: customers } = useCollection<Customer>(customersQuery);
@@ -182,6 +184,7 @@ function IndustrialERPInternal() {
   const { data: assignments } = useCollection<TrainingAssignment>(assignmentsQuery);
   const { data: products } = useCollection<ProductMaster>(productsQuery);
   const { data: auditLogs } = useCollection<AuditLog>(auditQuery as any);
+  const { data: jobWorks } = useCollection<JobWork>(jobWorksQuery);
 
   const currentUserData = useMemo(() => {
     if (!currentUser || !usersData) return null;
@@ -364,9 +367,9 @@ function IndustrialERPInternal() {
                 {currentView === 'customer-master' && <CustomerOrders customers={customers || []} vendors={vendors || []} billing={billing || []} orders={orders || []} users={usersData || []} currentUser={currentUser} onSaveCustomer={handleSaveCustomer} onSaveVendor={handleSaveVendor} />}
                 {currentView === 'vendor-master' && <VendorManagement vendors={vendors || []} billing={billing || []} orders={orders || []} machines={machines || []} onSaveVendor={handleSaveVendor} />}
                 {currentView === 'product-master' && <ProductRegistry products={products || []} vendors={vendors || []} machines={machines || []} users={usersData || []} onSaveProduct={(p)=>setDocumentNonBlocking(doc(db,'products',p.id),p,{merge:true})} />}
-                {currentView === 'quotation' && <BillingManagement currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="quotation" onNavigateToWorkOrder={(data) => { setPrefilledWorkOrder(data); setCurrentView('order-details'); }} />}
-                {currentView === 'sale-invoice' && <BillingManagement currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="invoice" />}
-                {currentView === 'purchase-order' && <BillingManagement currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="purchase_order" />}
+                {currentView === 'quotation' && <BillingManagement jobWorks={jobWorks || []} onNavigateToJobWork={(id) => setCurrentView('job-work')} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="quotation" onNavigateToWorkOrder={(data) => { setPrefilledWorkOrder(data); setCurrentView('order-details'); }} />}
+                {currentView === 'sale-invoice' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="invoice" />}
+                {currentView === 'purchase-order' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="purchase_order" />}
                 {currentView === 'orders' && <ShopFloorOrders orders={orders || []} billing={billing || []} logs={logs || []} machines={machines || []} onNavigateToOrderDetails={(id) => { setSelectedOrderId(id); setCurrentView('order-details'); }} onNavigateToOperations={(id) => { setCurrentView('operations'); }} />}
                 {currentView === 'order-details' && <OrderDetails orderId={selectedOrderId} prefilledData={prefilledWorkOrder} orders={orders || []} customers={customers || []} staff={usersData || []} billing={billing || []} onBack={() => { setCurrentView('orders'); setPrefilledWorkOrder(null); }} onSave={(o) => { handleSaveOrder(o); setPrefilledWorkOrder(null); }} uiSettings={uiSettings} />}
                 {currentView === 'operations' && <OperationsStatus initialOrderId={selectedOrderId} orders={orders || []} users={usersData || []} machines={machines || []} currentUserData={currentUserData} />}
@@ -385,6 +388,7 @@ function IndustrialERPInternal() {
                 {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} auditLogs={auditLogs || []} />}
                 {currentView === 'smart-quote' && <SmartQuotingAssistant machines={machines || []} />}
                 {currentView === 'strategy-hub' && <LoanProjectHub />}
+                {currentView === 'job-work' && <JobWorkHub jobWorks={jobWorks || []} orders={orders || []} onNavigateToOrder={(data) => { setPrefilledWorkOrder(data); setCurrentView('order-details'); }} onBack={() => setCurrentView('overview')} />}
                 {['messages', 'messages-important', 'messages-archived'].includes(currentView) && <MessagingHub currentUser={currentUserData} users={usersData || []} initialFilter={currentView === 'messages' ? 'all' : currentView === 'messages-important' ? 'important' : 'archived'} />}
               </>
             )}

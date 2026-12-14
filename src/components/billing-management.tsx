@@ -13,7 +13,6 @@ import {
   Plus,
   ChevronRight,
   TrendingUp,
-  FileBox,
   LayoutGrid,
   X,
   Trash2,
@@ -96,7 +95,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, BarChart, Bar, Cell } from 'recharts';
 
 const DOCUMENT_TYPES = [
-  { id: 'quotation', label: 'QUOTATION', icon: FileBox, prefix: 'QT' },
+  { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
   { id: 'proforma', label: 'PROFORMA', icon: FileCheck, prefix: 'PFI' },
   { id: 'invoice', label: 'SALE INV', icon: FileText, prefix: 'INV' },
   { id: 'purchase_invoice', label: 'PUR INV', icon: ShoppingCart, prefix: 'PI' },

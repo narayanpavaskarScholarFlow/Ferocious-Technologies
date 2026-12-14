@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -88,6 +87,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const [poNumber, setPoNumber] = useState("");
   const [poId, setPoId] = useState("");
   const [quotationId, setQuotationId] = useState("");
+  const [jobWorkId, setJobWorkId] = useState("");
   const [typeOfWork, setTypeOfWork] = useState("");
   const [targetBudget, setTargetBudget] = useState("");
   const [orderItems, setOrderItems] = useState<BillingLineItem[]>([]);
@@ -108,6 +108,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         setPoNumber(existing.poNumber || "");
         setPoId(existing.poId || "");
         setQuotationId(existing.quotationId || "");
+        setJobWorkId(existing.jobWorkId || "");
         setTypeOfWork(existing.typeOfWork || "");
         setTargetBudget(existing.targetBudget || "");
         setOrderItems(existing.items || []);
@@ -133,6 +134,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setDisplayId(generatedId);
       setCustomer(prefilledData.customer || "");
       setQuotationId(prefilledData.quotationNumber || "");
+      setJobWorkId(prefilledData.jobWorkId || "");
       setTargetBudget(prefilledData.targetBudget || "");
       setOrderItems(prefilledData.items || []);
       setLead("");
@@ -159,28 +161,12 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setPoNumber("");
       setPoId("");
       setQuotationId("");
+      setJobWorkId("");
       setTypeOfWork("");
       setTargetBudget("");
       setOrderItems([]);
     }
   }, [orderId, prefilledData, orders, uiSettings]);
-
-  const handlePOConsumption = (selectedPOId: string) => {
-    const linkedPO = purchaseOrders.find(po => po.id === selectedPOId);
-    if (linkedPO) {
-      setPoId(linkedPO.id);
-      setPoNumber(linkedPO.number);
-      setCustomer(linkedPO.customerName);
-      setQuotationId(linkedPO.quotationId || "");
-      setTargetBudget(linkedPO.amount.toString());
-      setOrderItems(linkedPO.items || []);
-      
-      toast({
-        title: "Matrix Sync Active",
-        description: `Linked Customer PO #${linkedPO.number}. Identity and products mapped.`
-      });
-    }
-  };
 
   const handleCommitOrder = async () => {
     if (!customer || !startDateStr || !endDateStr) {
@@ -203,6 +189,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       poNumber: poNumber,
       poId: poId,
       quotationId: quotationId,
+      jobWorkId: jobWorkId,
       typeOfWork: typeOfWork,
       startDate: formatDate(startDateStr),
       endDate: formatDate(endDateStr),
@@ -230,6 +217,15 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     }
 
     onSave(orderToSave);
+
+    if (jobWorkId) {
+      updateDocumentNonBlocking(doc(db, 'job_work', jobWorkId), {
+        orderId: orderToSave.id,
+        status: 'In Progress',
+        updatedAt: new Date().toISOString()
+      });
+    }
+
     toast({
       title: isNew ? "Thread Synchronized" : "Identity Updated",
       description: `Work Order #${displayId} has been committed to the master ledger.`
@@ -281,29 +277,6 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">
-              <div className="space-y-3">
-                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
-                  <Link2 className="h-3 w-3" /> Link Customer PO
-                </Label>
-                <Select value={poId} onValueChange={handlePOConsumption}>
-                  <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code shadow-inner">
-                    <SelectValue placeholder="Select existing PO node..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                    <div className="px-2 py-2 text-[8px] font-bold text-slate-400 uppercase tracking-widest border-b mb-1">Customer PO Registry</div>
-                    {purchaseOrders.filter(po => po.id).map(po => (
-                      <SelectItem key={po.id} value={po.id} className="text-xs font-bold font-code py-3">
-                        {po.number} — {po.customerName}
-                      </SelectItem>
-                    ))}
-                    {purchaseOrders.length === 0 && (
-                      <div className="px-2 py-6 text-center text-[9px] text-slate-400 font-medium uppercase">No PO Nodes Discovered</div>
-                    )}
-                  </SelectContent>
-                </Select>
-                <p className="text-[8px] text-slate-400 font-medium italic mt-1 ml-1">* Linking auto-populates items & customer metadata.</p>
-              </div>
-
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                   <Building2 className="h-3 w-3" /> Customer Master
@@ -365,6 +338,13 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   placeholder="SELECT DELIVERY DATE"
                   className="h-12"
                 />
+              </div>
+
+              <div className="space-y-3">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
+                  <Link2 className="h-3 w-3" /> Job Work Matrix Node
+                </Label>
+                <Input value={jobWorkId || 'MANUAL_ENTRY'} readOnly className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code text-slate-400 opacity-60" />
               </div>
             </div>
 
@@ -501,4 +481,3 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     </div>
   );
 }
-

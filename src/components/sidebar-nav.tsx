@@ -237,7 +237,7 @@ export function SidebarNav({
                               {(!isSlim || isMobile) && <span className="text-[11px] font-medium tracking-wide truncate">{customTitles[item.id] || item.label}</span>}
                             </div>
                             {(item as any).badge && !isSlim && (
-                              <Badge className="bg-amber-500 text-[#001F3D] border-none text-[8px] font-black h-4 px-1.5 rounded-none">
+                              <Badge className="bg-amber-50 text-[#001F3D] border-none text-[8px] font-black h-4 px-1.5 rounded-none">
                                 {(item as any).badge}
                               </Badge>
                             )}

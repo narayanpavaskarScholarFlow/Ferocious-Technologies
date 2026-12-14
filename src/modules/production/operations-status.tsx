@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -219,7 +220,7 @@ export function OperationsStatus({
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 p-2 font-body">
+    <div className="space-y-6 animate-in fade-in duration-500 p-2 font-body">
       <header className="flex flex-col md:flex-row justify-between items-center gap-6">
         <div className="flex items-center gap-4">
           {readOnly && onBack && <Button variant="ghost" size="icon" onClick={onBack} className="h-10 w-10 text-slate-400 hover:bg-slate-100 rounded-xl mr-2"><ArrowLeft className="h-6 w-6" /></Button>}
@@ -239,32 +240,51 @@ export function OperationsStatus({
       </header>
 
       {orderData ? (
-        <div className="space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <Card className="lg:col-span-8 p-7 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[2.5rem] relative overflow-hidden flex flex-col justify-between group">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <Card className="lg:col-span-8 p-6 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[2rem] relative overflow-hidden flex flex-col justify-between group">
               <div className="absolute inset-0 opacity-[0.03] group-hover:opacity-[0.05] pointer-events-none transition-opacity" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '60px 60px' }} />
-              <div className="flex justify-between items-start relative z-10">
-                <div className="space-y-4">
-                   <div>
-                      <Badge className="bg-primary/20 text-primary border-none text-[9px] font-black uppercase px-4 mb-3">Operational_Context_Active</Badge>
-                      <h3 className="text-2xl font-display font-black tracking-tighter uppercase leading-none">#{orderData.id}</h3>
-                   </div>
-                   <div className="grid grid-cols-2 gap-x-8 gap-y-2">
-                      <div className="flex items-center gap-3"><Building2 className="h-4 w-4 text-white/20" /><span className="text-[13px] font-semibold text-white/60 uppercase">{orderData.customer}</span></div>
-                      <div className="flex items-center gap-3"><User className="h-4 w-4 text-white/20" /><span className="text-[12px] font-medium text-white/60 uppercase">{orderData.owner}</span></div>
-                      <div className="flex items-center gap-3"><CalendarDays className="h-4 w-4 text-white/20" /><span className="text-[12px] font-code font-bold text-white/40">{orderData.startDate} — {orderData.endDate}</span></div>
-                      <div className="flex items-center gap-3"><Rocket className="h-4 w-4 text-white/20" /><span className="text-[12px] font-bold text-white/60 uppercase">{orderData.typeOfWork}</span></div>
+              
+              <div className="relative z-10 flex flex-col h-full">
+                <div className="flex justify-between items-start mb-4">
+                  <div className="flex flex-col">
+                    <Badge className="w-fit bg-primary/20 text-primary border-none text-[8px] font-black uppercase px-2 py-0.5 mb-1.5">Operational_Context_Active</Badge>
+                    <h3 className="text-xl font-display font-black tracking-tighter uppercase leading-none text-white">#{orderData.id}</h3>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[8px] font-black text-white/30 uppercase tracking-[0.3em] mb-0.5">Aggregate Yield</p>
+                    <div className="text-4xl font-display font-black text-primary tracking-tighter leading-none">{summary.progress}%</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-10 gap-y-1.5 mt-auto pb-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2.5">
+                      <Building2 className="h-3.5 w-3.5 text-white/20" />
+                      <span className="text-[13px] font-bold text-white/80 uppercase truncate">{orderData.customer}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <CalendarDays className="h-3.5 w-3.5 text-white/20" />
+                      <span className="text-[12px] font-code font-bold text-white/40">{orderData.startDate} — {orderData.endDate}</span>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2.5">
+                      <User className="h-3.5 w-3.5 text-white/20" />
+                      <span className="text-[12px] font-medium text-white/60 uppercase truncate">{orderData.owner}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Rocket className="h-3.5 w-3.5 text-white/20" />
+                      <span className="text-[12px] font-medium text-white/60 uppercase truncate">{orderData.typeOfWork}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2 relative z-10">
+                   <div className="h-1.5 bg-white/5 rounded-full overflow-hidden p-[0.5px] shadow-inner">
+                      <div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_15px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} />
                    </div>
                 </div>
-                <div className="text-right">
-                   <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em] mb-2">Aggregate Yield</p>
-                   <div className="text-5xl font-display font-black text-primary tracking-tighter">{summary.progress}%</div>
-                </div>
-              </div>
-              <div className="mt-8 space-y-4 relative z-10">
-                 <div className="h-3 bg-white/5 rounded-full overflow-hidden p-[1px] shadow-inner">
-                    <div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_20px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} />
-                 </div>
               </div>
             </Card>
 
@@ -275,13 +295,13 @@ export function OperationsStatus({
                  { label: 'Pending', val: summary.pending, icon: Clock, color: 'text-amber-500', bg: 'bg-amber-50/50 dark:bg-amber-900/10' },
                  { label: 'Delayed', val: summary.delayed, icon: AlertTriangle, color: 'text-rose-500', bg: 'bg-rose-50/50 dark:bg-rose-900/10' },
                ].map((item) => (
-                 <Card key={item.label} className="p-5 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
-                    <div className={cn("p-2.5 rounded-xl w-fit mb-4 transition-transform group-hover:scale-110 shadow-sm", item.bg, item.color)}>
-                       <item.icon className="h-5 w-5" />
+                 <Card key={item.label} className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
+                    <div className={cn("p-2 rounded-xl w-fit transition-transform group-hover:scale-110 shadow-sm mb-2", item.bg, item.color)}>
+                       <item.icon className="h-4 w-4" />
                     </div>
                     <div>
-                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{item.label}</p>
-                       <p className={cn("text-3xl font-display font-black mt-1", item.color)}>{item.val}</p>
+                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest leading-none">{item.label}</p>
+                       <p className={cn("text-2xl font-display font-black mt-1 leading-none", item.color)}>{item.val}</p>
                     </div>
                  </Card>
                ))}

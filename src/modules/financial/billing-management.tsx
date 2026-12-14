@@ -41,7 +41,8 @@ import {
   ExternalLink,
   Wallet,
   Lock,
-  ShieldAlert
+  ShieldAlert,
+  Image as ImageIcon
 } from 'lucide-react';
 import { BillingRecord, Customer, ProductMaster, Vendor, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, NumberSeries, ProductMaster as ProductType, BillingTemplate, JobWork, Order } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -675,7 +676,7 @@ export function BillingManagement({
                 <div className="space-y-4 pl-4">
                   <div className="space-y-2">
                     <Label className="text-[9px] font-black uppercase text-slate-400">Identify Account</Label>
-                    <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { const c = customers.find(x => x.id === id); if (c) setFormData(prev => ({ ...prev, customerId: id, customerName: c.name, gstNumber: c.gstNumber, address: c.address, contactPerson: c.contactPerson, phoneNo: c.contactNumber, email: c.email, shipTo: c.shippingAddress || c.address })); }}>
+                    <Select disabled={viewOnly} value={formData.customerId} onValueChange={(id) => { const c = customers.find(x => x.id === id); if (c) setFormData(prev => ({ ...prev, customerId: id, customerName: c.name, gstNumber: c.gstNumber, address: c.address, contactPerson: c.contactPerson, phoneNo: c.contactNumber, email: c.email, shipTo: c.shippingAddress || c.address, shipCity: c.city, shipState: c.state, shipPincode: c.pincode })); }}>
                       <SelectTrigger className="h-11 bg-slate-50 border-none rounded-none font-bold uppercase text-[11px] shadow-inner"><SelectValue placeholder="Select Customer Master..." /></SelectTrigger>
                       <SelectContent className="rounded-none">{customers.filter(c => c.id).map(c => <SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase rounded-none">{c.name}</SelectItem>)}</SelectContent>
                     </Select>
@@ -706,11 +707,11 @@ export function BillingManagement({
                       <Label className="text-[9px] font-black uppercase text-slate-400">Shipping Node Address</Label>
                       {!viewOnly && <div className="flex items-center gap-3 bg-slate-50 px-3 py-1 border border-slate-100 rounded-none"><span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Same as Billing</span><Switch checked={formData.shippingSameAsBilling} onCheckedChange={(v) => setFormData(prev => ({ ...prev, shippingSameAsBilling: v, shipTo: v ? prev.address : prev.shipTo }))} className="scale-75" /></div>}
                    </div>
-                   <Textarea readOnly={viewOnly || formData.shippingSameAsBilling} className="min-h-[120px] bg-slate-50 border-none rounded-none text-xs font-medium uppercase" value={formData.shipTo} onChange={(e) => updateField('shipTo', e.target.value)} />
+                   <Textarea readOnly={viewOnly || formData.shippingSameAsBilling} className="min-h-[100px] bg-slate-50 border-none rounded-none text-xs font-medium uppercase" value={formData.shipTo} onChange={(e) => updateField('shipTo', e.target.value)} />
                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400">City</Label><Input readOnly={viewOnly || formData.shippingSameAsBilling} className="h-10 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={formData.shipCity} onChange={(e) => updateField('shipCity', e.target.value)} /></div>
                       <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400">State</Label><Input readOnly={viewOnly || formData.shippingSameAsBilling} className="h-10 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={formData.shipState} onChange={(e) => updateField('shipState', e.target.value)} /></div>
-                      <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400">PIN Code</Label><Input readOnly={viewOnly || formData.shippingSameAsBilling} className="h-10 bg-slate-50 border-none rounded-none text-xs font-bold uppercase" value={formData.shipPincode} onChange={(e) => updateField('shipPincode', e.target.value)} /></div>
+                      <div className="space-y-2"><Label className="text-[9px] font-black uppercase text-slate-400">PIN Code</Label><Input readOnly={viewOnly || formData.shippingSameAsBilling} className="h-10 bg-slate-50 border-none rounded-none text-xs font-bold font-code" value={formData.shipPincode} onChange={(e) => updateField('shipPincode', e.target.value)} /></div>
                    </div>
                 </div>
               </Card>

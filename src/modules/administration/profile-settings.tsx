@@ -87,6 +87,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
@@ -265,6 +266,10 @@ export function ProfileSettings({
     machineAccess: currentUserData?.machineAccess || [],
     approvalLimit: currentUserData?.approvalLimit || 0
   });
+
+  const categories = useMemo(() => {
+    return Array.from(new Set(ACCESS_NODES.map(n => n.category)));
+  }, []);
 
   useEffect(() => {
     if (currentUserData) {

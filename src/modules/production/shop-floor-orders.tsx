@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings, Customer } from '@/lib/types';
@@ -91,7 +91,6 @@ export function ShopFloorOrders({
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [breakupOrderId, setBreakupOrderId] = useState<string | null>(null);
   
-  // Actions states
   const [viewOrderId, setViewOrderId] = useState<string | null>(null);
   const [readOnlyMatrixOrderId, setReadOnlyMatrixOrderId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -107,9 +106,9 @@ export function ShopFloorOrders({
 
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
-      const matchesSearch = order.id.includes(searchTerm) || 
-                           order.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           order.poNumber?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = (order.id || '').includes(searchTerm) || 
+                           (order.customer || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           (order.poNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
       const isTerminal = order.status === 'Delivered';
       return matchesSearch && !isTerminal;
     });
@@ -168,6 +167,31 @@ export function ShopFloorOrders({
     setRecordToDelete(null);
   };
 
+  const handleEditClick = (id: string) => {
+    // Timeout buffer allows DropdownMenu to cleanup body locks before parent unmounts
+    setTimeout(() => {
+      onNavigateToOrderDetails?.(id);
+    }, 100);
+  };
+
+  const handleViewClick = (id: string) => {
+    setTimeout(() => {
+      setViewOrderId(id);
+    }, 100);
+  };
+
+  const handlePrintClick = (id: string) => {
+    setTimeout(() => {
+      setPrintOrderId(id);
+    }, 100);
+  };
+
+  const handleDeleteClick = (order: Order) => {
+    setTimeout(() => {
+      handleOpenDelete(order);
+    }, 100);
+  };
+
   const OrderCard = ({ order }: { order: Order }) => (
     <Card className="p-6 bg-white border-slate-200 rounded-3xl shadow-sm space-y-6">
       <div className="flex justify-between items-start">
@@ -215,11 +239,11 @@ export function ShopFloorOrders({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-              <DropdownMenuItem onClick={() => setViewOrderId(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Work Order</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onNavigateToOrderDetails?.(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setPrintOrderId(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-3.5 w-3.5" /> Print Work Order</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handleViewClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Work Order</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handleEditClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handlePrintClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-3.5 w-3.5" /> Print Work Order</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => handleOpenDelete(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handleDeleteClick(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -421,11 +445,11 @@ export function ShopFloorOrders({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                          <DropdownMenuItem onClick={() => setViewOrderId(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Work Order</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onNavigateToOrderDetails?.(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setPrintOrderId(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-3.5 w-3.5" /> Print Work Order</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleViewClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Work Order</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleEditClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handlePrintClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-3.5 w-3.5" /> Print Work Order</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => handleOpenDelete(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleDeleteClick(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -504,7 +528,15 @@ export function ShopFloorOrders({
       </Dialog>
 
       {/* SECURE DELETE DIALOG */}
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
+        setIsDeleteDialogOpen(open);
+        if (!open) {
+          setRecordToDelete(null);
+          setDeleteStep(1);
+          setPasswordAttempt('');
+          setShowDeletePassword(false);
+        }
+      }}>
         <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl animate-in zoom-in-95">
            <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
               {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}

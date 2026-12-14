@@ -27,7 +27,7 @@ import {
   Filter,
   PackageCheck
 } from 'lucide-react';
-import { BillingRecord, Customer, ProductMaster, WorkLogEntry, Vendor, Order, SystemUser, InventoryItem, PermissionLevel, UISettings } from '@/lib/types';
+import { BillingRecord, Customer, ProductMaster, WorkLogEntry, Vendor, Order, SystemUser, InventoryItem, PermissionLevel, UISettings, JobWork } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { BillingManagement } from '@/modules/financial/billing-management';
 
@@ -60,6 +60,9 @@ interface OperationalQuickLinksProps {
   onSaveRecord: (record: BillingRecord) => void;
   onDeleteRecord: (id: string) => void;
   uiSettings: UISettings;
+  onNavigateToWorkOrder?: (data: any) => void;
+  jobWorks: JobWork[];
+  onNavigateToJobWork?: (id: string) => void;
 }
 
 export function OperationalQuickLinks({ 
@@ -74,7 +77,10 @@ export function OperationalQuickLinks({
   permissions,
   onSaveRecord, 
   onDeleteRecord,
-  uiSettings
+  uiSettings,
+  onNavigateToWorkOrder,
+  jobWorks,
+  onNavigateToJobWork
 }: OperationalQuickLinksProps) {
   const [selectedDocType, setSelectedDocType] = useState<string | null>(null);
 
@@ -113,6 +119,9 @@ export function OperationalQuickLinks({
             onDeleteRecord={onDeleteRecord} 
             uiSettings={uiSettings}
             initialTab={selectedDocType} 
+            jobWorks={jobWorks}
+            onNavigateToJobWork={onNavigateToJobWork}
+            onNavigateToWorkOrder={onNavigateToWorkOrder}
           />
         </div>
       </div>

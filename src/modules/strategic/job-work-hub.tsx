@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -36,17 +36,25 @@ interface JobWorkHubProps {
   orders: Order[];
   onNavigateToOrder: (data: any) => void;
   onBack: () => void;
+  initialSelectedId?: string | null;
 }
 
-export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobWorkHubProps) {
+export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack, initialSelectedId }: JobWorkHubProps) {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedQuotation, setSelectedQuotation] = useState<JobWork | null>(null);
 
+  useEffect(() => {
+    if (initialSelectedId) {
+      const found = jobWorks.find(jw => jw.id === initialSelectedId);
+      if (found) setSelectedQuotation(found);
+    }
+  }, [initialSelectedId, jobWorks]);
+
   const filteredJW = useMemo(() => {
     return jobWorks.filter(jw => 
-      jw.quotationNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      jw.customerName.toLowerCase().includes(searchTerm.toLowerCase())
+      (jw.quotationNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (jw.customerName || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [jobWorks, searchTerm]);
 
@@ -69,7 +77,7 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
       quotationNumber: jw.quotationNumber,
       jobWorkId: jw.id,
       items: jw.items,
-      targetBudget: jw.amount.toString()
+      targetBudget: (jw.amount || 0).toString()
     });
     
     toast({
@@ -230,7 +238,7 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
                           </div>
                           <div className="space-y-1">
                              <span className="text-[9px] font-bold text-slate-400 uppercase">Commercial Value</span>
-                             <p className="text-sm font-display font-black text-[#001F3D]">₹ {selectedQuotation.amount.toLocaleString()}</p>
+                             <p className="text-sm font-display font-black text-[#001F3D]">₹ {(selectedQuotation.amount || 0).toLocaleString()}</p>
                           </div>
                        </div>
                     </Card>
@@ -243,7 +251,7 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack }: JobW
                                 <TableRow><TableHead className="text-white py-4 px-6 text-[8px] uppercase">Identity</TableHead><TableHead className="text-white text-center text-[8px] uppercase">HSN</TableHead><TableHead className="text-white text-center text-[8px] uppercase">Qty</TableHead><TableHead className="text-white text-center text-[8px] uppercase">UOM</TableHead></TableRow>
                              </TableHeader>
                              <TableBody>
-                                {selectedQuotation.items.map((item, idx) => (
+                                {(selectedQuotation.items || []).map((item, idx) => (
                                   <TableRow key={idx}>
                                      <TableCell className="px-6 font-bold text-xs uppercase text-[#001F3D] py-5">{item.description}</TableCell>
                                      <TableCell className="text-center font-code text-[10px]">{item.hsn}</TableCell>

@@ -556,7 +556,7 @@ export function BillingManagement({
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700 font-body">
       {isRecordFormOpen ? (
-        <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body print:hidden">
+        <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body">
           <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
             <div className="flex items-center gap-4">
               <button type="button" onClick={() => { setIsRecordFormOpen(false); setEditingRecordId(null); }} className="text-white hover:bg-white/10 h-10 w-10 flex items-center justify-center transition-all">
@@ -887,4 +887,3 @@ export function BillingManagement({
     </div>
   );
 }
-

@@ -28,7 +28,7 @@ import {
   TrendingDown,
   Target
 } from 'lucide-react';
-import { BillingRecord, Customer, ProductMaster, Vendor, SystemUser, PermissionLevel, UISettings } from '@/lib/types';
+import { BillingRecord, Customer, ProductMaster, Vendor, SystemUser, PermissionLevel, UISettings, JobWork } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { BillingManagement } from '@/modules/financial/billing-management';
 import { format, startOfMonth, endOfMonth, isWithinInterval, parseISO } from 'date-fns';
@@ -53,6 +53,8 @@ interface FinancialHubProps {
   uiSettings: UISettings;
   users: SystemUser[];
   permissions: Record<string, PermissionLevel>;
+  jobWorks: JobWork[];
+  onNavigateToJobWork?: (id: string) => void;
 }
 
 const QUICK_LINKS = [
@@ -72,7 +74,7 @@ const QUICK_LINKS = [
 ];
 
 export function FinancialHub({ 
-  currentUser, customers, vendors, records, products, onSaveRecord, onDeleteRecord, uiSettings, users, permissions 
+  currentUser, customers, vendors, records, products, onSaveRecord, onDeleteRecord, uiSettings, users, permissions, jobWorks, onNavigateToJobWork
 }: FinancialHubProps) {
   const [activeMode, setActiveMode] = useState<'Analytics' | 'Quick Links'>('Analytics');
   const [selectedDocType, setSelectedDocType] = useState<string | null>(null);
@@ -163,6 +165,8 @@ export function FinancialHub({
                users={users}
                permissions={permissions}
                initialTab={selectedDocType} 
+               jobWorks={jobWorks}
+               onNavigateToJobWork={onNavigateToJobWork}
              />
            </div>
         </div>

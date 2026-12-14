@@ -236,9 +236,9 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     <div className="space-y-8 max-w-[1300px] mx-auto pb-20 animate-in fade-in slide-in-from-bottom-2 duration-700">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 px-2">
         <div className="flex items-center gap-5">
-          <Button variant="ghost" size="icon" onClick={onBack} className="h-12 w-12 text-slate-400 hover:bg-slate-100 rounded-2xl">
+          <button type="button" onClick={onBack} className="h-12 w-12 text-slate-400 hover:bg-slate-100 rounded-2xl flex items-center justify-center transition-all">
             <ChevronLeft className="h-7 w-7" />
-          </Button>
+          </button>
           <div className="flex flex-col">
             <div className="flex items-center gap-2 mb-1">
               <h2 className="text-3xl font-display font-bold uppercase text-[#001F3D] tracking-tight leading-none">
@@ -252,12 +252,14 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         <div className="flex items-center gap-4 w-full md:w-auto">
           <Button 
             variant="ghost"
+            type="button"
             className="flex-1 md:flex-none h-12 font-bold text-[10px] uppercase tracking-widest rounded-xl" 
             onClick={onBack}
           >
             Discard Changes
           </Button>
           <Button 
+            type="button"
             className="flex-1 md:flex-none bg-[#001F3D] hover:bg-black text-white gap-3 h-12 px-8 font-bold text-[10px] uppercase tracking-widest rounded-xl shadow-xl shadow-primary/20 transition-all" 
             onClick={handleCommitOrder}
           >
@@ -460,7 +462,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
               </div>
             </div>
 
-            <Button variant="outline" className="w-full border-white/10 bg-white/5 text-white/40 hover:text-white hover:bg-white/10 gap-3 mt-12 text-[10px] font-bold uppercase tracking-widest h-14 rounded-2xl transition-all shadow-sm">
+            <Button variant="outline" type="button" className="w-full border-white/10 bg-white/5 text-white/40 hover:text-white hover:bg-white/10 gap-3 mt-12 text-[10px] font-bold uppercase tracking-widest h-14 rounded-2xl transition-all shadow-sm">
               <Plus className="h-4 w-4" /> Add Custom Sub-Node
             </Button>
           </Card>

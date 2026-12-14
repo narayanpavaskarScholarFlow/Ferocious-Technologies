@@ -33,6 +33,28 @@ import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
 import { parseISO, isValid, isAfter, format, isBefore, startOfDay } from 'date-fns';
 
+const INITIAL_STEPS = [
+  "DFM Analysis",
+  "Concept Design",
+  "3D Modelling",
+  "Design Review",
+  "Customer Review",
+  "Design Revision",
+  "Final Design Release",
+  "Raw Material Procurement",
+  "Pre-machining", 
+  "CNC Turning", 
+  "VMC Milling", 
+  "Heat Treatment", 
+  "1st Grinding", 
+  "2nd Grinding", 
+  "Hard Part Milling", 
+  "EDM / WEDM", 
+  "Quality Control (QC)", 
+  "Assembly",
+  "Packaging & Release"
+];
+
 const STATUS_OPTIONS = [
   { label: "Yet To Start", color: "text-slate-500 bg-slate-100 border-slate-200" },
   { label: "In Progress", color: "text-blue-600 bg-blue-50 border-blue-200" },
@@ -156,7 +178,6 @@ export function OperationsStatus({
     const newRouting = [...operations];
     const opToUpdate = { ...newRouting[idx], ...updates };
 
-    // REQUIREMENT 01: PLANNED MATRIX DATE RESTRICTION
     if (updates.startDate || updates.endDate) {
       const woStart = parseOrderDate(orderData?.startDate);
       const woEnd = parseOrderDate(orderData?.endDate);
@@ -272,7 +293,6 @@ export function OperationsStatus({
             </div>
 
             <div className="overflow-x-auto">
-              {/* REQUIREMENT 02: REDUCE HORIZONTAL GAPS BY ~30% (px-10 -> px-7, gap-x-12 -> gap-x-8 etc) */}
               <Table className="min-w-[1500px]">
                 <TableHeader className="bg-slate-50/80 dark:bg-card border-b border-slate-100 dark:border-border">
                   <TableRow className="hover:bg-transparent">

@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Order, BillingRecord, WorkLogEntry, Machine } from '@/lib/types';
@@ -29,12 +29,26 @@ interface ShopFloorOrdersProps {
   billing?: BillingRecord[];
   logs?: WorkLogEntry[];
   machines?: Machine[];
+  initialSearch?: string;
 }
 
-export function ShopFloorOrders({ orders, onNavigateToOperations, onNavigateToOrderDetails, billing = [], logs = [], machines = [] }: ShopFloorOrdersProps) {
+export function ShopFloorOrders({ 
+  orders, 
+  onNavigateToOperations, 
+  onNavigateToOrderDetails, 
+  billing = [], 
+  logs = [], 
+  machines = [],
+  initialSearch = ''
+}: ShopFloorOrdersProps) {
   const isMobile = useIsMobile();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [breakupOrderId, setBreakupOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Protocol Sync: Update local search node if external navigation target changes
+    setSearchTerm(initialSearch);
+  }, [initialSearch]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
@@ -174,7 +188,7 @@ export function ShopFloorOrders({ orders, onNavigateToOperations, onNavigateToOr
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-6 px-10">WO Node</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400">Customer</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400 hidden xl:table-cell">Linked PO</TableHead>
-                  <TableHead className="font-bold text-[10px] uppercase text-slate-400 text-center w-32 hidden md:table-cell">Timeline</TableHead>
+                  <TableHead className="font-bold text-[10px] uppercase text-center w-32 hidden md:table-cell">Timeline</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400 min-w-[160px]">Velocity</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-center w-32 hidden xl:table-cell">Expenses</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-center w-32">Status</TableHead>

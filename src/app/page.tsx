@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -154,6 +155,7 @@ function IndustrialERPInternal() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   
   const [prefilledWorkOrder, setPrefilledWorkOrder] = useState<any>(null);
+  const [orderSearchTerm, setOrderSearchTerm] = useState('');
 
   const ordersQuery = useMemoFirebase(() => collection(db, 'orders'), [db]);
   const customersQuery = useMemoFirebase(() => collection(db, 'customers'), [db]);
@@ -268,6 +270,28 @@ function IndustrialERPInternal() {
     addAuditEntry('IDENTITY_REVOKE', `Terminated access node for identity: ${id}`);
   }, [db, addAuditEntry]);
 
+  const handleNavigateToWorkOrder = useCallback((data: any) => {
+    if (data.id && !data.items) {
+      // Exploration Protocol: View existing order in Master Ledger
+      setOrderSearchTerm(data.id);
+      setCurrentView('orders');
+    } else {
+      // Initialization Protocol: Prefill for new order creation
+      setOrderSearchTerm('');
+      setPrefilledWorkOrder(data);
+      setCurrentView('order-details');
+    }
+  }, []);
+
+  const handleViewChange = useCallback((v: ViewType) => {
+    setCurrentView(v);
+    setIsMobileMenuOpen(false);
+    // Logic: Clear contextual search protocol when transitioning via Sidebar/Direct
+    if (v !== 'orders') {
+      setOrderSearchTerm('');
+    }
+  }, []);
+
   useEffect(() => {
     setMounted(true);
     const saved = localStorage.getItem('jayasimha_user');
@@ -291,7 +315,7 @@ function IndustrialERPInternal() {
       <div className={cn("hidden lg:block shrink-0 transition-all duration-300 no-print", uiSettings.sidebarMode === 'slim' ? "w-20" : "w-64")}>
         <SidebarNav 
           currentView={currentView} 
-          onViewChange={setCurrentView} 
+          onViewChange={handleViewChange} 
           permissions={permissions} 
           isSlim={uiSettings.sidebarMode === 'slim'}
           userRole={currentUserData?.role}
@@ -312,7 +336,7 @@ function IndustrialERPInternal() {
                 <SheetContent side="left" className="p-0 border-none w-72 bg-[#1E293B]">
                   <SidebarNav 
                     currentView={currentView} 
-                    onViewChange={(v) => { setCurrentView(v); setIsMobileMenuOpen(false); }} 
+                    onViewChange={handleViewChange} 
                     permissions={permissions} 
                     userRole={currentUserData?.role}
                     brandLogo={uiSettings.brandLogo}
@@ -347,7 +371,7 @@ function IndustrialERPInternal() {
                    </Avatar>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 p-1 rounded-none shadow-2xl border-slate-100 dark:border-border">
-                   <DropdownMenuItem onClick={() => setCurrentView('settings')} className="text-xs gap-2 rounded-none"><User className="h-3.5 w-3.5" /> Profile Settings</DropdownMenuItem>
+                   <DropdownMenuItem onClick={() => handleViewChange('settings')} className="text-xs gap-2 rounded-none"><User className="h-3.5 w-3.5" /> Profile Settings</DropdownMenuItem>
                    <DropdownMenuSeparator />
                    <DropdownMenuItem onClick={handleLogout} className="text-xs gap-2 text-red-600 rounded-none"><LogOut className="h-3.5 w-3.5" /> Sign Out</DropdownMenuItem>
                 </DropdownMenuContent>
@@ -364,32 +388,32 @@ function IndustrialERPInternal() {
                 {currentView === 'sqcdp' && <ShopFloorSQCDP orders={orders || []} reports={reports || []} logs={logs || []} users={usersData || []} assignments={assignments || []} />}
                 {currentView === 'activity' && <ActivityFeed orders={orders || []} billing={billing || []} reports={reports || []} assignments={assignments || []} users={usersData || []} logs={logs || []} leaves={leaves || []} currentUser={currentUser} />}
                 {currentView === 'institutional-intelligence' && <InstitutionalIntelligence records={billing || []} customers={customers || []} orders={orders || []} logs={logs || []} />}
-                {currentView === 'operational-quick-links' && <OperationalQuickLinks currentUser={currentUser} customers={customers || []} vendors={vendors || []} records={billing || []} orders={orders || []} users={usersData || []} inventory={inventory || []} products={products || []} permissions={permissions} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} onNavigateToWorkOrder={(data) => { setPrefilledWorkOrder(data); setCurrentView('order-details'); }} jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); setCurrentView('job-work'); }} />}
+                {currentView === 'operational-quick-links' && <OperationalQuickLinks currentUser={currentUser} customers={customers || []} vendors={vendors || []} records={billing || []} orders={orders || []} users={usersData || []} inventory={inventory || []} products={products || []} permissions={permissions} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} onNavigateToWorkOrder={handleNavigateToWorkOrder} jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} />}
                 {currentView === 'customer-master' && <CustomerOrders customers={customers || []} vendors={vendors || []} billing={billing || []} orders={orders || []} users={usersData || []} currentUser={currentUser} onSaveCustomer={handleSaveCustomer} onSaveVendor={handleSaveVendor} />}
                 {currentView === 'vendor-master' && <VendorManagement vendors={vendors || []} billing={billing || []} orders={orders || []} machines={machines || []} onSaveVendor={handleSaveVendor} />}
                 {currentView === 'product-master' && <ProductRegistry products={products || []} vendors={vendors || []} machines={machines || []} users={usersData || []} onSaveProduct={(p)=>setDocumentNonBlocking(doc(db,'products',p.id),p,{merge:true})} />}
-                {currentView === 'quotation' && <BillingManagement jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); setCurrentView('job-work'); }} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="quotation" onNavigateToWorkOrder={(data) => { setPrefilledWorkOrder(data); setCurrentView('order-details'); }} />}
-                {currentView === 'sale-invoice' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="invoice" />}
-                {currentView === 'purchase-order' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="purchase_order" />}
-                {currentView === 'orders' && <ShopFloorOrders orders={orders || []} billing={billing || []} logs={logs || []} machines={machines || []} onNavigateToOrderDetails={(id) => { setSelectedOrderId(id); setCurrentView('order-details'); }} onNavigateToOperations={(id) => { setCurrentView('operations'); }} />}
-                {currentView === 'order-details' && <OrderDetails orderId={selectedOrderId} prefilledData={prefilledWorkOrder} orders={orders || []} customers={customers || []} staff={usersData || []} billing={billing || []} onBack={() => { setCurrentView('orders'); setPrefilledWorkOrder(null); }} onSave={(o) => { handleSaveOrder(o); setPrefilledWorkOrder(null); }} uiSettings={uiSettings} />}
+                {currentView === 'quotation' && <BillingManagement jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="quotation" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
+                {currentView === 'sale-invoice' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="invoice" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
+                {currentView === 'purchase-order' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={permissions} initialTab="purchase_order" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
+                {currentView === 'orders' && <ShopFloorOrders orders={orders || []} billing={billing || []} logs={logs || []} machines={machines || []} initialSearch={orderSearchTerm} onNavigateToOrderDetails={(id) => { setSelectedOrderId(id); handleViewChange('order-details'); }} onNavigateToOperations={(id) => { handleViewChange('operations'); }} />}
+                {currentView === 'order-details' && <OrderDetails orderId={selectedOrderId} prefilledData={prefilledWorkOrder} orders={orders || []} customers={customers || []} staff={usersData || []} billing={billing || []} onBack={() => { handleViewChange('orders'); setPrefilledWorkOrder(null); }} onSave={(o) => { handleSaveOrder(o); setPrefilledWorkOrder(null); }} uiSettings={uiSettings} />}
                 {currentView === 'operations' && <OperationsStatus initialOrderId={selectedOrderId} orders={orders || []} users={usersData || []} machines={machines || []} currentUserData={currentUserData} />}
                 {currentView === 'production-planner' && <ProductionPlanner batches={[]} orders={orders || []} machines={machines || []} users={usersData || []} onSaveBatch={(b)=>setDocumentNonBlocking(doc(db,'production_batches',b.id),b,{merge:true})} onDeleteBatch={(id)=>deleteDocumentNonBlocking(doc(db,'production_batches',id))} />}
-                {currentView === 'gantt' && <ProductionGantt orders={orders || []} onNavigateToOperations={(id) => { setCurrentView('operations'); }} />}
+                {currentView === 'gantt' && <ProductionGantt orders={orders || []} onNavigateToOperations={(id) => { handleViewChange('operations'); }} />}
                 {currentView === 'quality' && <QualityManagement orders={orders || []} users={usersData || []} vendors={vendors || []} permissions={permissions} />}
                 {currentView === 'delivery' && <DispatchLedger orders={orders || []} reports={reports || []} billing={billing || []} onSaveOrder={handleSaveOrder} />}
                 {currentView === 'inventory' && <InventoryManagement items={inventory || []} onSaveItem={handleSaveItem} />}
                 {currentView === 'work-log' && <WorkLogEntry logs={logs || []} machines={machines || []} users={usersData || []} orders={orders || []} currentUser={currentUser} onAddLog={(l)=>setDocumentNonBlocking(doc(db,'work_logs',l.id),l,{merge:true})} onDeleteLog={(id)=>deleteDocumentNonBlocking(doc(db,'work_logs',id))} />}
                 {currentView === 'machine-utilization' && <MachineUtilization machines={machines || []} orders={orders || []} onSaveMachine={(m)=>setDocumentNonBlocking(doc(db,'machines',m.id),m,{merge:true})} />}
-                {currentView === 'my-portal' && <PersonnelPortal currentUser={currentUserData} assignments={assignments || []} leaves={leaves || []} slips={slips || []} holidays={[]} users={usersData || []} onNavigateToLogs={() => setCurrentView('work-log')} />}
+                {currentView === 'my-portal' && <PersonnelPortal currentUser={currentUserData} assignments={assignments || []} leaves={leaves || []} slips={slips || []} holidays={[]} users={usersData || []} onNavigateToLogs={() => handleViewChange('work-log')} />}
                 {currentView === 'hr' && <HRManagement users={usersData || []} trainings={[]} assignments={assignments || []} onSaveUser={handleSaveUser} onSaveTraining={(t)=>setDocumentNonBlocking(doc(db,'trainings',t.id),t,{merge:true})} onDeleteTraining={(id)=>deleteDocumentNonBlocking(doc(db,'trainings',id))} onSaveAssignment={(a)=>setDocumentNonBlocking(doc(db,'training_assignments',a.id),a,{merge:true})} onDeleteAssignment={(id)=>deleteDocumentNonBlocking(doc(db,'training_assignments',id))} currentUser={currentUser} />}
-                {currentView === 'users' && <UserManagement users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} />}
-                {currentView === 'user-detail' && <UserDetailView userId={selectedDetailUserId} users={usersData || []} onBack={() => setCurrentView('users')} onSaveUser={handleSaveUser} onVerifyPortal={(n)=>{ setCurrentUser(n); setCurrentView('my-portal'); }} />}
+                {currentView === 'users' && <UserManagement users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); handleViewChange('user-detail');}} />}
+                {currentView === 'user-detail' && <UserDetailView userId={selectedDetailUserId} users={usersData || []} onBack={() => handleViewChange('users')} onSaveUser={handleSaveUser} onVerifyPortal={(n)=>{ setCurrentUser(n); handleViewChange('my-portal'); }} />}
                 {currentView === 'experience-studio' && <ExperienceStudio currentUser={currentUserData} />}
-                {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); setCurrentView('user-detail');}} auditLogs={auditLogs || []} />}
+                {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); handleViewChange('user-detail');}} auditLogs={auditLogs || []} />}
                 {currentView === 'smart-quote' && <SmartQuotingAssistant machines={machines || []} />}
                 {currentView === 'strategy-hub' && <LoanProjectHub />}
-                {currentView === 'job-work' && <JobWorkHub jobWorks={jobWorks || []} orders={orders || []} onNavigateToOrder={(data) => { setPrefilledWorkOrder(data); setCurrentView('order-details'); }} onBack={() => setCurrentView('overview')} initialSelectedId={selectedJobWorkId} />}
+                {currentView === 'job-work' && <JobWorkHub jobWorks={jobWorks || []} orders={orders || []} onNavigateToOrder={handleNavigateToWorkOrder} onBack={() => handleViewChange('overview')} initialSelectedId={selectedJobWorkId} />}
                 {['messages', 'messages-important', 'messages-archived'].includes(currentView) && <MessagingHub currentUser={currentUserData} users={usersData || []} initialFilter={currentView === 'messages' ? 'all' : currentView === 'messages-important' ? 'important' : 'archived'} />}
               </>
             )}

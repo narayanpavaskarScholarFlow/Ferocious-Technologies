@@ -190,7 +190,21 @@ function IndustrialERPInternal() {
 
   const currentUserData = useMemo(() => {
     if (!currentUser || !usersData) return null;
-    return usersData.find(u => u.name === currentUser || u.email === currentUser);
+    const found = usersData.find(u => u.name === currentUser || u.email === currentUser);
+    
+    // TRACEABILITY FIX: Ensure Master Admin has a system-reserved ID for messaging sync
+    if (!found && currentUser.toLowerCase() === 'master admin') {
+      return {
+        id: 'admin-master-node',
+        name: 'Master Admin',
+        role: 'Master Admin',
+        dept: 'Admin',
+        permissions: {},
+        status: 'online'
+      } as SystemUser;
+    }
+    
+    return found || null;
   }, [currentUser, usersData]);
 
   const addAuditEntry = useCallback((action: string, details: string) => {

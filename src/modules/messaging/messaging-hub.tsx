@@ -92,6 +92,21 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
     }
   }, [activeMessages]);
 
+  const getRoomName = (room: ChatRoom) => {
+    if (room.type === 'private' && currentUser) {
+      const otherId = room.participants.find(p => p !== currentUser.id);
+      if (!otherId) return room.name;
+      
+      const otherUser = users.find(u => u.id === otherId);
+      if (otherUser) return otherUser.name;
+      
+      // FALLBACK: System Identities
+      if (otherId === 'admin-master-node') return 'Master Admin';
+      return room.name;
+    }
+    return room.name;
+  };
+
   const handleSendMessage = () => {
     if (!messageInput.trim() || !activeRoomId || !currentUser) return;
 
@@ -128,7 +143,9 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
       type: newRoomData.type,
       participants: newRoomData.type === 'group' ? [currentUser.id] : [currentUser.id, newRoomData.participantId],
       lastMessage: 'Protocol Initialized',
-      lastMessageTime: new Date().toISOString()
+      lastMessageTime: new Date().toISOString(),
+      isArchived: false,
+      isImportant: false
     };
 
     setDocumentNonBlocking(doc(db, 'chat_rooms', roomId), room, { merge: true });
@@ -178,7 +195,9 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
                       {room.type === 'group' ? <Hash className="h-5 w-5" /> : <User className="h-5 w-5" />}
                    </div>
                    <div className="flex-1 text-left min-w-0">
-                      <p className={cn("text-[13px] font-black uppercase tracking-tight truncate", activeRoomId === room.id ? "text-white" : "text-slate-700 dark:text-slate-300")}>{room.name}</p>
+                      <p className={cn("text-[13px] font-black uppercase tracking-tight truncate", activeRoomId === room.id ? "text-white" : "text-slate-700 dark:text-slate-300")}>
+                        {getRoomName(room)}
+                      </p>
                       <p className={cn("text-[10px] font-medium truncate mt-1", activeRoomId === room.id ? "text-white/40" : "text-slate-400")}>{room.lastMessage || 'No protocols logged'}</p>
                    </div>
                    {room.isImportant && <Star className="h-3 w-3 text-amber-400 fill-amber-400 shrink-0" />}
@@ -198,7 +217,9 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
                      {activeRoom.type === 'group' ? <Hash className="h-6 w-6" /> : <User className="h-6 w-6" />}
                   </div>
                   <div>
-                     <h4 className="text-lg font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">{activeRoom.name}</h4>
+                     <h4 className="text-lg font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">
+                        {getRoomName(activeRoom)}
+                     </h4>
                      <div className="flex items-center gap-2 mt-1">
                         <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{activeRoom.participants.length} Identities Linked</span>
@@ -225,7 +246,7 @@ export function MessagingHub({ currentUser, users, initialFilter = 'all' }: Mess
                           "max-w-[80%] p-6 rounded-[2rem] shadow-sm relative group",
                           isMe ? "bg-[#001F3D] text-white rounded-tr-none" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-tl-none"
                         )}>
-                           <p className="text-sm font-medium leading-relaxed">{msg.text}</p>
+                           <p className="text-sm font-medium leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                            {isMe && <div className="absolute -left-8 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity"><Check className="h-3 w-3 text-emerald-500" /></div>}
                         </div>
                       </div>

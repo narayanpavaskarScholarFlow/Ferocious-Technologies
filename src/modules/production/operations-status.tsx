@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -154,6 +153,7 @@ export function OperationsStatus({
   }, [orderData?.startDate, orderData?.endDate]);
 
   const sendERPNotification = async (targetUserId: string, subject: string, text: string) => {
+    // SECURITY GUARD: Ensure sender and target are valid nodes in the identity matrix
     if (!currentUserData || !db || readOnly) return;
     
     const targetUser = users.find(u => u.id === targetUserId);
@@ -166,10 +166,12 @@ export function OperationsStatus({
       return;
     }
 
-    const participants = [currentUserData.id, targetUser.id].sort();
+    const senderId = currentUserData.id || 'admin-master-node';
+    const participants = [senderId, targetUser.id].sort();
     const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
     const roomRef = doc(db, 'chat_rooms', roomId);
 
+    // Initialize/Update Room Metadata
     const roomData: ChatRoom = { 
       id: roomId, 
       name: `${currentUserData.name} <> ${targetUser.name}`, 
@@ -183,11 +185,12 @@ export function OperationsStatus({
     
     setDocumentNonBlocking(roomRef, roomData, { merge: true });
     
+    // Commit Message Node
     const msgId = `MSG-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
     const message: ChatMessage = { 
       id: msgId, 
       roomId: roomId, 
-      senderId: currentUserData.id, 
+      senderId: senderId, 
       senderName: currentUserData.name, 
       text: `SUBJECT: ${subject}\n\n${text}`, 
       timestamp: new Date().toISOString() 
@@ -208,7 +211,7 @@ export function OperationsStatus({
     const status = newOp.status || 'Yet To Start';
     const remarks = newOp.remarks || 'No specific remarks provided.';
 
-    // REASSIGNMENT PROTOCOL
+    // REASSIGNMENT PROTOCOL: Notify previous assignee
     if (oldOp && oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
       const subject = `TASK REASSIGNED - ${opName}`;
       const body = `The operation previously assigned to you has been reassigned.
@@ -220,7 +223,7 @@ NEW RESPONSIBLE RESOURCE: ${newOp.responsiblePersonName || 'Unassigned'}`.trim()
       sendERPNotification(oldOp.responsiblePersonId, subject, body);
     }
 
-    // NEW ASSIGNMENT PROTOCOL
+    // NEW ASSIGNMENT PROTOCOL: Notify current assignee
     if (newOp.responsiblePersonId && (!oldOp || newOp.responsiblePersonId !== oldOp.responsiblePersonId)) {
       const subject = `NEW TASK ASSIGNED - ${opName}`;
       const body = `You have been assigned a new production task.
@@ -266,6 +269,7 @@ Please review the assigned operation and follow the existing production workflow
     const newRouting = [...operations];
     const opToUpdate = { ...newRouting[idx], ...updates };
 
+    // DATE BOUNDARY VALIDATION
     if (updates.startDate || updates.endDate) {
       const woStart = woBoundaries.start;
       const woEnd = woBoundaries.end;
@@ -461,7 +465,7 @@ Please review the assigned operation and follow the existing production workflow
               <Table className="min-w-[1500px]">
                 <TableHeader className="bg-slate-50/80 dark:bg-card border-b border-slate-100 dark:border-border">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-1 w-12 text-center">Seq.</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-1 text-center w-12">Seq.</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-slate-400 w-[180px] px-1">Operation Identity</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-slate-400 px-1">Responsible Node</TableHead>
                     <TableHead className="font-black text-[10px] uppercase text-center w-[280px] px-1">Planned Matrix</TableHead>

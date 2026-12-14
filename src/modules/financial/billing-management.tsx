@@ -41,9 +41,11 @@ import {
   History,
   ShieldCheck,
   AlertTriangle,
-  Wallet
+  Wallet,
+  Lock,
+  ShieldAlert
 } from 'lucide-react';
-import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, NumberSeries, ProductMaster, BillingTemplate, JobWork } from '@/lib/types';
+import { BillingRecord, Customer, ProductMaster, Vendor, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, NumberSeries, ProductMaster as ProductType, BillingTemplate, JobWork, Order } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -312,6 +314,9 @@ export function BillingManagement({
   const [viewOnly, setViewOnly] = useState(false);
   
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isDeleteBlockedOpen, setIsDeleteBlockedOpen] = useState(false);
+  const [blockedDeleteData, setBlockedDeleteData] = useState<{quotationNumber: string, orderNumber: string} | null>(null);
+  
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
@@ -319,6 +324,26 @@ export function BillingManagement({
 
   const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
+
+  const getLinkedWorkOrderId = useCallback((record: BillingRecord) => {
+    if (record.orderId) return record.orderId;
+    
+    // Check linked job works
+    const linkedJW = jobWorks.find(jw => jw.quotationId === record.id || jw.quotationNumber === record.number);
+    if (linkedJW?.orderId) return linkedJW.orderId;
+
+    // Family Check for revisions
+    const baseNumber = record.parentNumber || record.number.split('-R')[0];
+    const familyRecords = (records || []).filter(r => r.number.startsWith(baseNumber));
+    
+    for (const r of familyRecords) {
+      if (r.orderId) return r.orderId;
+      const jw = jobWorks.find(jw2 => jw2.quotationId === r.id || jw2.quotationNumber === r.number);
+      if (jw?.orderId) return jw.orderId;
+    }
+    
+    return null;
+  }, [jobWorks, records]);
 
   const filteredRecords = useMemo(() => {
     const base = (records || []).filter(r => r.type === activeTab);
@@ -495,6 +520,22 @@ export function BillingManagement({
     setIsRecordFormOpen(false);
   };
 
+  const handleDeleteQuotationClick = (r: BillingRecord) => {
+    const orderId = getLinkedWorkOrderId(r);
+    if (orderId) {
+      const linkedOrder = orders.find(o => o.id === orderId);
+      setBlockedDeleteData({
+        quotationNumber: r.number,
+        orderNumber: linkedOrder?.id || orderId
+      });
+      setIsDeleteBlockedOpen(true);
+    } else {
+      setRecordToDelete(r);
+      setDeleteStep(1);
+      setIsDeleteDialogOpen(true);
+    }
+  };
+
   const handleFinalDelete = () => {
     if (recordToDelete) {
       onDeleteRecord(recordToDelete.id);
@@ -537,6 +578,17 @@ export function BillingManagement({
         title: "Protocol Interrupted",
         description: "Only Authorized quotations can be transitioned to the manufacturing matrix."
       });
+      return;
+    }
+
+    const existingOrderId = getLinkedWorkOrderId(record);
+    if (existingOrderId) {
+      toast({
+        variant: "destructive",
+        title: "Protocol Blocked",
+        description: "A Work Order has already been created for this quotation family. Duplicate creation is not allowed."
+      });
+      onNavigateToWorkOrder?.({ id: existingOrderId });
       return;
     }
 
@@ -654,7 +706,7 @@ export function BillingManagement({
                 <div className="space-y-4 pl-4">
                    <div className="flex items-center justify-between px-1">
                       <Label className="text-[9px] font-black uppercase text-slate-400">Shipping Node Address</Label>
-                      {!viewOnly && <div className="flex items-center gap-2 bg-slate-50 px-3 py-1 border border-slate-100"><span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Same as Billing</span><Switch checked={formData.shippingSameAsBilling} onCheckedChange={(v) => setFormData(prev => ({ ...prev, shippingSameAsBilling: v, shipTo: v ? prev.address : prev.shipTo }))} className="scale-75" /></div>}
+                      {!viewOnly && <div className="flex items-center gap-3 bg-slate-50 px-3 py-1 border border-slate-100 rounded-none"><span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Same as Billing</span><Switch checked={formData.shippingSameAsBilling} onCheckedChange={(v) => setFormData(prev => ({ ...prev, shippingSameAsBilling: v, shipTo: v ? prev.address : prev.shipTo }))} className="scale-75" /></div>}
                    </div>
                    <Textarea readOnly={viewOnly || formData.shippingSameAsBilling} className="min-h-[120px] bg-slate-50 border-none rounded-none text-xs font-medium uppercase" value={formData.shipTo} onChange={(e) => updateField('shipTo', e.target.value)} />
                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -764,7 +816,7 @@ export function BillingManagement({
                               </div>
                               <div className="flex items-center gap-4">
                                 <span className="text-xs font-bold text-slate-700">₹ {rev.amount?.toLocaleString()}</span>
-                                <Button variant="ghost" size="sm" className="text-[10px] font-bold uppercase text-primary h-8" onClick={() => setFormData(rev)}>View Revision</Button>
+                                <Button variant="ghost" size="icon" className="text-primary hover:bg-primary/5 rounded-none" onClick={() => setFormData(rev)}><Eye className="h-4 w-4" /></Button>
                               </div>
                             </div>
                           ))
@@ -816,28 +868,38 @@ export function BillingManagement({
             <div className="space-y-6">
               <Tabs value={quotationSubTab} onValueChange={(v: any) => setQuotationSubTab(v)} className="w-full">
                 <TabsList className="bg-slate-100 p-1 rounded-none mb-6 h-12 inline-flex border border-slate-200"><TabsTrigger value="active" className="rounded-none px-12 h-10 font-black text-[10px] uppercase data-[state=active]:bg-[#001F3D] data-[state=active]:text-white transition-all">Active Quotations</TabsTrigger><TabsTrigger value="converted" className="rounded-none px-12 h-10 font-black text-[10px] uppercase data-[state=active]:bg-[#001F3D] data-[state=active]:text-white transition-all">Converted Documents</TabsTrigger></TabsList>
-                <TabsContent value="active" className="m-0"><Card className="overflow-hidden border-none bg-white shadow-sm"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase">Node</TableHead><TableHead className="text-[9px] font-black uppercase">Customer</TableHead><TableHead className="text-right text-[9px] font-black uppercase">Value</TableHead><TableHead className="text-center text-[9px] font-black uppercase">State</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{filteredRecords.map(r => (
-                  <TableRow key={r.id} className="h-24 border-b border-slate-50 group hover:bg-slate-50/50">
-                    <TableCell className="px-8 font-code text-sm font-black text-primary">{r.number}</TableCell>
-                    <TableCell className="font-black uppercase text-[#001F3D]">{r.customerName}</TableCell>
-                    <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
-                    <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
-                    <TableCell className="text-right px-8">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-64 rounded-none p-1 shadow-2xl border-slate-100">
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleRevise(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" /> REVISE</DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => handleCreateWorkOrder(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Target className="h-3.5 w-3.5" /> Create Work Order</DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> DELETE QUOTATION</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}</TableBody></Table></Card></TabsContent>
+                <TabsContent value="active" className="m-0"><Card className="overflow-hidden border-none bg-white shadow-sm"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase">Node</TableHead><TableHead className="text-[9px] font-black uppercase">Customer</TableHead><TableHead className="text-right text-[9px] font-black uppercase">Value</TableHead><TableHead className="text-center text-[9px] font-black uppercase">State</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{filteredRecords.map(r => {
+                  const linkedOrderId = getLinkedWorkOrderId(r);
+                  return (
+                    <TableRow key={r.id} className="h-24 border-b border-slate-50 group hover:bg-slate-50/50">
+                      <TableCell className="px-8 font-code text-sm font-black text-primary">{r.number}</TableCell>
+                      <TableCell className="font-black uppercase text-[#001F3D]">{r.customerName}</TableCell>
+                      <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
+                      <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
+                      <TableCell className="text-right px-8">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-64 rounded-none p-1 shadow-2xl border-slate-100">
+                            <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleRevise(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" /> REVISE</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            {linkedOrderId ? (
+                              <>
+                                <DropdownMenuItem disabled className="text-[10px] font-bold uppercase gap-3 py-3 opacity-50"><Lock className="h-3.5 w-3.5" /> WORK ORDER CREATED</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => onNavigateToWorkOrder?.({ id: linkedOrderId })} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer text-emerald-600"><ExternalLink className="h-3.5 w-3.5" /> VIEW WORK ORDER</DropdownMenuItem>
+                              </>
+                            ) : (
+                              <DropdownMenuItem onSelect={() => handleCreateWorkOrder(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Target className="h-3.5 w-3.5" /> Create Work Order</DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => handleDeleteQuotationClick(r)} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> DELETE QUOTATION</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}</TableBody></Table></Card></TabsContent>
               </Tabs>
             </div>
           ) : (
@@ -866,6 +928,7 @@ export function BillingManagement({
         </div>
       )}
 
+      {/* SECURE DELETE DIALOG */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl animate-in zoom-in-95">
            <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
@@ -892,7 +955,28 @@ export function BillingManagement({
            </div>
         </DialogContent>
       </Dialog>
-      <QuotationPrintDocument formData={formData} uiSettings={uiSettings} />
+
+      {/* DELETION BLOCKED DIALOG */}
+      <Dialog open={isDeleteBlockedOpen} onOpenChange={setIsDeleteBlockedOpen}>
+        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl">
+          <DialogHeader className="p-8 bg-slate-900 text-white flex flex-row items-center gap-4 rounded-none">
+            <ShieldAlert className="h-10 w-10 text-rose-500" />
+            <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">DELETION NOT ALLOWED</DialogTitle>
+          </DialogHeader>
+          <div className="p-10 space-y-8">
+            <p className="text-sm font-medium text-slate-600 leading-relaxed">This quotation is linked to an existing Work Order and cannot be deleted. Traceability protocol must be preserved.</p>
+            <div className="p-6 bg-slate-50 border border-slate-100 space-y-3">
+              <div><span className="text-[8px] font-black uppercase text-slate-400 tracking-widest block">Quotation Identifier</span><p className="text-xs font-bold text-slate-900">{blockedDeleteData?.quotationNumber}</p></div>
+              <div><span className="text-[8px] font-black uppercase text-slate-400 tracking-widest block">Linked Work Order</span><p className="text-xs font-bold text-primary">{blockedDeleteData?.orderNumber}</p></div>
+            </div>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest italic">Please refer to the linked Work Order for further information.</p>
+            <div className="flex gap-4 pt-4">
+              <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-12 font-black uppercase text-[9px] tracking-widest shadow-xl" onClick={() => { setIsDeleteBlockedOpen(false); if (blockedDeleteData) onNavigateToWorkOrder?.({ id: blockedDeleteData.orderNumber }); }}>VIEW WORK ORDER</Button>
+              <Button variant="ghost" className="flex-1 border border-slate-100 rounded-none h-12 font-black uppercase text-[9px] tracking-widest" onClick={() => setIsDeleteBlockedOpen(false)}>CLOSE</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

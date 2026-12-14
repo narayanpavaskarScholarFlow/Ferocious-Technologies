@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -38,6 +39,7 @@ import { doc, increment } from 'firebase/firestore';
 
 interface OrderDetailsProps {
   orderId: string | null;
+  prefilledData?: any;
   onBack: () => void;
   customers: Customer[];
   staff: StaffMember[];
@@ -70,7 +72,7 @@ const ORDER_STATUS_WORKFLOW = [
   "Delivered"
 ];
 
-export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders, uiSettings, billing = [] }: OrderDetailsProps) {
+export function OrderDetails({ orderId, prefilledData, onBack, customers, staff, onSave, orders, uiSettings, billing = [] }: OrderDetailsProps) {
   const db = useFirestore();
   const { toast } = useToast();
   const isNew = !orderId;
@@ -122,6 +124,25 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
         setStartDateStr(parseToISO(existing.startDate));
         setEndDateStr(parseToISO(existing.endDate));
       }
+    } else if (prefilledData) {
+      const fy = getFinancialYear();
+      const seriesKey = `order_${fy}`;
+      const config = uiSettings.numberSeries?.[seriesKey] || { prefix: 'WO', length: 3, currentNumber: 0 };
+      const generatedId = formatDocNumber(config.prefix, config.currentNumber + 1, config.length, fy);
+      
+      setDisplayId(generatedId);
+      setCustomer(prefilledData.customer || "");
+      setQuotationId(prefilledData.quotationNumber || "");
+      setTargetBudget(prefilledData.targetBudget || "");
+      setOrderItems(prefilledData.items || []);
+      setLead("");
+      setPriority("Medium");
+      setStatus("Planning");
+      setStartDateStr(new Date().toISOString().split('T')[0]);
+      setEndDateStr("");
+      setPoNumber("");
+      setPoId("");
+      setTypeOfWork("");
     } else {
       const fy = getFinancialYear();
       const seriesKey = `order_${fy}`;
@@ -142,7 +163,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
       setTargetBudget("");
       setOrderItems([]);
     }
-  }, [orderId, orders, uiSettings]);
+  }, [orderId, prefilledData, orders, uiSettings]);
 
   const handlePOConsumption = (selectedPOId: string) => {
     const linkedPO = purchaseOrders.find(po => po.id === selectedPOId);
@@ -336,7 +357,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
               
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
-                  <CalendarIcon className="h-3 w-3" /> Promised Delivery
+                  <CalendarIcon className="h-3.5 w-3.5 text-primary" /> Promised Delivery
                 </Label>
                 <DatePicker 
                   value={endDateStr}
@@ -355,7 +376,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                 <div className="space-y-3">
-                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Total Quoted Value</Label>
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Total Value Matrix</Label>
                   <div className="relative">
                     <Input 
                       placeholder="0.00" 
@@ -471,7 +492,7 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
             <div>
               <p className="text-[9px] font-bold text-emerald-600 uppercase tracking-[0.2em]">Fidelity Verified</p>
               <p className="text-[11px] font-bold text-slate-700 leading-tight mt-1">
-                This Order is linked to a validated Customer PO. Traceability is active across all operational nodes.
+                This Order is linked to a validated source node. Traceability is active across all operational hubs.
               </p>
             </div>
           </div>
@@ -480,3 +501,4 @@ export function OrderDetails({ orderId, onBack, customers, staff, onSave, orders
     </div>
   );
 }
+

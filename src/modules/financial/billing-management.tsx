@@ -59,7 +59,11 @@ import {
   MoreVertical,
   ChevronLeft,
   Mail,
-  Phone
+  Phone,
+  Target,
+  ShieldCheck,
+  Lock,
+  ExternalLink
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, BillingTemplate } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -266,8 +270,8 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
 export function BillingManagement({ 
   customers, vendors, records, orders, users, inventory, products = [], permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
-  currentUser
-}: BillingManagementProps) {
+  currentUser, onNavigateToWorkOrder
+}: BillingManagementProps & { onNavigateToWorkOrder?: (data: any) => void }) {
   const db = useFirestore();
   const { toast } = useToast();
 
@@ -288,8 +292,13 @@ export function BillingManagement({
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
+  
+  // SECURE PURGE STATE
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
+  const [deleteStep, setDeleteStep] = useState(1); // 1: Info, 2: Password, 3: Final Confirm
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
 
   const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
@@ -390,12 +399,39 @@ export function BillingManagement({
     setIsRecordFormOpen(false);
   };
 
+  const handleOpenDeleteProtocol = (record: BillingRecord) => {
+    setRecordToDelete(record);
+    setDeleteStep(1);
+    setPasswordAttempt('');
+    setShowDeletePassword(false);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleVerifyIdentityNode = () => {
+    const isMasterAdmin = currentUser?.toLowerCase() === 'master admin';
+    const currentAdminUser = users.find(u => u.name === currentUser || u.email === currentUser);
+    
+    let isMatch = false;
+    if (isMasterAdmin) {
+      isMatch = passwordAttempt === 'admin123';
+    } else if (currentAdminUser) {
+      isMatch = currentAdminUser.password === passwordAttempt;
+    }
+
+    if (isMatch) {
+      setDeleteStep(3);
+    } else {
+      toast({ variant: "destructive", title: "Authentication Failed", description: "The security key provided is invalid." });
+    }
+  };
+
   const handleFinalDelete = () => {
     if (recordToDelete) {
       onDeleteRecord(recordToDelete.id);
       setIsDeleteDialogOpen(false);
       setRecordToDelete(null);
-      toast({ title: "Record Node Purged", variant: "destructive" });
+      setDeleteStep(1);
+      toast({ title: "Node Purged", description: "Record destroyed from master ledger.", variant: "destructive" });
     }
   };
 
@@ -439,6 +475,20 @@ export function BillingManagement({
     }
   };
 
+  const handleCreateWorkOrder = (record: BillingRecord) => {
+    if (onNavigateToWorkOrder) {
+      onNavigateToWorkOrder({
+        customer: record.customerName,
+        customerId: record.customerId,
+        quotationId: record.id,
+        quotationNumber: record.number,
+        items: record.items,
+        targetBudget: record.amount.toString()
+      });
+      toast({ title: "WO Protocol Active", description: "Directing to production matrix..." });
+    }
+  };
+
   const handleAddItemNode = () => {
     const newItems = [...(formData.items || [])];
     newItems.push({ id: Date.now().toString(), description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'amount', gstRate: 18, total: 0 });
@@ -473,6 +523,20 @@ export function BillingManagement({
 
   const updateField = (field: keyof BillingRecord, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const getDeleteLabel = (type: string) => {
+    switch(type) {
+      case 'quotation': return 'DELETE QUOTATION';
+      case 'invoice': return 'DELETE INVOICE';
+      case 'purchase_invoice': return 'DELETE PURCHASE INVOICE';
+      case 'delivery_challan': return 'DELETE DELIVERY CHALLAN';
+      case 'proforma': return 'DELETE PROFORMA INVOICE';
+      case 'purchase_order': return 'DELETE PURCHASE ORDER';
+      case 'sale_order': return 'DELETE SALES ORDER';
+      case 'job_work': return 'DELETE JOB WORK';
+      default: return `DELETE ${type.toUpperCase().replace('_', ' ')}`;
+    }
   };
 
   return (
@@ -904,11 +968,20 @@ export function BillingManagement({
                         <TableCell className="text-right px-8">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-56">
-                              <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase gap-3 py-3"><Receipt className="h-3.5 w-3.5" /> Convert to Invoice</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600"><Trash2 className="h-3.5 w-3.5" /> Purge</DropdownMenuItem>
+                            <DropdownMenuContent align="end" className="w-64 rounded-none p-1 shadow-2xl border-slate-100">
+                              <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                              
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onSelect={() => handleConvert(r, 'invoice')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Receipt className="h-3.5 w-3.5" /> Convert to Invoice</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleConvert(r, 'delivery_challan')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Truck className="h-3.5 w-3.5" /> Convert to Challan</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleConvert(r, 'proforma')} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><FileCheck className="h-3.5 w-3.5" /> Convert to Proforma</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleCreateWorkOrder(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Target className="h-3.5 w-3.5" /> Create Work Order</DropdownMenuItem>
+                              
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onSelect={() => handleOpenDeleteProtocol(r)} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer">
+                                <Trash2 className="h-3.5 w-3.5" /> Delete Quotation
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -931,7 +1004,19 @@ export function BillingManagement({
                     <TableCell className="font-black text-[#001F3D] uppercase">{r.customerName}</TableCell>
                     <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
                     <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
-                    <TableCell className="text-right px-8"><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56"><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem><DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => { setRecordToDelete(r); setIsDeleteDialogOpen(true); }} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600"><Trash2 className="h-3.5 w-3.5" /></DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
+                    <TableCell className="text-right px-8">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-64 rounded-none p-1 shadow-2xl border-slate-100">
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => handleOpenDeleteProtocol(r)} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer">
+                            <Trash2 className="h-3.5 w-3.5" /> {getDeleteLabel(r.type)}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
                   </TableRow>
                 ))}</TableBody></Table></Card>
               )}
@@ -940,19 +1025,74 @@ export function BillingManagement({
         </div>
       )}
 
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none">
-          <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
-            <Trash2 className="h-8 w-8" />
-            <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
-          </DialogHeader>
-          <div className="p-10 space-y-10 text-center">
-            <p className="text-sm font-bold text-slate-700">Confirm destruction of this record node from the master ledger?</p>
-            <div className="flex gap-4">
-              <Button type="button" variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
-              <Button type="button" className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button>
-            </div>
-          </div>
+      {/* SECURE PURGE DIALOG */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
+        setIsDeleteDialogOpen(open);
+        if (!open) { setRecordToDelete(null); setDeleteStep(1); }
+      }}>
+        <DialogContent className="max-w-xl bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl animate-in zoom-in-95">
+           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
+              {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
+              <div>
+                 <DialogTitle className="text-3xl font-display font-black uppercase tracking-tight">
+                   {deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}
+                 </DialogTitle>
+                 <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription>
+              </div>
+           </DialogHeader>
+
+           <div className="p-10 space-y-10">
+              {deleteStep === 1 && (
+                <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                   <div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4">
+                      <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Protocol Identification</p>
+                      <div className="space-y-2">
+                         <h4 className="text-lg font-black text-[#001F3D] uppercase tracking-tight">{recordToDelete?.type?.replace('_', ' ')}: {recordToDelete?.number}</h4>
+                         <p className="text-sm font-bold text-slate-600 uppercase">{recordToDelete?.customerName}</p>
+                      </div>
+                   </div>
+                   <p className="text-sm font-medium text-slate-600 leading-relaxed">You are attempting to delete an existing business document. Please verify your identity before continuing.</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort Protocol</Button>
+                      <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => setDeleteStep(2)}>Execute Verification</Button>
+                   </div>
+                </div>
+              )}
+
+              {deleteStep === 2 && (
+                <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
+                   <div className="space-y-3">
+                      <Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest ml-1">Identity Security Key (Password)</Label>
+                      <div className="relative">
+                        <Input 
+                          type={showDeletePassword ? "text" : "password"} 
+                          className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" 
+                          placeholder="••••••••"
+                          value={passwordAttempt} 
+                          onChange={(e) => setPasswordAttempt(e.target.value)} 
+                        />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">
+                           {showDeletePassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                        </button>
+                      </div>
+                   </div>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button>
+                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyIdentityNode}>Authenticate Node</Button>
+                   </div>
+                </div>
+              )}
+
+              {deleteStep === 3 && (
+                <div className="space-y-10 text-center animate-in zoom-in-95 duration-500">
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Are you absolutely certain you want to <span className="text-red-600">permanently destroy</span> this document node?</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteDialogOpen(false)}>Cancel Deletion</Button>
+                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>Destroy Record</Button>
+                   </div>
+                </div>
+              )}
+           </div>
         </DialogContent>
       </Dialog>
     </div>

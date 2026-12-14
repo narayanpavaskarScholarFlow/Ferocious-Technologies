@@ -124,7 +124,8 @@ export function SidebarNav({
         mobileVisible: true,
         items: [
           { id: 'orders', icon: ShoppingCart, label: 'Work Orders' },
-          { id: 'production-planner', icon: Factory, label: 'Planner', mobileHidden: true },
+          { id: 'operations', icon: Layers, label: 'Work Order Planner' },
+          { id: 'production-planner', icon: Factory, label: 'Production Planner', mobileHidden: true },
           { id: 'gantt', icon: Calendar, label: 'Timeline', mobileHidden: true },
           { id: 'quality', icon: ShieldCheck, label: 'Quality' },
           { id: 'inventory', icon: Boxes, label: 'Inventory' },

@@ -514,39 +514,100 @@ export function BillingManagement({
                     <Textarea readOnly={viewOnly} className="bg-slate-50 border-none rounded-none text-[11px] font-bold h-48" value={formData.terms || ''} onChange={(e) => setFormData(prev => ({ ...prev, terms: e.target.value }))} />
                  </div>
               </Card>
+
+              <Card className="p-8 border-slate-200 shadow-sm rounded-none bg-white space-y-6">
+                <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                  <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">SETTLEMENT & BANK DETAILS</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-y-6 gap-x-12 pl-4">
+                   <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Bank Name</span>
+                      <p className="text-sm font-black uppercase text-[#001F3D]">{uiSettings.erpBankName || '---'}</p>
+                   </div>
+                   <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Account Number</span>
+                      <p className="text-sm font-black font-code text-[#001F3D]">{uiSettings.erpBankAccountNumber || '---'}</p>
+                   </div>
+                   <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">IFSC Protocol</span>
+                      <p className="text-sm font-black font-code text-[#001F3D]">{uiSettings.erpBankIFSC || '---'}</p>
+                   </div>
+                   <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">UPI ID</span>
+                      <p className="text-sm font-black text-[#001F3D]">{uiSettings.erpBankUPI || '---'}</p>
+                   </div>
+                </div>
+              </Card>
            </div>
 
-           <div className="lg:col-span-5 space-y-6">
-              <Card className="p-8 border-slate-200 shadow-xl rounded-none bg-white text-[#001F3D] flex flex-col justify-between">
-                 <div className="space-y-6">
-                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Taxable Value (Items)</span><span>₹ {totalTaxableValueLineItems.toLocaleString()}</span></div>
-                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Add. Charges Matrix</span><span>₹ {totalAdditionalCharges.toLocaleString()}</span></div>
-                    <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-[11px] font-black text-[#001F3D] uppercase"><span>Net Taxable Value</span><span>₹ {netTaxableValue.toLocaleString()}</span></div>
-                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix (Total)</span><span>₹ {totalTaxLiability.toLocaleString()}</span></div>
-                    
-                    {(formData.status === 'Authorized' || formData.isDiscountingActive) && (
-                      <div className="flex justify-between items-center py-2 border-y border-slate-50">
-                         <span className="text-[10px] font-bold text-slate-500 uppercase">Commercial Discount</span>
-                         <Input 
-                           disabled={viewOnly}
-                           type="number" 
-                           className="w-32 h-8 text-right bg-slate-50 border-none font-bold rounded-none" 
-                           value={formData.discountTotal} 
-                           onChange={(e)=>setFormData(prev=>({...prev, discountTotal: Number(e.target.value)}))} 
-                         />
-                      </div>
-                    )}
-
-                    <div className="flex justify-between items-center">
-                       <span className="text-[10px] font-bold text-slate-500 uppercase">Round Off Final Value</span>
-                       <Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v)=>setFormData(prev=>({...prev, isRoundOffActive: v}))} />
+           <div className="lg:col-span-5 space-y-8">
+              <Card className="p-10 border-none shadow-2xl rounded-none bg-[#1E293B] text-white flex flex-col justify-between">
+                <div className="space-y-6">
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                    <span>Taxable Value</span>
+                    <span>₹ {totalTaxableValueLineItems.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                    <span>Add. Charges Matrix</span>
+                    <span>₹ {totalAdditionalCharges.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between items-center pt-2 border-t border-white/5 text-[11px] font-black text-white uppercase">
+                    <span>Net Taxable Value</span>
+                    <span>₹ {netTaxableValue.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                    <span>GST Matrix (18%)</span>
+                    <span>₹ {totalTaxLiability.toLocaleString()}</span>
+                  </div>
+                  
+                  {formData.status === 'Authorized' && (
+                    <div className="flex justify-between items-center py-2 border-y border-white/5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase">Commercial Discount</span>
+                          <Switch disabled={viewOnly} checked={formData.isDiscountingActive} onCheckedChange={(v) => setFormData(prev => ({ ...prev, isDiscountingActive: v }))} className="scale-75" />
+                        </div>
+                        {formData.isDiscountingActive && (
+                          <Input 
+                            readOnly={viewOnly}
+                            type="number" 
+                            className="w-32 h-8 text-right bg-white/5 border-none text-white font-bold rounded-none" 
+                            value={formData.discountTotal} 
+                            onChange={(e)=>setFormData(prev=>({...prev, discountTotal: Number(e.target.value)}))} 
+                          />
+                        )}
                     </div>
-                 </div>
-                 <div className="space-y-6 pt-10 mt-auto">
-                    <div className="bg-white p-6 -mx-8 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-sm font-black uppercase tracking-widest">Grand Total</span><span className="text-3xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
-                    <p className="text-[10px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(netMatrixValue)}</p>
-                 </div>
+                  )}
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">Round Off Final Value</span>
+                    <Switch disabled={viewOnly} checked={formData.isRoundOffActive} onCheckedChange={(v)=>setFormData(prev=>({...prev, isRoundOffActive: v}))} />
+                  </div>
+                </div>
+                <div className="space-y-6 pt-10 mt-auto">
+                  <div className="bg-[#3B82F6] p-6 -mx-10 flex justify-between items-center text-white">
+                    <span className="text-sm font-black uppercase tracking-widest ml-2">Grand Total</span>
+                    <span className="text-4xl font-display font-black mr-2">₹ {netMatrixValue.toLocaleString()}</span>
+                  </div>
+                  <p className="text-[10px] font-black uppercase text-white leading-relaxed">{numberToWords(netMatrixValue)}</p>
+                </div>
               </Card>
+
+              <div className="space-y-6 pt-4 pr-10">
+                <div className="flex flex-col items-end text-right space-y-6">
+                  {uiSettings.signatorySignature ? (
+                    <img src={uiSettings.signatorySignature} alt="Signature" className="h-20 w-auto object-contain" />
+                  ) : (
+                    <div className="h-20 w-48 border-2 border-dashed border-slate-100 flex items-center justify-center">
+                        <span className="text-[8px] font-bold text-slate-300 uppercase tracking-widest">SIGNATURE_NODE_EMPTY</span>
+                    </div>
+                  )}
+                  <div className="w-64 border-t-2 border-[#001F3D] pt-2">
+                      <p className="text-[10px] font-black uppercase text-[#001F3D] tracking-wider leading-none">Authorized Signatory</p>
+                      {uiSettings.signatoryName && <p className="text-[11px] font-bold text-slate-700 uppercase mt-1.5">{uiSettings.signatoryName}</p>}
+                      {uiSettings.signatoryDesignation && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">{uiSettings.signatoryDesignation}</p>}
+                  </div>
+                </div>
+              </div>
            </div>
         </div>
       </div>
@@ -758,7 +819,15 @@ const QuotationPrintDocument = ({ formData, uiSettings }: { formData: Partial<Bi
                 <div className="bg-white p-4 -mx-6 my-2 flex justify-between items-center text-[#001F3D] border-y border-slate-100"><span className="text-[9px] font-black uppercase tracking-widest">Grand Total</span><span className="text-xl font-display font-black">₹ {netMatrixValue.toLocaleString()}</span></div>
                 <div className="pt-2 space-y-1"><p className="text-[6px] font-black text-slate-300 uppercase tracking-[0.2em] leading-none">Transcription Protocol</p><p className="text-[7px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(netMatrixValue)}</p></div>
               </div>
-              <div className="mt-auto pt-10 flex flex-col items-end text-right"><div className="w-48 border-t border-slate-900 pt-1"><p className="text-[8px] font-black uppercase text-slate-900 tracking-wider leading-none">Authorized Signatory</p></div></div>
+              <div className="mt-auto pt-10 flex flex-col items-end text-right">
+                <div className="space-y-4">
+                  {uiSettings.signatorySignature && <img src={uiSettings.signatorySignature} alt="" style={{ height: '15mm', width: 'auto' }} />}
+                  <div className="w-48 border-t border-slate-900 pt-1">
+                    <p className="text-[8px] font-black uppercase text-slate-900 tracking-wider leading-none">Authorized Signatory</p>
+                    <p className="text-[7px] font-bold uppercase text-slate-400 mt-1">{uiSettings.signatoryName}</p>
+                  </div>
+                </div>
+              </div>
            </div>
         </div>
       </div>

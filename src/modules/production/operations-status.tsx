@@ -23,15 +23,18 @@ import {
   ClipboardList,
   Rocket,
   ArrowLeft,
-  ShieldCheck
+  ShieldCheck,
+  FileDown
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Order, RoutingOperation, SystemUser, Machine, ChatRoom, ChatMessage, DropdownOption } from '@/lib/types';
+import { Order, RoutingOperation, SystemUser, Machine, ChatRoom, ChatMessage, DropdownOption, UISettings } from '@/lib/types';
 import { useFirestore, useDoc, setDocumentNonBlocking, useMemoFirebase, useCollection } from '@/firebase';
 import { doc, collection, increment } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
 import { parseISO, isValid, isAfter, format, isBefore, startOfDay } from 'date-fns';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const INITIAL_STEPS = [
   "DFM Analysis",
@@ -73,6 +76,7 @@ interface OperationsStatusProps {
   currentUserData?: SystemUser | null;
   readOnly?: boolean;
   onBack?: () => void;
+  uiSettings?: UISettings;
 }
 
 export function OperationsStatus({ 
@@ -83,7 +87,8 @@ export function OperationsStatus({
   machines = [],
   currentUserData,
   readOnly = false,
-  onBack
+  onBack,
+  uiSettings
 }: OperationsStatusProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -237,9 +242,30 @@ export function OperationsStatus({
     return isValid(date) ? format(date, 'dd/MM/yyyy') : isoStr;
   };
 
+  const handleDownloadPDF = async () => {
+    const element = document.getElementById('execution-matrix-print-node');
+    if (!element || !orderData) return;
+    
+    element.classList.remove('hidden');
+    try {
+      const canvas = await html2canvas(element, { scale: 2 });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('l', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`Execution_Matrix_${orderData.id}.pdf`);
+    } catch (err) {
+      console.error('PDF Generation Error:', err);
+      toast({ variant: 'destructive', title: 'PDF Error', description: 'Failed to generate document.' });
+    } finally {
+      element.classList.add('hidden');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500 p-2 font-body">
-      <header className="flex flex-col md:flex-row justify-between items-center gap-6">
+      <header className="flex flex-col md:flex-row justify-between items-center gap-6 no-print">
         <div className="flex items-center gap-4">
           {readOnly && onBack && <Button variant="ghost" size="icon" onClick={onBack} className="h-10 w-10 text-slate-400 hover:bg-slate-100 rounded-xl mr-2"><ArrowLeft className="h-6 w-6" /></Button>}
           <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-2xl text-white dark:text-card shadow-xl"><FileSpreadsheet className="h-7 w-7" /></div>
@@ -259,7 +285,7 @@ export function OperationsStatus({
 
       {orderData ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-fit">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-fit no-print">
             <Card className="lg:col-span-8 p-6 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[2rem] relative overflow-hidden flex flex-col justify-between group">
               <div className="absolute inset-0 opacity-[0.03] group-hover:opacity-[0.05] pointer-events-none transition-opacity" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '60px 60px' }} />
               
@@ -300,7 +326,7 @@ export function OperationsStatus({
 
                 <div className="mt-auto relative z-10">
                    <div className="h-1.5 bg-white/5 rounded-full overflow-hidden p-[0.5px] shadow-inner">
-                      <div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_15px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} />
+                      <div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_20px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} />
                    </div>
                 </div>
               </div>
@@ -326,24 +352,33 @@ export function OperationsStatus({
             </div>
           </div>
 
-          <Card className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-2xl rounded-[2.5rem]">
+          <Card className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-2xl rounded-[2.5rem] no-print">
             <div className="p-10 border-b border-slate-100 dark:border-border bg-slate-50/50 dark:bg-slate-900/10 flex flex-col md:flex-row justify-between items-center gap-8">
                <div className="flex items-center gap-4"><div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ClipboardList className="h-6 w-6" /></div><div><h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Routing & Sequential Planning</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">Design & Manufacturing Process Node</p></div></div>
-               {!readOnly && (
-                 <div className="flex items-center gap-4 w-full md:w-auto">
-                    <Select value={newOpName} onValueChange={setNewOpName}>
-                      <SelectTrigger className="w-full md:w-64 h-12 bg-white dark:bg-slate-900 text-[10px] font-black uppercase rounded-2xl shadow-inner border-none"><SelectValue placeholder="Append sequence node..." /></SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        {operationTypes.length > 0 ? operationTypes.map(step => (
-                          <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
-                        )) : INITIAL_STEPS.map(step => (
-                          <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button onClick={handleAddOp} className="h-12 px-10 bg-[#001F3D] dark:bg-primary hover:bg-black dark:hover:bg-primary/90 text-white dark:text-card text-[10px] font-black uppercase rounded-2xl shadow-2xl flex gap-3 group"><Plus className="h-4 w-4" /> Append Sequence <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></Button>
-                 </div>
-               )}
+               <div className="flex items-center gap-4 w-full md:w-auto">
+                  <Button 
+                    onClick={handleDownloadPDF}
+                    variant="outline" 
+                    className="h-12 px-6 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-3 bg-white dark:bg-slate-900 border-slate-200 dark:border-border shadow-sm hover:bg-slate-50"
+                  >
+                    <FileDown className="h-4 w-4" /> CONVERT PDF
+                  </Button>
+                  {!readOnly && (
+                    <>
+                      <Select value={newOpName} onValueChange={setNewOpName}>
+                        <SelectTrigger className="w-full md:w-64 h-12 bg-white dark:bg-slate-900 text-[10px] font-black uppercase rounded-2xl shadow-inner border-none"><SelectValue placeholder="Append sequence node..." /></SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          {operationTypes.length > 0 ? operationTypes.map(step => (
+                            <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
+                          )) : INITIAL_STEPS.map(step => (
+                            <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button onClick={handleAddOp} className="h-12 px-10 bg-[#001F3D] dark:bg-primary hover:bg-black dark:hover:bg-primary/90 text-white dark:text-card text-[10px] font-black uppercase rounded-2xl shadow-2xl flex gap-3 group"><Plus className="h-4 w-4" /> Append Sequence <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></Button>
+                    </>
+                  )}
+               </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -467,6 +502,111 @@ export function OperationsStatus({
       ) : (
         <div className="h-[600px] flex flex-col items-center justify-center opacity-30 text-center border-4 border-dashed border-slate-200 dark:border-border rounded-[4rem] px-4"><div className="p-16 bg-slate-50 dark:bg-slate-900 rounded-full mb-12 shadow-inner"><Target className="h-32 w-32 text-slate-300" /></div><h4 className="text-4xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">Identity Required</h4><p className="text-sm text-slate-400 mt-6 max-w-md mx-auto font-medium leading-relaxed uppercase tracking-widest">Identify an active Work Order thread from the registry above to initialize the operational execution matrix.</p></div>
       )}
+
+      {/* HIDDEN PRINT TEMPLATE FOR PDF */}
+      <div id="execution-matrix-print-node" className="hidden fixed left-0 top-0 bg-white text-black font-sans p-0 m-0" style={{ width: '297mm', minHeight: '210mm' }}>
+         <div className="p-12 space-y-10">
+            {/* PDF Header */}
+            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-8">
+               <div className="flex gap-10">
+                  {uiSettings?.brandLogo && <img src={uiSettings.brandLogo} alt="Logo" className="w-32 h-32 object-contain" />}
+                  <div className="space-y-1">
+                     <h1 className="text-2xl font-black uppercase leading-none">{uiSettings?.erpCompanyName || 'DATUM AXIS'}</h1>
+                     <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{uiSettings?.erpTagline}</p>
+                     <p className="text-xs text-slate-600 uppercase max-w-sm mt-3 leading-relaxed">{uiSettings?.erpAddress}</p>
+                  </div>
+               </div>
+               <div className="text-right space-y-4">
+                  <div className="space-y-1">
+                     <h2 className="text-3xl font-black uppercase text-[#001F3D]">Execution Matrix</h2>
+                     <p className="text-sm font-bold text-slate-400 font-code uppercase">WO #{orderData?.id}</p>
+                  </div>
+                  <div className="space-y-1 text-[10px] font-bold uppercase text-slate-500">
+                     <p>Target Account: <span className="text-slate-900">{orderData?.customer}</span></p>
+                     <p>Production Lead: <span className="text-slate-900">{orderData?.owner}</span></p>
+                     <p>Sync Date: <span className="text-slate-900">{new Date().toLocaleDateString('en-GB')}</span></p>
+                  </div>
+               </div>
+            </div>
+
+            {/* Summary Matrix */}
+            <div className="grid grid-cols-5 gap-4">
+               <div className="p-5 bg-slate-50 border border-slate-100 flex flex-col items-center">
+                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2">Aggregate Yield</span>
+                  <span className="text-2xl font-black text-primary">{summary.progress}%</span>
+               </div>
+               <div className="p-5 bg-slate-50 border border-slate-100 flex flex-col items-center">
+                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2">Total Nodes</span>
+                  <span className="text-2xl font-black text-slate-900">{summary.total}</span>
+               </div>
+               <div className="p-5 bg-slate-50 border border-slate-100 flex flex-col items-center">
+                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2">Completed</span>
+                  <span className="text-2xl font-black text-emerald-600">{summary.completed}</span>
+               </div>
+               <div className="p-5 bg-slate-50 border border-slate-100 flex flex-col items-center">
+                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2">Pending</span>
+                  <span className="text-2xl font-black text-amber-600">{summary.pending}</span>
+               </div>
+               <div className="p-5 bg-slate-50 border border-slate-100 flex flex-col items-center">
+                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2">Delayed</span>
+                  <span className="text-2xl font-black text-rose-600">{summary.delayed}</span>
+               </div>
+            </div>
+
+            {/* Main Execution Table */}
+            <div className="border-2 border-slate-900 overflow-hidden">
+               <table className="w-full border-collapse">
+                  <thead className="bg-slate-900 text-white">
+                     <tr className="text-[9px] font-black uppercase tracking-widest">
+                        <th className="p-3 border-r border-white/10 text-center w-12">Seq.</th>
+                        <th className="p-3 border-r border-white/10 text-left">Operation Identity</th>
+                        <th className="p-3 border-r border-white/10 text-left">Responsible Node</th>
+                        <th className="p-3 border-r border-white/10 text-center w-48">Planned Matrix</th>
+                        <th className="p-3 border-r border-white/10 text-center w-20">Yield %</th>
+                        <th className="p-3 border-r border-white/10 text-center w-32">Status Node</th>
+                        <th className="p-3 text-left">Technical Remarks</th>
+                     </tr>
+                  </thead>
+                  <tbody>
+                     {operations.map((op, idx) => (
+                        <tr key={op.id} className="border-b border-slate-200 text-[10px] font-bold uppercase">
+                           <td className="p-3 border-r border-slate-200 text-center text-slate-400">{(idx + 1).toString().padStart(2, '0')}</td>
+                           <td className="p-3 border-r border-slate-200 text-[#001F3D]">{op.name}</td>
+                           <td className="p-3 border-r border-slate-200 text-slate-600">{op.responsiblePersonName || 'Unassigned'}</td>
+                           <td className="p-3 border-r border-slate-200 text-center">
+                              <span className="font-code text-slate-400">{formatDateString(op.startDate)}</span>
+                              <span className="mx-2 text-slate-200">→</span>
+                              <span className="font-code text-primary">{formatDateString(op.endDate)}</span>
+                           </td>
+                           <td className="p-3 border-r border-slate-200 text-center text-primary">{op.progress || 0}%</td>
+                           <td className="p-3 border-r border-slate-200 text-center">
+                              <span className={cn(
+                                 "px-2 py-1 rounded text-[8px] font-black",
+                                 op.status === 'Completed' ? "bg-emerald-50 text-emerald-700" :
+                                 op.status === 'In Progress' ? "bg-blue-50 text-blue-700" :
+                                 "bg-slate-100 text-slate-500"
+                              )}>
+                                 {op.status}
+                              </span>
+                           </td>
+                           <td className="p-3 text-slate-500 italic normal-case font-medium">{op.remarks || '---'}</td>
+                        </tr>
+                     ))}
+                  </tbody>
+               </table>
+            </div>
+
+            <div className="pt-20 flex justify-end">
+               <div className="w-64 text-center space-y-6">
+                  {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
+                  <div className="border-t-2 border-slate-900 pt-2">
+                     <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                     <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{uiSettings?.signatoryName}</p>
+                  </div>
+               </div>
+            </div>
+         </div>
+      </div>
     </div>
   );
 }

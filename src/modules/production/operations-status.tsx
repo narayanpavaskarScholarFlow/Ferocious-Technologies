@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -133,6 +132,20 @@ export function OperationsStatus({
     return { total: activeOps.length, completed, pending, delayed, progress };
   }, [operations]);
 
+  const woBoundaries = useMemo(() => {
+    const parseOrderDate = (dateStr?: string) => {
+      if (!dateStr) return null;
+      const parts = dateStr.includes('.') ? dateStr.split('.') : dateStr.split('/');
+      if (parts.length === 3) return startOfDay(new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0])));
+      const iso = parseISO(dateStr);
+      return isValid(iso) ? iso : null;
+    };
+    return {
+      start: parseOrderDate(orderData?.startDate) || undefined,
+      end: parseOrderDate(orderData?.endDate) || undefined
+    };
+  }, [orderData?.startDate, orderData?.endDate]);
+
   const sendERPNotification = async (targetUserId: string, subject: string, text: string) => {
     if (!currentUserData || !db || readOnly) return;
     const participants = [currentUserData.id, targetUserId].sort();
@@ -167,31 +180,36 @@ export function OperationsStatus({
     setDocumentNonBlocking(doc(db, 'orders', selectedWorkOrder), { routing: newRouting, progress: calculatedProgress, status: calculatedProgress === 100 ? 'Completed' : calculatedProgress > 0 ? 'Active' : 'Pending' }, { merge: true });
   };
 
-  const parseOrderDate = (dateStr?: string) => {
-    if (!dateStr) return null;
-    const parts = dateStr.split('.');
-    if (parts.length === 3) return startOfDay(new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0])));
-    return parseISO(dateStr);
-  };
-
   const handleUpdateOp = (idx: number, updates: Partial<RoutingOperation>) => {
     if (readOnly) return;
     const newRouting = [...operations];
     const opToUpdate = { ...newRouting[idx], ...updates };
 
     if (updates.startDate || updates.endDate) {
-      const woStart = parseOrderDate(orderData?.startDate);
-      const woEnd = parseOrderDate(orderData?.endDate);
-      const opStart = parseISO(opToUpdate.startDate);
-      const opEnd = parseISO(opToUpdate.endDate);
+      const woStart = woBoundaries.start;
+      const woEnd = woBoundaries.end;
 
-      if (woStart && woEnd && isValid(woStart) && isValid(woEnd)) {
-        if (isBefore(opStart, woStart) || isAfter(opStart, woEnd) || isBefore(opEnd, woStart) || isAfter(opEnd, woEnd)) {
-          toast({ variant: "destructive", title: "Date Policy Violation", description: `Operation must fall between ${orderData?.startDate} and ${orderData?.endDate}.` });
+      if (updates.startDate) {
+        const d = parseISO(updates.startDate);
+        if (woStart && woEnd && (isBefore(d, woStart) || isAfter(d, woEnd))) {
+          toast({ variant: "destructive", title: "Date Policy Violation", description: "Start date must be within work order period." });
           return;
         }
+      }
+
+      if (updates.endDate) {
+        const d = parseISO(updates.endDate);
+        if (woStart && woEnd && (isBefore(d, woStart) || isAfter(d, woEnd))) {
+          toast({ variant: "destructive", title: "Date Policy Violation", description: "End date must be within work order period." });
+          return;
+        }
+      }
+
+      const opStart = parseISO(opToUpdate.startDate);
+      const opEnd = parseISO(opToUpdate.endDate);
+      if (isValid(opStart) && isValid(opEnd)) {
         if (isAfter(opStart, opEnd)) {
-          toast({ variant: "destructive", title: "Sequence Protocol Error", description: "Operation start date cannot succeed end date." });
+          toast({ variant: "destructive", title: "Sequence Protocol Error", description: "End date cannot be earlier than start date." });
           return;
         }
       }
@@ -207,7 +225,7 @@ export function OperationsStatus({
 
   const handleAddOp = () => {
     if (!newOpName || readOnly) return;
-    const woStartDateISO = parseOrderDate(orderData?.startDate)?.toISOString().split('T')[0] || new Date().toISOString().split('T')[0];
+    const woStartDateISO = woBoundaries.start?.toISOString().split('T')[0] || new Date().toISOString().split('T')[0];
     const newOp: RoutingOperation = { id: `OP-${Date.now()}`, name: newOpName, startDate: woStartDateISO, endDate: woStartDateISO, status: "Yet To Start", progress: 0, subTasks: [] };
     saveRouting([...operations, newOp]);
     setNewOpName('');
@@ -241,12 +259,12 @@ export function OperationsStatus({
 
       {orderData ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-fit">
             <Card className="lg:col-span-8 p-6 bg-[#001F3D] dark:bg-card text-white border-none shadow-2xl rounded-[2rem] relative overflow-hidden flex flex-col justify-between group">
               <div className="absolute inset-0 opacity-[0.03] group-hover:opacity-[0.05] pointer-events-none transition-opacity" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '60px 60px' }} />
               
               <div className="relative z-10 flex flex-col h-full">
-                <div className="flex justify-between items-start mb-4">
+                <div className="flex justify-between items-start mb-2">
                   <div className="flex flex-col">
                     <Badge className="w-fit bg-primary/20 text-primary border-none text-[8px] font-black uppercase px-2 py-0.5 mb-1.5">Operational_Context_Active</Badge>
                     <h3 className="text-xl font-display font-black tracking-tighter uppercase leading-none text-white">#{orderData.id}</h3>
@@ -257,11 +275,11 @@ export function OperationsStatus({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-10 gap-y-1.5 mt-auto pb-4">
+                <div className="grid grid-cols-2 gap-x-10 gap-y-1.5 mt-auto pb-6">
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2.5">
                       <Building2 className="h-3.5 w-3.5 text-white/20" />
-                      <span className="text-[13px] font-bold text-white/80 uppercase truncate">{orderData.customer}</span>
+                      <span className="text-[13px] font-semibold text-white/80 uppercase truncate">{orderData.customer}</span>
                     </div>
                     <div className="flex items-center gap-2.5">
                       <CalendarDays className="h-3.5 w-3.5 text-white/20" />
@@ -280,7 +298,7 @@ export function OperationsStatus({
                   </div>
                 </div>
 
-                <div className="mt-2 relative z-10">
+                <div className="mt-auto relative z-10">
                    <div className="h-1.5 bg-white/5 rounded-full overflow-hidden p-[0.5px] shadow-inner">
                       <div className="h-full bg-primary rounded-full transition-all duration-1000 shadow-[0_0_15px_rgba(var(--primary),0.5)]" style={{ width: `${summary.progress}%` }} />
                    </div>
@@ -295,13 +313,13 @@ export function OperationsStatus({
                  { label: 'Pending', val: summary.pending, icon: Clock, color: 'text-amber-500', bg: 'bg-amber-50/50 dark:bg-amber-900/10' },
                  { label: 'Delayed', val: summary.delayed, icon: AlertTriangle, color: 'text-rose-500', bg: 'bg-rose-50/50 dark:bg-rose-900/10' },
                ].map((item) => (
-                 <Card key={item.label} className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
-                    <div className={cn("p-2 rounded-xl w-fit transition-transform group-hover:scale-110 shadow-sm mb-2", item.bg, item.color)}>
+                 <Card key={item.label} className="p-3 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
+                    <div className={cn("p-1.5 rounded-xl w-fit transition-transform group-hover:scale-110 shadow-sm mb-1", item.bg, item.color)}>
                        <item.icon className="h-4 w-4" />
                     </div>
                     <div>
                        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest leading-none">{item.label}</p>
-                       <p className={cn("text-2xl font-display font-black mt-1 leading-none", item.color)}>{item.val}</p>
+                       <p className={cn("text-xl font-display font-black mt-1 leading-none", item.color)}>{item.val}</p>
                     </div>
                  </Card>
                ))}
@@ -332,20 +350,20 @@ export function OperationsStatus({
               <Table className="min-w-[1500px]">
                 <TableHeader className="bg-slate-50/80 dark:bg-card border-b border-slate-100 dark:border-border">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-5 w-16">Seq.</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400 w-[180px]">Operation Identity</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400">Responsible Node</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-[280px]">Planned Matrix</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-16">Yield %</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-center w-32">Status Node</TableHead>
-                    <TableHead className="font-black text-[10px] uppercase text-slate-400">Remarks</TableHead>
-                    <TableHead className="w-14"></TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 py-6 px-1 w-12 text-center">Seq.</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 w-[180px] px-1">Operation Identity</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 px-1">Responsible Node</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-[280px] px-1">Planned Matrix</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-12 px-1">Yield %</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-center w-32 px-1">Status Node</TableHead>
+                    <TableHead className="font-black text-[10px] uppercase text-slate-400 px-1">Remarks</TableHead>
+                    <TableHead className="w-10 px-1"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="bg-white dark:bg-card">
                   {operations.map((op, idx) => (
                     <TableRow key={op.id} className="h-24 border-b border-slate-50 dark:border-border hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-all group">
-                      <TableCell className="px-5">
+                      <TableCell className="px-1 text-center">
                         <span className="text-[13px] font-display font-black text-slate-200 group-hover:text-primary transition-colors">{(idx + 1).toString().padStart(2, '0')}</span>
                       </TableCell>
                       <TableCell className="px-1">
@@ -367,7 +385,7 @@ export function OperationsStatus({
                            </div>
                          ) : (
                            <Select value={op.responsiblePersonId} onValueChange={(val) => handleUpdateOp(idx, { responsiblePersonId: val, responsiblePersonName: users.find(u => u.id === val)?.name })}>
-                              <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-3 shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
+                              <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-2 shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
                               <SelectContent className="rounded-xl shadow-2xl">
                                 <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
                                 {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
@@ -383,10 +401,24 @@ export function OperationsStatus({
                             <span className="text-[10px] font-black font-code text-primary">{formatDateString(op.endDate)}</span>
                           </div>
                         ) : (
-                          <div className="flex gap-2 justify-center items-center p-0.5 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
-                            <DatePicker displayFormat="dd/MM/yyyy" value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-28 text-[9px] font-black border-none shadow-none bg-transparent" />
+                          <div className="flex gap-1 justify-center items-center p-0.5 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
+                            <DatePicker 
+                              displayFormat="dd/MM/yyyy" 
+                              value={op.startDate} 
+                              onChange={(val) => handleUpdateOp(idx, { startDate: val })} 
+                              fromDate={woBoundaries.start}
+                              toDate={woBoundaries.end}
+                              className="h-9 w-28 text-[9px] font-black border-none shadow-none bg-transparent" 
+                            />
                             <div className="h-4 w-[1px] bg-slate-200 dark:bg-border" />
-                            <DatePicker displayFormat="dd/MM/yyyy" value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-28 text-[9px] font-black border-none shadow-none bg-transparent" />
+                            <DatePicker 
+                              displayFormat="dd/MM/yyyy" 
+                              value={op.endDate} 
+                              onChange={(val) => handleUpdateOp(idx, { endDate: val })} 
+                              fromDate={woBoundaries.start}
+                              toDate={woBoundaries.end}
+                              className="h-9 w-28 text-[9px] font-black border-none shadow-none bg-transparent" 
+                            />
                           </div>
                         )}
                       </TableCell>
@@ -419,7 +451,7 @@ export function OperationsStatus({
                           <Input className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-xs font-medium rounded-lg px-2 focus-visible:ring-primary/20" value={op.remarks || ''} onChange={(e) => handleUpdateOp(idx, { remarks: e.target.value })} placeholder="Add remarks..." />
                         )}
                       </TableCell>
-                      <TableCell className="text-right px-5">
+                      <TableCell className="text-right px-1">
                          {!readOnly && <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-200 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded-xl" onClick={() => saveRouting(operations.filter(o => o.id !== op.id))}><Trash2 className="h-5 w-5" /></Button>}
                       </TableCell>
                     </TableRow>

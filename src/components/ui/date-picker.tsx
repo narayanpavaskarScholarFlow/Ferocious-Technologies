@@ -20,6 +20,8 @@ interface DatePickerProps {
   className?: string;
   disabled?: boolean;
   displayFormat?: string;
+  fromDate?: Date;
+  toDate?: Date;
 }
 
 /**
@@ -32,7 +34,9 @@ export function DatePicker({
   placeholder = "Select a date", 
   className, 
   disabled,
-  displayFormat = "dd/MM/yyyy"
+  displayFormat = "dd/MM/yyyy",
+  fromDate,
+  toDate
 }: DatePickerProps) {
   const dateValue = React.useMemo(() => {
     if (!value) return undefined;
@@ -69,6 +73,13 @@ export function DatePicker({
           }}
           initialFocus
           className="bg-white rounded-2xl"
+          fromDate={fromDate}
+          toDate={toDate}
+          disabled={(date) => {
+            if (fromDate && date < new Date(fromDate.setHours(0,0,0,0))) return true;
+            if (toDate && date > new Date(toDate.setHours(23,59,59,999))) return true;
+            return false;
+          }}
         />
       </PopoverContent>
     </Popover>

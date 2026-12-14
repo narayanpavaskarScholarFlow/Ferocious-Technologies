@@ -54,6 +54,7 @@ import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { OrderDetails } from './order-details';
+import { OperationsStatus } from './operations-status';
 import { useFirestore, deleteDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -91,6 +92,7 @@ export function ShopFloorOrders({
   
   // Actions states
   const [viewOrderId, setViewOrderId] = useState<string | null>(null);
+  const [readOnlyMatrixOrderId, setReadOnlyMatrixOrderId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
@@ -169,7 +171,12 @@ export function ShopFloorOrders({
     <Card className="p-6 bg-white border-slate-200 rounded-3xl shadow-sm space-y-6">
       <div className="flex justify-between items-start">
         <div className="flex flex-col">
-          <span className="text-lg font-display font-black text-primary">#{order.id}</span>
+          <span 
+            className="text-lg font-display font-black text-primary cursor-pointer hover:underline"
+            onClick={() => setReadOnlyMatrixOrderId(order.id)}
+          >
+            #{order.id}
+          </span>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{order.typeOfWork || 'GENERAL'}</span>
         </div>
         <Badge className={cn("px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest border", getStatusStyles(order.status))}>
@@ -374,7 +381,12 @@ export function ShopFloorOrders({
               <TableBody>
                 {filteredOrders.map((order) => (
                   <TableRow key={order.id} className="hover:bg-slate-50/50 h-24 border-slate-50 group transition-colors">
-                    <TableCell className="px-10 font-display font-bold text-lg text-primary">#{order.id}</TableCell>
+                    <TableCell 
+                      className="px-10 font-display font-bold text-lg text-primary cursor-pointer hover:underline"
+                      onClick={() => setReadOnlyMatrixOrderId(order.id)}
+                    >
+                      #{order.id}
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="text-sm font-bold text-[#001F3D] uppercase tracking-tight">{order.customer}</span>
@@ -403,7 +415,7 @@ export function ShopFloorOrders({
                       </button>
                     </TableCell>
                     <TableCell className="text-center">
-                       <Badge className={cn("inline-flex px-4 py-1.5 rounded-full text-[9px] font-bold justify-center uppercase tracking-widest border", getStatusStyles(order.status))}>
+                       <Badge className={cn("inline-flex px-4 py-1.5 rounded-full text-[9px] font-bold justify-center uppercase tracking-widest border shadow-lg transition-all", getStatusStyles(order.status))}>
                          {order.status}
                        </Badge>
                     </TableCell>
@@ -447,6 +459,26 @@ export function ShopFloorOrders({
                 onSave={() => {}} 
               />
            </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* READ-ONLY MATRIX DIALOG */}
+      <Dialog open={!!readOnlyMatrixOrderId} onOpenChange={(open) => !open && setReadOnlyMatrixOrderId(null)}>
+        <DialogContent className="max-w-[95vw] w-[1500px] h-[95vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden flex flex-col">
+           <div className="flex-1 overflow-y-auto p-10 bg-slate-50">
+              <OperationsStatus 
+                readOnly
+                key={readOnlyMatrixOrderId || 'matrix'}
+                initialOrderId={readOnlyMatrixOrderId} 
+                orders={orders} 
+                users={users} 
+                machines={machines}
+                onBack={() => setReadOnlyMatrixOrderId(null)}
+              />
+           </div>
+           <DialogFooter className="p-6 border-t border-slate-100 bg-white shrink-0">
+              <Button className="h-12 px-10 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px]" onClick={() => setReadOnlyMatrixOrderId(null)}>Close View</Button>
+           </DialogFooter>
         </DialogContent>
       </Dialog>
 

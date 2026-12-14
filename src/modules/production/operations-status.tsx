@@ -21,7 +21,9 @@ import {
   ChevronRight,
   LayoutGrid,
   ClipboardList,
-  Rocket
+  Rocket,
+  ArrowLeft,
+  ShieldCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Order, RoutingOperation, SystemUser, Machine, ChatRoom, ChatMessage } from '@/lib/types';
@@ -69,6 +71,8 @@ interface OperationsStatusProps {
   users?: SystemUser[];
   machines?: Machine[];
   currentUserData?: SystemUser | null;
+  readOnly?: boolean;
+  onBack?: () => void;
 }
 
 export function OperationsStatus({ 
@@ -77,12 +81,21 @@ export function OperationsStatus({
   orders = [],
   users = [],
   machines = [],
-  currentUserData
+  currentUserData,
+  readOnly = false,
+  onBack
 }: OperationsStatusProps) {
   const db = useFirestore();
   const { toast } = useToast();
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<string | null>(initialOrderId || null);
   const [newOpName, setNewOpName] = useState('');
+
+  // Sync selectedWorkOrder when initialOrderId changes (critical for Dialog usage)
+  useEffect(() => {
+    if (initialOrderId) {
+      setSelectedWorkOrder(initialOrderId);
+    }
+  }, [initialOrderId]);
 
   const orderDocRef = useMemoFirebase(() => 
     selectedWorkOrder ? doc(db, 'orders', selectedWorkOrder) : null,
@@ -111,13 +124,11 @@ export function OperationsStatus({
   }, [operations]);
 
   const sendERPNotification = async (targetUserId: string, subject: string, text: string) => {
-    if (!currentUserData || !db) return;
+    if (!currentUserData || !db || readOnly) return;
     
-    // Deterministic room ID for private chats to avoid duplicates
     const participants = [currentUserData.id, targetUserId].sort();
     const roomId = `PRIVATE-${participants[0]}-${participants[1]}`;
     
-    // Ensure room exists
     const roomRef = doc(db, 'chat_rooms', roomId);
     const targetUser = users.find(u => u.id === targetUserId);
     
@@ -132,7 +143,6 @@ export function OperationsStatus({
     
     setDocumentNonBlocking(roomRef, roomData, { merge: true });
     
-    // Add message
     const msgId = `MSG-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
     const message: ChatMessage = {
       id: msgId,
@@ -147,9 +157,8 @@ export function OperationsStatus({
   };
 
   const triggerAssignmentMessaging = async (oldOp: RoutingOperation, newOp: RoutingOperation) => {
-    if (!currentUserData) return;
+    if (!currentUserData || readOnly) return;
     
-    // 1. Notify Removal
     if (oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
       sendERPNotification(
         oldOp.responsiblePersonId,
@@ -158,7 +167,6 @@ export function OperationsStatus({
       );
     }
 
-    // 2. Notify New Assignment
     if (newOp.responsiblePersonId && newOp.responsiblePersonId !== oldOp.responsiblePersonId) {
       const startDate = newOp.startDate ? format(parseISO(newOp.startDate), 'dd/MM/yyyy') : 'N/A';
       const endDate = newOp.endDate ? format(parseISO(newOp.endDate), 'dd/MM/yyyy') : 'N/A';
@@ -191,7 +199,7 @@ VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #
   };
 
   const saveRouting = (newRouting: RoutingOperation[]) => {
-    if (!selectedWorkOrder) return;
+    if (!selectedWorkOrder || readOnly) return;
     
     const activeOps = newRouting.filter(o => o.status !== 'NA');
     const completedCount = activeOps.filter(o => o.status === 'Completed').length;
@@ -205,6 +213,7 @@ VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #
   };
 
   const handleUpdateOp = (idx: number, updates: Partial<RoutingOperation>) => {
+    if (readOnly) return;
     const newRouting = [...operations];
     const oldOp = { ...newRouting[idx] };
     
@@ -217,7 +226,7 @@ VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #
   };
 
   const handleAddOp = () => {
-    if (!newOpName) return;
+    if (!newOpName || readOnly) return;
     const newOp: RoutingOperation = {
       id: `OP-${Date.now()}`,
       name: newOpName,
@@ -231,32 +240,53 @@ VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #
     setNewOpName('');
   };
 
+  const formatDateString = (isoStr?: string) => {
+    if (!isoStr) return '---';
+    const date = parseISO(isoStr);
+    return isValid(date) ? format(date, 'dd/MM/yyyy') : isoStr;
+  };
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500 p-2">
       <header className="flex flex-col md:flex-row justify-between items-center gap-6">
         <div className="flex items-center gap-4">
+          {readOnly && onBack && (
+            <Button variant="ghost" size="icon" onClick={onBack} className="h-10 w-10 text-slate-400 hover:bg-slate-100 rounded-xl mr-2">
+              <ArrowLeft className="h-6 w-6" />
+            </Button>
+          )}
           <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-2xl text-white dark:text-card shadow-xl">
             <FileSpreadsheet className="h-7 w-7" />
           </div>
           <div>
             <h2 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Execution Control Matrix</h2>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">Master Routing & Sequential Yield</p>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">
+              {readOnly ? 'READ-ONLY VIEW NODE' : 'Master Routing & Sequential Yield'}
+            </p>
           </div>
         </div>
         
-        <Select 
-          value={selectedWorkOrder || undefined} 
-          onValueChange={(val) => { setSelectedWorkOrder(val); onOrderIdChange?.(val); }}
-        >
-          <SelectTrigger className="w-full md:w-[350px] h-12 bg-white dark:bg-card border-slate-200 dark:border-border rounded-xl text-[10px] font-black uppercase shadow-sm">
-            <SelectValue placeholder="Identify Work Order Thread..." />
-          </SelectTrigger>
-          <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
-            {orders.filter(o => o.id).map(o => (
-              <SelectItem key={o.id} value={o.id} className="text-[10px] font-bold uppercase py-3">WO #{o.id} - {o.customer}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {!readOnly && (
+          <Select 
+            value={selectedWorkOrder || undefined} 
+            onValueChange={(val) => { setSelectedWorkOrder(val); onOrderIdChange?.(val); }}
+          >
+            <SelectTrigger className="w-full md:w-[350px] h-12 bg-white dark:bg-card border-slate-200 dark:border-border rounded-xl text-[10px] font-black uppercase shadow-sm">
+              <SelectValue placeholder="Identify Work Order Thread..." />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
+              {orders.filter(o => o.id).map(o => (
+                <SelectItem key={o.id} value={o.id} className="text-[10px] font-bold uppercase py-3">WO #{o.id} - {o.customer}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        {readOnly && (
+           <Badge className="h-10 px-6 bg-slate-100 text-slate-500 border-slate-200 rounded-xl font-black uppercase text-[10px] tracking-widest shadow-sm">
+             <ShieldCheck className="h-3.5 w-3.5 mr-2" /> READ-ONLY VIEW
+           </Badge>
+        )}
       </header>
 
       {orderData ? (
@@ -320,21 +350,23 @@ VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">Design & Manufacturing Process Node</p>
                   </div>
                </div>
-               <div className="flex items-center gap-4 w-full md:w-auto">
-                  <Select value={newOpName} onValueChange={setNewOpName}>
-                    <SelectTrigger className="w-full md:w-64 h-12 bg-white dark:bg-slate-900 text-[10px] font-black uppercase rounded-2xl shadow-inner border-none">
-                      <SelectValue placeholder="Append sequence node..." />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                      {INITIAL_STEPS.filter(Boolean).map(step => (
-                        <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button onClick={handleAddOp} className="h-12 px-10 bg-[#001F3D] dark:bg-primary hover:bg-black dark:hover:bg-primary/90 text-white dark:text-card text-[10px] font-black uppercase rounded-2xl shadow-2xl flex gap-3 group">
-                    <Plus className="h-4 w-4" /> Append Sequence <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                  </Button>
-               </div>
+               {!readOnly && (
+                 <div className="flex items-center gap-4 w-full md:w-auto">
+                    <Select value={newOpName} onValueChange={setNewOpName}>
+                      <SelectTrigger className="w-full md:w-64 h-12 bg-white dark:bg-slate-900 text-[10px] font-black uppercase rounded-2xl shadow-inner border-none">
+                        <SelectValue placeholder="Append sequence node..." />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {INITIAL_STEPS.filter(Boolean).map(step => (
+                          <SelectItem key={step} value={step} className="text-[10px] font-bold uppercase py-2">{step}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button onClick={handleAddOp} className="h-12 px-10 bg-[#001F3D] dark:bg-primary hover:bg-black dark:hover:bg-primary/90 text-white dark:text-card text-[10px] font-black uppercase rounded-2xl shadow-2xl flex gap-3 group">
+                      <Plus className="h-4 w-4" /> Append Sequence <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    </Button>
+                 </div>
+               )}
             </div>
 
             <div className="overflow-x-auto">
@@ -358,62 +390,101 @@ VIEW ASSIGNED OPERATION: Navigate to Production Hub -> Operations Status -> WO #
                         <span className="text-[13px] font-display font-black text-slate-200 group-hover:text-primary transition-colors">{(idx + 1).toString().padStart(2, '0')}</span>
                       </TableCell>
                       <TableCell>
-                        <Input 
-                          className="h-10 border-none bg-transparent font-black text-sm uppercase text-[#001F3D] dark:text-white focus-visible:ring-primary/20" 
-                          value={op.name} 
-                          onChange={(e) => handleUpdateOp(idx, { name: e.target.value })} 
-                        />
+                        {readOnly ? (
+                          <span className="text-sm font-black uppercase text-slate-700 dark:text-white px-3">{op.name}</span>
+                        ) : (
+                          <Input 
+                            className="h-10 border-none bg-transparent font-black text-sm uppercase text-[#001F3D] dark:text-white focus-visible:ring-primary/20" 
+                            value={op.name} 
+                            onChange={(e) => handleUpdateOp(idx, { name: e.target.value })} 
+                          />
+                        )}
                       </TableCell>
                       <TableCell>
-                         <Select value={op.responsiblePersonId} onValueChange={(val) => handleUpdateOp(idx, { responsiblePersonId: val, responsiblePersonName: users.find(u => u.id === val)?.name })}>
-                            <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-4 shadow-inner">
-                              <SelectValue placeholder="Identify Personnel..." />
-                            </SelectTrigger>
-                            <SelectContent className="rounded-xl shadow-2xl">
-                              <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
-                              {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
-                            </SelectContent>
-                         </Select>
+                         {readOnly ? (
+                           <div className="flex items-center gap-2 px-3">
+                             <div className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-900 flex items-center justify-center text-[10px] font-black text-slate-400">
+                               {op.responsiblePersonName?.charAt(0) || '?'}
+                             </div>
+                             <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">
+                               {op.responsiblePersonName || 'Unassigned'}
+                             </span>
+                           </div>
+                         ) : (
+                           <Select value={op.responsiblePersonId} onValueChange={(val) => handleUpdateOp(idx, { responsiblePersonId: val, responsiblePersonName: users.find(u => u.id === val)?.name })}>
+                              <SelectTrigger className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase rounded-xl px-4 shadow-inner">
+                                <SelectValue placeholder="Identify Personnel..." />
+                              </SelectTrigger>
+                              <SelectContent className="rounded-xl shadow-2xl">
+                                <div className="px-2 py-1.5 text-[8px] font-black text-slate-400 uppercase tracking-widest border-b mb-1">Human Capital Registry</div>
+                                {users.filter(u => u.id && u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase">{u.name}</SelectItem>)}
+                              </SelectContent>
+                           </Select>
+                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex gap-2 justify-center items-center p-1 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
-                          <DatePicker displayFormat="dd/MM/yyyy" value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
-                          <div className="h-4 w-[1px] bg-slate-200 dark:bg-border" />
-                          <DatePicker displayFormat="dd/MM/yyyy" value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
-                        </div>
+                        {readOnly ? (
+                          <div className="flex gap-2 justify-center items-center p-2 bg-slate-50 dark:bg-slate-900 rounded-xl">
+                            <span className="text-[10px] font-black font-code text-slate-500">{formatDateString(op.startDate)}</span>
+                            <div className="h-3 w-[1px] bg-slate-200 dark:bg-border" />
+                            <span className="text-[10px] font-black font-code text-primary">{formatDateString(op.endDate)}</span>
+                          </div>
+                        ) : (
+                          <div className="flex gap-2 justify-center items-center p-1 bg-slate-50 dark:bg-slate-900 rounded-xl shadow-inner">
+                            <DatePicker displayFormat="dd/MM/yyyy" value={op.startDate} onChange={(val) => handleUpdateOp(idx, { startDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
+                            <div className="h-4 w-[1px] bg-slate-200 dark:bg-border" />
+                            <DatePicker displayFormat="dd/MM/yyyy" value={op.endDate} onChange={(val) => handleUpdateOp(idx, { endDate: val })} className="h-9 w-32 text-[9px] font-black border-none shadow-none bg-transparent" />
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <Input 
-                          type="number" 
-                          className="h-10 text-center font-display font-bold text-lg bg-slate-50 dark:bg-slate-900 border-none rounded-xl shadow-inner text-primary" 
-                          value={op.progress || 0} 
-                          onChange={(e) => handleUpdateOp(idx, { progress: Number(e.target.value) })} 
-                        />
+                        {readOnly ? (
+                          <div className="text-center font-display font-bold text-lg text-primary">{op.progress || 0}%</div>
+                        ) : (
+                          <Input 
+                            type="number" 
+                            className="h-10 text-center font-display font-bold text-lg bg-slate-50 dark:bg-slate-900 border-none rounded-xl shadow-inner text-primary" 
+                            value={op.progress || 0} 
+                            onChange={(e) => handleUpdateOp(idx, { progress: Number(e.target.value) })} 
+                          />
+                        )}
                       </TableCell>
                       <TableCell className="text-center px-4">
-                        <Select value={op.status} onValueChange={(val: any) => handleUpdateOp(idx, { status: val })}>
-                          <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-md transition-all", STATUS_OPTIONS.find(o => o.label === op.status)?.color)}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="rounded-xl shadow-2xl">
-                            {STATUS_OPTIONS.filter(opt => opt.label).map(opt => (
-                              <SelectItem key={opt.label} value={opt.label} className="text-[10px] font-bold uppercase py-2">{opt.label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        {readOnly ? (
+                          <Badge className={cn("h-9 border-none rounded-xl text-[9px] font-black uppercase shadow-sm justify-center w-full max-w-[140px] mx-auto", STATUS_OPTIONS.find(o => o.label === op.status)?.color)}>
+                            {op.status}
+                          </Badge>
+                        ) : (
+                          <Select value={op.status} onValueChange={(val: any) => handleUpdateOp(idx, { status: val })}>
+                            <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-md transition-all", STATUS_OPTIONS.find(o => o.label === op.status)?.color)}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="rounded-xl shadow-2xl">
+                              {STATUS_OPTIONS.filter(opt => opt.label).map(opt => (
+                                <SelectItem key={opt.label} value={opt.label} className="text-[10px] font-bold uppercase py-2">{opt.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <Input 
-                          className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-xs font-medium rounded-lg px-3 focus-visible:ring-primary/20" 
-                          value={op.remarks || ''} 
-                          onChange={(e) => handleUpdateOp(idx, { remarks: e.target.value })} 
-                          placeholder="Add remarks..."
-                        />
+                        {readOnly ? (
+                          <p className="text-[10px] font-medium text-slate-500 italic px-3 truncate max-w-[200px]">{op.remarks || '---'}</p>
+                        ) : (
+                          <Input 
+                            className="h-10 border-none bg-slate-50 dark:bg-slate-900 text-xs font-medium rounded-lg px-3 focus-visible:ring-primary/20" 
+                            value={op.remarks || ''} 
+                            onChange={(e) => handleUpdateOp(idx, { remarks: e.target.value })} 
+                            placeholder="Add remarks..."
+                          />
+                        )}
                       </TableCell>
                       <TableCell className="text-right px-10">
-                         <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-200 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded-xl" onClick={() => saveRouting(operations.filter(o => o.id !== op.id))}>
-                            <Trash2 className="h-5 w-5" />
-                         </Button>
+                         {!readOnly && (
+                           <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-200 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded-xl" onClick={() => saveRouting(operations.filter(o => o.id !== op.id))}>
+                              <Trash2 className="h-5 w-5" />
+                           </Button>
+                         )}
                       </TableCell>
                     </TableRow>
                   ))}

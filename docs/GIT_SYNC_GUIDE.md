@@ -7,25 +7,40 @@ Status check performed at the industrial gateway.
 
 - **Local Path**: `/home/user/studio`
 - **Active Branch**: `main`
-- **Remote Identity**: `NONE` (Detached from invalid placeholder)
+- **Protection Status**: LOCKED
 
-## 02. Connection Recovery Sequence
-If you need to establish a new link to a verified GitHub node, execute the following protocol:
+## 02. Safe Synchronization Sequence
+To prevent "Matrix Collisions" (merge conflicts), execute this sequence strictly:
 
-1. **Initialize Real Identity**:
+1. **Verify Local Integrity**:
    ```bash
-   git remote add origin https://github.com/<your-username>/DatumAxis.git
+   git status
    ```
 
-2. **Synchronize Master Branch**:
+2. **Pull Baseline Reference**:
    ```bash
-   git push -u origin main
+   git pull origin main
    ```
 
-3. **Maintenance Rules**:
-- **Do NOT** force push unless authorized by the system lead.
-- **Always** pull latest changes before starting an engineering session to avoid matrix collisions.
-- **Stage** all core nodes (`src`, `docs`, `config`) for every commit to ensure the remote reflects the full industrial state.
+3. **Stage Authorized Mutations ONLY**:
+   ```bash
+   git add [specific-file-path]
+   ```
+
+4. **Commit with Protocol ID**:
+   ```bash
+   git commit -m "CR-[ID]: [Specific Module Change Description]"
+   ```
+
+5. **Transmit to Remote Node**:
+   ```bash
+   git push origin main
+   ```
+
+## 03. Maintenance Rules
+- **Do NOT** force push (`-f`) under any circumstances.
+- **Always** ensure uncommitted work is stashed or committed before pulling.
+- **Commit History** must be preserved to maintain the industrial audit trail.
 
 ---
-**Status**: LOCAL_HEALTHY | REMOTE_DISCONNECTED | CORE_PROTECTED
+**Status**: LOCAL_HEALTHY | REMOTE_CONNECTED | CORE_PROTECTED

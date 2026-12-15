@@ -17,7 +17,7 @@ import { BillingManagement } from '@/modules/financial/billing-management';
 import { ProductRegistry } from '@/modules/financial/product-registry';
 import { CustomerOrders } from '@/modules/financial/customer-orders';
 import { VendorManagement } from '@/modules/financial/vendor-management';
-import { Institutional Intelligence } from '@/modules/financial/institutional-intelligence';
+import { InstitutionalIntelligence } from '@/modules/financial/institutional-intelligence';
 import { OperationalQuickLinks } from '@/modules/financial/operational-quick-links';
 
 // PRODUCTION HUB MODULES
@@ -45,7 +45,7 @@ import { UserManagement } from '@/modules/administration/user-management';
 import { UserDetailView } from '@/modules/administration/user-detail-view';
 import { ProfileSettings } from '@/modules/administration/profile-settings';
 import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix';
-import { Experience Studio } from '@/modules/administration/experience-studio';
+import { ExperienceStudio } from '@/modules/administration/experience-studio';
 
 // STRATEGIC HUB MODULES
 import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';

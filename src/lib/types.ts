@@ -212,12 +212,10 @@ export interface ProductMaster {
   status: 'Active' | 'Inactive';
   updatedAt: string;
   
-  // Business Unit
   businessUnit: 'Manufacturing' | 'Electricals';
   brand?: string;
   launchDate?: string;
   
-  // Engineering Information
   internalPartNumber?: string;
   material?: string;
   materialGrade?: string;
@@ -229,14 +227,12 @@ export interface ProductMaster {
   processRoute?: string;
   customerPartNumber?: string;
   
-  // Manufacturing Information
   machinesRequired?: string[]; 
   cycleTimeSec?: number;
   setupTimeMin?: number;
   inspectionTimeMin?: number;
   assemblyTimeMin?: number;
   
-  // Commercial Information
   standardCost?: number;
   currentCost?: number;
   sellingPrice?: number;
@@ -245,7 +241,6 @@ export interface ProductMaster {
   profitPercent?: number;
   targetMarginPercent?: number;
 
-  // Cost Breakup
   materialCost?: number;
   machiningCost?: number;
   toolingCost?: number;
@@ -253,7 +248,6 @@ export interface ProductMaster {
   assemblyCost?: number;
   packagingCost?: number;
   
-  // Market Intelligence
   annualRequirement?: number;
   potentialAnnualRequirement?: number;
   projectedDemand?: number;
@@ -263,7 +257,6 @@ export interface ProductMaster {
   targetIndustry?: string;
   targetCustomerType?: string;
   
-  // Outsourcing Analysis
   inHousePercent?: number;
   outsourcedPercent?: number;
   annualOutsourcingValue?: number;
@@ -275,21 +268,18 @@ export interface ProductMaster {
   preferredVendorId?: string;
   backupVendorId?: string;
   
-  // Partner / Supply Chain
   primaryVendorId?: string;
   leadTime?: number;
   moq?: number;
   paymentTerms?: string;
   vendorRating?: number;
 
-  // Media Matrix
   imageUrls?: string[];
   drawingUrls?: string[];
   modelUrls?: string[];
   datasheetUrls?: string[];
   catalogUrls?: string[];
   
-  // BOM Structure
   bom?: {
     id: string;
     componentId: string;
@@ -301,7 +291,6 @@ export interface ProductMaster {
     type: 'Purchased' | 'Manufactured' | 'Outsourced';
   }[];
   
-  // Performance & Scoring
   rejectedQty?: number;
   lifetimeRev?: number;
   finalProductScore?: number;
@@ -577,6 +566,7 @@ export interface UISettings {
   signatoryDesignation?: string;
   signatorySignature?: string;
   publishedLayouts?: Record<string, PrintLayout>;
+  allLayouts?: PrintLayout[];
   billingTableSettings?: {
     colWidths: {
       description: number;
@@ -760,17 +750,26 @@ export interface LayoutElement {
   fontWeight: string;
   textAlign: 'left' | 'center' | 'right';
   visible: boolean;
+  color?: string;
+  lineHeight?: number;
+  letterSpacing?: number;
+  padding?: number;
+  margin?: number;
 }
 
 export interface PrintLayout {
   id: string;
+  name: string;
   documentType: string;
   orientation: 'portrait' | 'landscape';
   sections: LayoutElement[];
   isPublished: boolean;
+  isDraft: boolean;
   version: number;
   dateScale?: 'daily' | 'weekly' | 'monthly';
   fitToOnePage?: boolean;
+  columnWidths?: Record<string, number>;
+  rowHeights?: Record<string, number>;
 }
 
 export interface SystemActivity {

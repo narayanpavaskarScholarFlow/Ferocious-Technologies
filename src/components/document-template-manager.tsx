@@ -7,44 +7,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
-  FileText, 
-  Settings2, 
-  Layout, 
-  Palette, 
   Plus, 
   Trash2, 
   Save, 
   ChevronRight, 
-  Printer, 
   CheckCircle2, 
-  Maximize2, 
-  Minimize2, 
   ZoomIn, 
   ZoomOut,
-  Building2,
-  Mail,
-  Phone,
-  Globe,
-  Landmark,
-  Image as ImageIcon,
-  QrCode,
-  Check,
-  Type,
-  AlignLeft,
-  AlignCenter,
-  Columns,
-  Maximize,
-  RotateCcw,
-  Undo,
   X,
-  ShieldCheck,
-  Monitor,
-  MousePointer2,
-  Table as TableIcon,
-  Calendar,
-  Layers
+  RotateCcw,
+  Layers,
+  Copy,
+  Layout,
+  Maximize2
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -58,7 +34,6 @@ import {
   SelectValue 
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Slider } from '@/components/ui/slider';
 
 const DOCUMENT_TYPES = [
   { id: 'timeline', label: 'Production Timeline' },
@@ -69,13 +44,17 @@ const DOCUMENT_TYPES = [
 ];
 
 const DEFAULT_TIMELINE_LAYOUT: PrintLayout = {
-  id: 'layout-timeline-default',
+  id: 'layout-timeline-original',
+  name: 'Original Technical Blueprint',
   documentType: 'timeline',
   orientation: 'landscape',
   isPublished: true,
+  isDraft: false,
   version: 1,
   dateScale: 'daily',
   fitToOnePage: true,
+  columnWidths: { sr: 5, task: 22, duration: 8, start: 10, end: 10, timeline: 45 },
+  rowHeights: { header: 40, calendar: 15, task: 10, footer: 25 },
   sections: [
     { id: 'header', label: 'Company Header', x: 0, y: 0, width: 277, height: 40, fontSize: 14, fontWeight: 'bold', textAlign: 'left', visible: true },
     { id: 'summary', label: 'Execution Summary', x: 0, y: 45, width: 277, height: 15, fontSize: 9, fontWeight: 'medium', textAlign: 'left', visible: true },
@@ -84,20 +63,78 @@ const DEFAULT_TIMELINE_LAYOUT: PrintLayout = {
   ]
 };
 
-export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSettings: UISettings, onUpdateLayout: (layout: PrintLayout) => void }) {
+export function DocumentTemplateManager({ 
+  uiSettings, 
+  onSaveLayout, 
+  onDeleteLayout,
+  onPublishLayout
+}: { 
+  uiSettings: UISettings, 
+  onSaveLayout: (layout: PrintLayout) => void,
+  onDeleteLayout: (id: string) => void,
+  onPublishLayout: (layout: PrintLayout) => void
+}) {
   const { toast } = useToast();
-  const [selectedDoc, setSelectedDoc] = useState('timeline');
+  const [selectedDocType, setSelectedDocType] = useState('timeline');
   const [zoom, setZoom] = useState(0.6);
+  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
   
-  const [localLayout, setLocalLayout] = useState<PrintLayout>(
-    uiSettings.publishedLayouts?.['timeline'] || DEFAULT_TIMELINE_LAYOUT
-  );
+  // List of all layouts for this type
+  const docLayouts = useMemo(() => {
+    const list = uiSettings.allLayouts?.filter(l => l.documentType === selectedDocType) || [];
+    // Always include original if not present
+    if (list.length === 0) return [DEFAULT_TIMELINE_LAYOUT];
+    return list;
+  }, [uiSettings.allLayouts, selectedDocType]);
+
+  // Active working layout
+  const [localLayout, setLocalLayout] = useState<PrintLayout>(docLayouts[0] || DEFAULT_TIMELINE_LAYOUT);
+
+  useEffect(() => {
+    const published = docLayouts.find(l => l.isPublished) || docLayouts[0];
+    if (published) {
+      setLocalLayout(published);
+      setActiveLayoutId(published.id);
+    }
+  }, [selectedDocType, docLayouts]);
 
   const activeElement = useMemo(() => 
     localLayout.sections.find(s => s.id === activeElementId),
     [localLayout, activeElementId]
   );
+
+  const handleCreateNew = () => {
+    const newId = `layout-${selectedDocType}-${Date.now()}`;
+    const newLayout: PrintLayout = {
+      ...DEFAULT_TIMELINE_LAYOUT,
+      id: newId,
+      name: `New ${selectedDocType.toUpperCase()} Layout`,
+      isPublished: false,
+      isDraft: true,
+      version: 1
+    };
+    onSaveLayout(newLayout);
+    setLocalLayout(newLayout);
+    setActiveLayoutId(newId);
+    toast({ title: "Draft Initialized" });
+  };
+
+  const handleDuplicate = () => {
+    const newId = `layout-${selectedDocType}-${Date.now()}`;
+    const newLayout: PrintLayout = {
+      ...localLayout,
+      id: newId,
+      name: `${localLayout.name} (Copy)`,
+      isPublished: false,
+      isDraft: true,
+      version: 1
+    };
+    onSaveLayout(newLayout);
+    setLocalLayout(newLayout);
+    setActiveLayoutId(newId);
+    toast({ title: "Layout Duplicated" });
+  };
 
   const handleUpdateElement = (field: keyof LayoutElement, value: any) => {
     if (!activeElementId) return;
@@ -107,8 +144,12 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
     }));
   };
 
-  const handleTogglePublished = () => {
-    onUpdateLayout(localLayout);
+  const handleUpdateProperty = (field: keyof PrintLayout, value: any) => {
+    setLocalLayout(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handlePublish = () => {
+    onPublishLayout(localLayout);
     toast({ title: "Architecture Published", description: "This layout is now live for all PDF generation protocols." });
   };
 
@@ -124,7 +165,7 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
         <div className="p-8 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
               <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
-              <Select value={selectedDoc} onValueChange={setSelectedDoc}>
+              <Select value={selectedDocType} onValueChange={setSelectedDocType}>
                  <SelectTrigger className="h-12 bg-slate-50 border-none rounded-2xl text-xs font-bold uppercase shadow-inner">
                     <SelectValue />
                  </SelectTrigger>
@@ -134,18 +175,40 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
               </Select>
            </div>
 
+           <div className="space-y-2">
+              <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Saved Layouts</Label>
+              <div className="flex gap-2">
+                <Select value={activeLayoutId || ''} onValueChange={(id) => {
+                  const found = docLayouts.find(l => l.id === id);
+                  if (found) { setLocalLayout(found); setActiveLayoutId(id); }
+                }}>
+                  <SelectTrigger className="flex-1 h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    {docLayouts.map(l => (
+                      <SelectItem key={l.id} value={l.id} className="text-[10px] font-bold uppercase">
+                        {l.name} {l.isPublished && "(LIVE)"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl" onClick={handleCreateNew}><Plus className="h-4 w-4" /></Button>
+              </div>
+           </div>
+
            <div className="flex gap-2">
               <Button 
                 variant={localLayout.orientation === 'portrait' ? 'default' : 'outline'} 
                 className="flex-1 rounded-xl h-10 text-[9px] font-black uppercase"
-                onClick={() => setLocalLayout(prev => ({ ...prev, orientation: 'portrait' }))}
+                onClick={() => handleUpdateProperty('orientation', 'portrait')}
               >
                 Portrait
               </Button>
               <Button 
                 variant={localLayout.orientation === 'landscape' ? 'default' : 'outline'} 
                 className="flex-1 rounded-xl h-10 text-[9px] font-black uppercase"
-                onClick={() => setLocalLayout(prev => ({ ...prev, orientation: 'landscape' }))}
+                onClick={() => handleUpdateProperty('orientation', 'landscape')}
               >
                 Landscape
               </Button>
@@ -212,7 +275,11 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
         </ScrollArea>
 
         <div className="p-8 border-t border-slate-50 space-y-4 bg-slate-50/50">
-           <Button className="w-full h-12 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleTogglePublished}>
+           <div className="grid grid-cols-2 gap-2">
+             <Button variant="outline" className="rounded-xl h-12 text-[10px] font-black uppercase gap-2" onClick={() => onSaveLayout(localLayout)}><Save className="h-4 w-4" /> Save Draft</Button>
+             <Button variant="outline" className="rounded-xl h-12 text-[10px] font-black uppercase gap-2" onClick={handleDuplicate}><Copy className="h-4 w-4" /> Duplicate</Button>
+           </div>
+           <Button className="w-full h-12 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handlePublish}>
               <CheckCircle2 className="h-4 w-4" /> Publish Architecture
            </Button>
            <Button variant="ghost" className="w-full h-10 text-[9px] font-black uppercase text-slate-400 hover:text-red-500" onClick={handleRestore}>
@@ -226,9 +293,9 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
          <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-10 shrink-0 z-20">
             <div className="flex items-center gap-6">
                <div className="flex bg-slate-100 p-1 rounded-xl border">
-                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setZoom(Math.max(0.4, zoom - 0.1))}><ZoomOut className="h-4 w-4" /></Button>
+                  <button onClick={() => setZoom(Math.max(0.4, zoom - 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg transition-colors"><ZoomOut className="h-4 w-4" /></button>
                   <div className="w-16 flex items-center justify-center text-[10px] font-black font-code">{Math.round(zoom * 100)}%</div>
-                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setZoom(Math.min(1.2, zoom + 0.1))}><ZoomIn className="h-4 w-4" /></Button>
+                  <button onClick={() => setZoom(Math.min(1.2, zoom + 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg transition-colors"><ZoomIn className="h-4 w-4" /></button>
                </div>
                <Badge className="bg-emerald-50 text-emerald-700 border-none px-4 py-1.5 rounded-full font-black text-[9px] uppercase tracking-widest">Fidelity_Verified_A4</Badge>
             </div>
@@ -236,20 +303,19 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
             <div className="flex items-center gap-4">
                <div className="flex items-center gap-2 bg-slate-100 px-4 py-2 rounded-xl">
                   <span className="text-[9px] font-black uppercase text-slate-400">Date Scale:</span>
-                  <Select value={localLayout.dateScale} onValueChange={(v: any) => setLocalLayout({...localLayout, dateScale: v})}>
+                  <Select value={localLayout.dateScale} onValueChange={(v: any) => handleUpdateProperty('dateScale', v)}>
                      <SelectTrigger className="border-none bg-transparent h-6 w-24 text-[9px] font-black uppercase focus:ring-0 shadow-none"><SelectValue /></SelectTrigger>
                      <SelectContent className="rounded-xl shadow-2xl"><SelectItem value="daily">Daily</SelectItem><SelectItem value="weekly">Weekly</SelectItem><SelectItem value="monthly">Monthly</SelectItem></SelectContent>
                   </Select>
                </div>
                <div className="flex items-center gap-3 bg-slate-100 px-4 py-2 rounded-xl">
                   <span className="text-[9px] font-black uppercase text-slate-400">One Page Fit:</span>
-                  <Switch checked={localLayout.fitToOnePage} onCheckedChange={(v) => setLocalLayout({...localLayout, fitToOnePage: v})} className="scale-75" />
+                  <Switch checked={localLayout.fitToOnePage} onCheckedChange={(v) => handleUpdateProperty('fitToOnePage', v)} className="scale-75" />
                </div>
             </div>
          </header>
 
          <div className="flex-1 overflow-auto bg-slate-200/50 p-20 scrollbar-hide relative group">
-            {/* The A4 Canvas */}
             <div 
               className={cn(
                 "bg-white shadow-[0_40px_80px_-20px_rgba(0,0,0,0.2)] mx-auto relative origin-top transition-all duration-700 border border-slate-300",
@@ -258,7 +324,7 @@ export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSett
               style={{ transform: `scale(${zoom})` }}
             >
                {/* Visual Guides */}
-               <div className="absolute inset-0 pointer-events-none border-[8mm] border-red-500/5 z-0" title="Safe Printable Area" />
+               <div className="absolute inset-0 pointer-events-none border-[8mm] border-red-500/5 z-0" />
                
                {/* Draggable Sections Preview */}
                {localLayout.sections.map(section => (

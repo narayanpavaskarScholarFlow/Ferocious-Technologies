@@ -14,7 +14,9 @@ import {
   Calendar as CalendarIcon,
   CircleDot,
   FileDown,
-  Printer
+  X,
+  Eye,
+  Check
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Order, UISettings, PrintLayout } from '@/lib/types';
@@ -33,9 +35,8 @@ import {
   addWeeks,
   subWeeks,
   isValid,
-  isSameDay,
-  addDays,
   eachWeekOfInterval,
+  parseISO
 } from 'date-fns';
 import {
   Select,
@@ -52,6 +53,14 @@ import {
 import { Calendar } from "@/components/ui/calendar";
 import { DateRange } from "react-day-picker";
 import { useToast } from '@/hooks/use-toast';
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogHeader, 
+  DialogTitle, 
+  DialogDescription,
+  DialogFooter
+} from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -74,11 +83,17 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
   const [expandedOps, setExpandedOps] = useState<Record<string, boolean>>({});
   
   const [highlightRange, setHighlightRange] = useState<DateRange | undefined>();
+  const [isLayoutSelectOpen, setIsLayoutSelectOpen] = useState(false);
+  const [previewLayoutId, setPreviewLayoutId] = useState<string | null>(null);
 
   const filteredOrders = useMemo(() => {
     const base = selectedOrderId === 'all' ? orders : orders.filter(o => o.id === selectedOrderId);
     return base;
   }, [orders, selectedOrderId]);
+
+  const publishedLayouts = useMemo(() => {
+    return uiSettings?.allLayouts?.filter(l => l.documentType === 'timeline' && !l.isDraft) || [];
+  }, [uiSettings?.allLayouts]);
 
   const timelineInterval = useMemo(() => {
     const start = viewMode === 'month' ? startOfMonth(currentDate) : startOfWeek(currentDate, { weekStartsOn: 1 });
@@ -184,24 +199,22 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
     return 'bg-blue-600';
   };
 
-  const handleConvertPDF = async () => {
-    if (selectedOrderId === 'all') {
-      toast({
-        variant: "destructive",
-        title: "Protocol Interrupted",
-        description: "Please select a Work Order before converting the timeline to PDF."
-      });
+  const handleConvertPDF = async (layoutId?: string) => {
+    const layout = uiSettings?.allLayouts?.find(l => l.id === (layoutId || previewLayoutId)) || uiSettings?.publishedLayouts?.['timeline'];
+    
+    if (!layout) {
+      toast({ variant: "destructive", title: "Layout Missing", description: "Please select or publish a layout protocol." });
       return;
     }
 
-    const printNode = document.getElementById('timeline-print-node');
+    const printNode = document.getElementById('timeline-print-node-dynamic');
     if (!printNode) return;
 
     printNode.classList.remove('hidden');
 
     try {
       const page = printNode.querySelector('.timeline-pdf-page') as HTMLElement;
-      const pdf = new jsPDF('l', 'mm', 'a4');
+      const pdf = new jsPDF(layout.orientation === 'landscape' ? 'l' : 'p', 'mm', 'a4');
 
       const canvas = await html2canvas(page, {
         scale: 4, 
@@ -211,36 +224,33 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
       });
 
       const imgData = canvas.toDataURL('image/png');
-      pdf.addImage(imgData, 'PNG', 0, 0, 297, 210);
+      const pdfW = layout.orientation === 'landscape' ? 297 : 210;
+      const pdfH = layout.orientation === 'landscape' ? 210 : 297;
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfW, pdfH);
       pdf.save(`Production_Timeline_${selectedOrderId}.pdf`);
+      setIsLayoutSelectOpen(false);
     } catch (error) {
       console.error('PDF Generation Error:', error);
-      toast({
-        variant: "destructive",
-        title: "Conversion Failure",
-        description: "Failed to generate Production Timeline document."
-      });
+      toast({ variant: "destructive", title: "Conversion Failure" });
     } finally {
       printNode.classList.add('hidden');
     }
   };
 
-  const WorkOrderPrintTemplate = ({ order, uiSettings }: { order: Order, uiSettings: UISettings }) => {
-    const publishedLayout = uiSettings.publishedLayouts?.['timeline'];
-    
+  const DynamicWorkOrderPrintTemplate = ({ order, uiSettings, layout }: { order: Order, uiSettings: UISettings, layout: PrintLayout }) => {
     const startD = parseDate(order.startDate);
     const endD = parseDate(order.endDate);
-    if (!startD || !endD || !uiSettings) return null;
+    if (!startD || !endD || !uiSettings || !layout) return null;
 
     const fullInterval = eachDayOfInterval({ start: startD, end: endD });
     const totalDays = fullInterval.length;
     
-    const scale = publishedLayout?.dateScale || (totalDays > 35 ? 'weekly' : 'daily');
+    const scale = layout.dateScale || (totalDays > 35 ? 'weekly' : 'daily');
     const timelineData = scale === 'weekly' 
       ? eachWeekOfInterval({ start: startD, end: endD }, { weekStartsOn: 1 })
       : fullInterval;
 
-    const getBarStylesForSinglePage = (opStartStr: string, opEndStr: string) => {
+    const getBarStylesForLayout = (opStartStr: string, opEndStr: string) => {
       const opStart = parseDate(opStartStr);
       const opEnd = parseDate(opEndStr);
       if (!opStart || !opEnd) return null;
@@ -256,17 +266,8 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
       };
     };
 
-    const monthGroups: { label: string; span: number }[] = [];
-    fullInterval.forEach(date => {
-      const label = format(date, 'MMMM yyyy').toUpperCase();
-      const last = monthGroups[monthGroups.length - 1];
-      if (last && last.label === label) last.span += 1;
-      else monthGroups.push({ label, span: 1 });
-    });
-
-    // Resolve Dynamic Positions from Layout Config
     const getPos = (id: string) => {
-      const sec = publishedLayout?.sections.find(s => s.id === id);
+      const sec = layout.sections.find(s => s.id === id);
       if (!sec) return {};
       return {
         left: `${sec.x}mm`,
@@ -281,17 +282,24 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
       };
     };
 
+    const monthGroups: { label: string; span: number }[] = [];
+    fullInterval.forEach(date => {
+      const label = format(date, 'MMMM yyyy').toUpperCase();
+      const last = monthGroups[monthGroups.length - 1];
+      if (last && last.label === label) last.span += 1;
+      else monthGroups.push({ label, span: 1 });
+    });
+
     return (
-      <div id="timeline-print-node" className="hidden">
+      <div id="timeline-print-node-dynamic" className="hidden">
         <div 
           className="timeline-pdf-page bg-white text-black font-sans relative" 
           style={{ 
-            width: publishedLayout?.orientation === 'landscape' ? '297mm' : '210mm', 
-            height: publishedLayout?.orientation === 'landscape' ? '210mm' : '297mm', 
+            width: layout.orientation === 'landscape' ? '297mm' : '210mm', 
+            height: layout.orientation === 'landscape' ? '210mm' : '297mm', 
             boxSizing: 'border-box' 
           }}
         >
-          {/* Company Header */}
           <div style={getPos('header')} className="flex justify-between items-start border-b border-slate-900 pb-2">
             <div className="flex gap-4">
               {uiSettings.brandLogo && <img src={uiSettings.brandLogo} alt="Logo" className="w-12 h-12 object-contain" />}
@@ -308,14 +316,12 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
             </div>
           </div>
 
-          {/* Summary Strip */}
           <div style={getPos('summary')} className="flex gap-8 font-black uppercase text-slate-600 bg-slate-50 p-2 border border-slate-100">
              <div><span className="text-slate-400">Period:</span> {order.startDate} — {order.endDate}</div>
              <div><span className="text-slate-400">Yield:</span> {order.progress || 0}%</div>
              <div><span className="text-slate-400">State:</span> {order.status}</div>
           </div>
 
-          {/* Main Gantt Matrix */}
           <div style={getPos('gantt')} className="border border-slate-200">
             <div className="flex bg-[#1E293B] text-white border-b border-slate-200">
               <div className="w-[30px] p-1 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">SR.</div>
@@ -337,7 +343,7 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
             </div>
             <div className="divide-y divide-slate-100 bg-white">
               {order.routing?.map((op, opIdx) => {
-                const barStyle = getBarStylesForSinglePage(op.startDate, op.endDate);
+                const barStyle = getBarStylesForLayout(op.startDate, op.endDate);
                 if (op.status === 'NA') return null;
                 return (
                   <div key={op.id} className="flex h-7">
@@ -361,7 +367,6 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
             </div>
           </div>
 
-          {/* Signatory Node */}
           <div style={getPos('signatory')} className="flex flex-col items-center">
              {uiSettings.signatorySignature && <img src={uiSettings.signatorySignature} className="h-8 mb-1 object-contain" alt="" />}
              <div className="border-t border-slate-900 w-full pt-1">
@@ -379,158 +384,61 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
       <header className="h-16 border-b border-slate-200/60 flex items-center justify-between px-6 shrink-0 z-40 bg-white/80 backdrop-blur-md no-print">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <LayoutGrid className="h-4 w-4 text-primary" />
-            </div>
+            <div className="p-2 bg-primary/10 rounded-lg"><LayoutGrid className="h-4 w-4 text-primary" /></div>
             <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Production Timeline</h2>
           </div>
-
           <div className="h-6 w-px bg-slate-200 mx-2" />
-
           <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
-            <SelectTrigger className="w-[200px] h-9 bg-white border-slate-200 text-[10px] font-bold uppercase rounded-xl focus:ring-primary/20">
-              <SelectValue placeholder="Focus Order" />
-            </SelectTrigger>
-            <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
+            <SelectTrigger className="w-[200px] h-9 bg-white border-slate-200 text-[10px] font-bold uppercase rounded-xl"><SelectValue placeholder="Focus Order" /></SelectTrigger>
+            <SelectContent className="rounded-xl shadow-2xl">
               <SelectItem value="all" className="text-[10px] font-bold">ALL PROJECTS</SelectItem>
-              {orders.map(order => (
-                <SelectItem key={order.id} value={order.id} className="text-[10px] font-bold uppercase">
-                  #{order.id} - {order.customer}
-                </SelectItem>
-              ))}
+              {orders.map(order => (<SelectItem key={order.id} value={order.id} className="text-[10px] font-bold uppercase">#{order.id} - {order.customer}</SelectItem>))}
             </SelectContent>
           </Select>
-
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button 
-                variant="outline" 
-                size="sm"
-                className={cn(
-                  "h-9 rounded-xl border-slate-200 text-[10px] font-bold uppercase gap-2 px-4 transition-all",
-                  highlightRange ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/10" : "bg-white hover:bg-slate-50"
-                )}
-              >
-                <CalendarIcon className="h-3.5 w-3.5" />
-                {highlightRange?.from ? (
-                  highlightRange.to ? (
-                    <>{format(highlightRange.from, "MMM d")} - {format(highlightRange.to, "MMM d")}</>
-                  ) : format(highlightRange.from, "MMM d")
-                ) : "Focus Period"}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0 rounded-[1.5rem] shadow-2xl border-none animate-in zoom-in-95 duration-300 bg-white" align="start">
-              <Calendar
-                initialFocus
-                mode="range"
-                selected={highlightRange}
-                onSelect={setHighlightRange}
-                numberOfMonths={1}
-                className="bg-white"
-              />
-              {highlightRange && (
-                <div className="p-3 border-t border-slate-50 flex justify-end">
-                  <Button variant="ghost" size="sm" onClick={() => setHighlightRange(undefined)} className="text-[10px] font-bold uppercase text-slate-400 hover:text-red-500">
-                    Clear Range
-                  </Button>
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
-
           <Button 
-            className="h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-[9px] tracking-widest gap-2 px-6 shadow-sm"
-            onClick={handleConvertPDF}
+            className="h-9 rounded-xl bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[9px] tracking-widest gap-2 px-6 shadow-sm"
+            onClick={() => {
+              if (selectedOrderId === 'all') {
+                toast({ variant: "destructive", title: "Protocol Interrupted", description: "Please select a Work Order node first." });
+                return;
+              }
+              setIsLayoutSelectOpen(true);
+            }}
           >
-            <FileDown className="h-3.5 w-3.5" />
-            CONVERT PDF
+            <FileDown className="h-3.5 w-3.5" /> CONVERT PDF
           </Button>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="flex bg-slate-100 p-1 rounded-xl">
-            <button 
-              onClick={() => setViewMode('month')}
-              className={cn(
-                "h-7 px-4 text-[9px] font-bold uppercase transition-all rounded-lg",
-                viewMode === 'month' ? "bg-white text-primary shadow-sm" : "text-slate-500"
-              )}
-            >
-              Month
-            </button>
-            <button 
-              onClick={() => setViewMode('week')}
-              className={cn(
-                "h-7 px-4 text-[9px] font-bold uppercase transition-all rounded-lg",
-                viewMode === 'week' ? "bg-white text-primary shadow-sm" : "text-slate-500"
-              )}
-            >
-              Week
-            </button>
+            <button onClick={() => setViewMode('month')} className={cn("h-7 px-4 text-[9px] font-bold uppercase rounded-lg", viewMode === 'month' ? "bg-white text-primary shadow-sm" : "text-slate-500")}>Month</button>
+            <button onClick={() => setViewMode('week')} className={cn("h-7 px-4 text-[9px] font-bold uppercase rounded-lg", viewMode === 'week' ? "bg-white text-primary shadow-sm" : "text-slate-500")}>Week</button>
           </div>
-
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={handlePrev}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-[10px] font-bold text-slate-700 uppercase min-w-[120px] text-center tracking-widest">
-              {viewMode === 'month' ? format(currentDate, 'MMMM yyyy') : `Week ${format(currentDate, 'w')}`}
-            </span>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={handleNext}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={handlePrev}><ChevronLeft className="h-4 w-4" /></Button>
+            <span className="text-[10px] font-bold text-slate-700 uppercase min-w-[120px] text-center tracking-widest">{viewMode === 'month' ? format(currentDate, 'MMMM yyyy') : `Week ${format(currentDate, 'w')}`}</span>
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={handleNext}><ChevronRight className="h-4 w-4" /></Button>
           </div>
         </div>
       </header>
 
-      {/* Main Timeline Viewport */}
       <div className="flex-1 flex overflow-hidden no-print">
-        {/* Hierarchical Sidebar */}
         <div className="w-[300px] bg-white border-r border-slate-200/60 flex flex-col shrink-0 z-30 shadow-sm">
-          <div className="h-10 border-b border-slate-100 flex items-center px-5 bg-slate-50/50">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Project Hierarchy</span>
-          </div>
+          <div className="h-10 border-b border-slate-100 flex items-center px-5 bg-slate-50/50"><span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Project Hierarchy</span></div>
           <ScrollArea className="flex-1">
             <div className="py-2">
               {filteredOrders.map(order => (
                 <div key={order.id}>
-                  <div 
-                    className={cn(
-                      "h-11 flex items-center px-5 hover:bg-slate-50 cursor-pointer transition-colors border-b border-slate-50 group",
-                      expandedOrders[order.id] && "bg-slate-50/50"
-                    )}
-                    onClick={() => toggleOrder(order.id)}
-                  >
-                    <div className="w-5 h-5 flex items-center justify-center mr-3">
-                      {expandedOrders[order.id] ? <ChevronDown className="h-3.5 w-3.5 text-primary" /> : <ChevronRightIcon className="h-3.5 w-3.5 text-slate-300 group-hover:text-primary transition-colors" />}
-                    </div>
+                  <div className={cn("h-11 flex items-center px-5 hover:bg-slate-50 cursor-pointer transition-colors border-b border-slate-50 group", expandedOrders[order.id] && "bg-slate-50/50")} onClick={() => toggleOrder(order.id)}>
+                    <div className="w-5 h-5 flex items-center justify-center mr-3">{expandedOrders[order.id] ? <ChevronDown className="h-3.5 w-3.5 text-primary" /> : <ChevronRightIcon className="h-3.5 w-3.5 text-slate-300 group-hover:text-primary" />}</div>
                     <span className="text-[11px] font-bold text-slate-800 truncate flex-1 uppercase">#{order.id} {order.customer}</span>
-                    <Badge variant="outline" className="text-[8px] font-bold border-slate-200 text-slate-400">{order.progress || 0}%</Badge>
                   </div>
-
                   {expandedOrders[order.id] && order.routing?.map((op) => (
                     <div key={op.id}>
-                      <div 
-                        className={cn(
-                          "h-10 flex items-center pl-12 pr-5 hover:bg-slate-50/80 cursor-pointer border-l-4 border-transparent border-b border-slate-50 transition-colors",
-                          expandedOps[op.id] ? "border-primary bg-primary/5" : "hover:border-slate-200"
-                        )}
-                        onClick={() => toggleOp(op.id)}
-                      >
-                        <div className="w-4 h-4 flex items-center justify-center mr-2">
-                          {op.subTasks?.length > 0 && (
-                            expandedOps[op.id] ? <ChevronDown className="h-3 w-3 text-primary" /> : <ChevronRightIcon className="h-3 w-3 text-slate-300" />
-                          )}
-                        </div>
+                      <div className={cn("h-10 flex items-center pl-12 pr-5 hover:bg-slate-50/80 cursor-pointer border-l-4 border-transparent border-b border-slate-50 transition-colors", expandedOps[op.id] ? "border-primary bg-primary/5" : "")} onClick={() => toggleOp(op.id)}>
+                        <div className="w-4 h-4 flex items-center justify-center mr-2">{op.subTasks?.length > 0 && (expandedOps[op.id] ? <ChevronDown className="h-3 w-3 text-primary" /> : <ChevronRightIcon className="h-3 w-3 text-slate-300" />)}</div>
                         <span className="text-[10px] font-semibold text-slate-600 truncate flex-1 uppercase">{op.name}</span>
                       </div>
-
-                      {expandedOps[op.id] && op.subTasks?.map((sub) => (
-                        <div key={sub.id} className="h-9 flex items-center pl-20 pr-5 hover:bg-slate-50/50 border-b border-slate-50 transition-colors">
-                          <CircleDot className="h-2 w-2 text-slate-200 mr-3" />
-                          <span className="text-[9px] font-medium text-slate-400 truncate flex-1 uppercase">{sub.name}</span>
-                        </div>
-                      ))}
                     </div>
                   ))}
                 </div>
@@ -539,100 +447,27 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
           </ScrollArea>
         </div>
 
-        {/* Responsive Grid Canvas */}
         <div className="flex-1 flex flex-col relative bg-white overflow-hidden">
           <div className="h-10 border-b border-slate-200/60 flex bg-slate-50/80 sticky top-0 z-30">
             {timelineInterval.map((day, idx) => (
-              <div 
-                key={idx} 
-                className={cn(
-                  "flex-1 border-r border-slate-200/40 flex flex-col items-center justify-center min-w-0",
-                  isToday(day) && "bg-primary/5 border-primary/20"
-                )}
-              >
+              <div key={idx} className={cn("flex-1 border-r border-slate-200/40 flex flex-col items-center justify-center min-w-0", isToday(day) && "bg-primary/5 border-primary/20")}>
                 <span className="text-[7px] font-bold uppercase text-slate-400">{format(day, 'EE')}</span>
-                <span className={cn(
-                  "text-[10px] font-bold",
-                  isToday(day) ? "text-primary" : "text-slate-600"
-                )}>{format(day, 'd')}</span>
+                <span className={cn("text-[10px] font-bold", isToday(day) ? "text-primary" : "text-slate-600")}>{format(day, 'd')}</span>
               </div>
             ))}
           </div>
-
           <ScrollArea className="flex-1">
             <div className="relative h-full min-h-full">
               <div className="absolute inset-0 flex pointer-events-none">
-                {timelineInterval.map((_, idx) => (
-                  <div key={idx} className="flex-1 border-r border-slate-100/50" />
-                ))}
+                {timelineInterval.map((_, idx) => (<div key={idx} className="flex-1 border-r border-slate-100/50" />))}
               </div>
-
-              {highlightStyles && (
-                <div className="absolute top-0 bottom-0 bg-primary/5 border-x border-primary/10 z-0 pointer-events-none animate-in fade-in duration-500" style={highlightStyles} />
-              )}
-
-              <div className="absolute top-0 bottom-0 w-px border-l-2 border-dashed border-primary z-20 pointer-events-none" style={todayMarkerStyle}>
-                <div className="absolute top-0 -left-1.5 w-3 h-3 bg-primary rounded-full shadow-[0_0_12px_rgba(99,102,241,0.6)]" />
-              </div>
-
+              <div className="absolute top-0 bottom-0 w-px border-l-2 border-dashed border-primary z-20 pointer-events-none" style={todayMarkerStyle} />
               <div className="py-3">
                 {filteredOrders.map(order => {
                   const orderBar = getBarStyles(order.startDate, order.endDate);
-                  
                   return (
                     <div key={order.id}>
-                      <div className="h-11 flex items-center relative">
-                        {orderBar && (
-                          <div className="absolute flex items-center z-10" style={orderBar}>
-                            <div className="h-7 w-full rounded-xl bg-slate-900 shadow-lg flex items-center px-3 cursor-pointer hover:scale-[1.01] transition-transform" onClick={() => onNavigateToOperations?.(order.id)}>
-                              <span className="text-[9px] font-bold text-white uppercase truncate">WO #{order.id} - {order.customer}</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {expandedOrders[order.id] && order.routing?.map((op) => {
-                        const opBar = getBarStyles(op.startDate, op.endDate);
-                        if (op.status === 'NA') return null;
-                        
-                        return (
-                          <div key={op.id}>
-                            <div className="h-10 flex items-center relative">
-                              {opBar && (
-                                <div className="absolute flex items-center z-10" style={opBar}>
-                                  <div className={cn(
-                                    "h-6 w-full rounded-lg shadow-sm flex items-center justify-center px-2 group/bar relative transition-all",
-                                    getStatusColor(op.status)
-                                  )}>
-                                    <span className="text-[8px] font-bold text-white uppercase truncate">
-                                      {op.name}
-                                    </span>
-                                    <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-2 py-1 rounded text-[8px] opacity-0 group-hover/bar:opacity-100 pointer-events-none whitespace-nowrap z-50">
-                                      {op.startDate} to {op.endDate}
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            {expandedOps[op.id] && op.subTasks?.map((sub) => {
-                              const subBar = getBarStyles(sub.startDate, sub.endDate);
-                              return (
-                                <div key={sub.id} className="h-9 flex items-center relative">
-                                  {subBar && (
-                                    <div className="absolute flex items-center z-10" style={subBar}>
-                                      <div className={cn(
-                                        "h-4 w-full rounded-md border-2 shadow-inner transition-colors",
-                                        sub.status === 'Completed' ? "bg-emerald-400 border-emerald-500" : "bg-slate-100 border-slate-200"
-                                      )} />
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        );
-                      })}
+                      <div className="h-11 flex items-center relative">{orderBar && (<div className="absolute flex items-center z-10" style={orderBar}><div className="h-7 w-full rounded-xl bg-slate-900 shadow-lg flex items-center px-3 cursor-pointer" onClick={() => onNavigateToOperations?.(order.id)}><span className="text-[9px] font-bold text-white uppercase truncate">WO #{order.id} - {order.customer}</span></div></div>)}</div>
                     </div>
                   );
                 })}
@@ -642,10 +477,62 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
         </div>
       </div>
 
-      {selectedOrderId !== 'all' && (
-        <WorkOrderPrintTemplate 
+      <Dialog open={isLayoutSelectOpen} onOpenChange={setIsLayoutSelectOpen}>
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2.5rem] p-10">
+          <DialogHeader className="mb-8">
+            <div className="p-4 bg-primary/10 rounded-2xl w-fit mb-4"><Palette className="h-8 w-8 text-primary" /></div>
+            <DialogTitle className="text-3xl font-display font-black text-[#001F3D] uppercase">Select PDF Layout</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400 font-bold uppercase tracking-widest">Identify the blueprint node for document generation.</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-4">
+              {publishedLayouts.length > 0 ? publishedLayouts.map(layout => (
+                <button 
+                  key={layout.id}
+                  onClick={() => setPreviewLayoutId(layout.id)}
+                  className={cn(
+                    "flex items-center justify-between p-6 rounded-2xl border-2 transition-all group",
+                    previewLayoutId === layout.id ? "border-primary bg-primary/5" : "border-slate-100 hover:border-slate-200"
+                  )}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={cn("p-2 rounded-xl", previewLayoutId === layout.id ? "bg-primary text-white" : "bg-slate-50 text-slate-400")}>
+                      <Layout className="h-5 w-5" />
+                    </div>
+                    <div className="text-left">
+                       <span className="text-sm font-black uppercase text-slate-900">{layout.name}</span>
+                       <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{layout.orientation} • {layout.dateScale} Scale</p>
+                    </div>
+                  </div>
+                  {previewLayoutId === layout.id && <Check className="h-5 w-5 text-primary" />}
+                </button>
+              )) : (
+                <div className="py-10 text-center opacity-30 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
+                  <p className="text-[10px] font-bold uppercase tracking-widest">No Published Layouts Found</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-4 pt-6">
+              <Button variant="ghost" className="flex-1 h-14 rounded-2xl font-bold uppercase text-[10px]" onClick={() => setIsLayoutSelectOpen(false)}>Abort</Button>
+              <Button 
+                disabled={!previewLayoutId}
+                className="flex-[2] h-14 bg-[#001F3D] hover:bg-black text-white rounded-2xl font-bold uppercase text-[10px] shadow-xl flex gap-3"
+                onClick={() => handleConvertPDF()}
+              >
+                <FileDown className="h-4 w-4" /> EXECUTE CONVERSION
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {selectedOrderId !== 'all' && previewLayoutId && (
+        <DynamicWorkOrderPrintTemplate 
           order={orders.find(o => o.id === selectedOrderId)!} 
           uiSettings={uiSettings!} 
+          layout={publishedLayouts.find(l => l.id === previewLayoutId)!}
         />
       )}
     </div>

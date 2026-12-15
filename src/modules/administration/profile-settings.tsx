@@ -438,10 +438,39 @@ export function ProfileSettings({
     toast({ title: "Option Purged", variant: "destructive" });
   };
 
-  const handleUpdateLayout = (layout: PrintLayout) => {
-    const published = { ...(localUI.publishedLayouts || {}), [layout.documentType]: layout };
-    updateLocalUIField('publishedLayouts', published);
-    toast({ title: "Published Master Synchronized" });
+  const handleSaveLayout = (layout: PrintLayout) => {
+    const list = localUI.allLayouts || [];
+    const exists = list.find(l => l.id === layout.id);
+    let updated;
+    if (exists) updated = list.map(l => l.id === layout.id ? layout : l);
+    else updated = [...list, layout];
+    updateLocalUIField('allLayouts', updated);
+  };
+
+  const handlePublishLayout = (layout: PrintLayout) => {
+    // 1. Mark as published in allLayouts list
+    const list = (localUI.allLayouts || []).map(l => {
+      if (l.documentType === layout.documentType) {
+        return { ...l, isPublished: l.id === layout.id };
+      }
+      return l;
+    });
+    // 2. Set as the active layout for the doc type
+    const publishedMap = { ...(localUI.publishedLayouts || {}), [layout.documentType]: { ...layout, isPublished: true, isDraft: false } };
+    
+    updateLocalUIField('allLayouts', list);
+    updateLocalUIField('publishedLayouts', publishedMap);
+    
+    // Save to master admin profile
+    const masterAdmin = masterAdminRecord || users.find(u => u.name?.toLowerCase() === 'master admin');
+    if (masterAdmin) {
+      onSaveUser({ ...masterAdmin, uiSettings: { ...localUI, allLayouts: list, publishedLayouts: publishedMap } });
+    }
+  };
+
+  const handleDeleteLayout = (id: string) => {
+    const list = (localUI.allLayouts || []).filter(l => l.id !== id);
+    updateLocalUIField('allLayouts', list);
   };
 
   return (
@@ -535,7 +564,7 @@ export function ProfileSettings({
                  <div className="flex items-center gap-4">
                     <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
                     <div>
-                       <h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
+                       <h3 className="text-xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p>
                     </div>
                  </div>
@@ -546,7 +575,9 @@ export function ProfileSettings({
                        </SelectTrigger>
                        <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
                           {users.map(u => (
-                            <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase py-2">{u.name} ({u.role})</SelectItem>
+                            <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase py-2">
+                              {u.name} ({u.role})
+                            </SelectItem>
                           ))}
                        </SelectContent>
                     </Select>
@@ -731,7 +762,12 @@ export function ProfileSettings({
             </TabsContent>
 
             <TabsContent value="designer" className="m-0 space-y-10">
-               <DocumentTemplateManager uiSettings={localUI} onUpdateLayout={handleUpdateLayout} />
+               <DocumentTemplateManager 
+                  uiSettings={localUI} 
+                  onSaveLayout={handleSaveLayout}
+                  onDeleteLayout={handleDeleteLayout}
+                  onPublishLayout={handlePublishLayout}
+               />
             </TabsContent>
 
             <TabsContent value="templates" className="m-0 space-y-10">

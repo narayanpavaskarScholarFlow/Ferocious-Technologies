@@ -252,6 +252,33 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     setTimeout(() => setIsDeleteDialogOpen(true), 10);
   };
 
+  const resetWizard = () => {
+    setEditingIdentityId(null);
+    setNewIdentity({
+      name: '',
+      gstNumber: '',
+      pan: '',
+      contactPerson: '',
+      contactNumber: '',
+      email: '',
+      address: '',
+      shippingAddress: '',
+      shippingSameAsBilling: true,
+      customerType: 'Corporate',
+      city: '',
+      state: '',
+      pincode: '',
+      creditDays: '30',
+      creditLimit: '0',
+      attachments: {
+        gstCert: '',
+        panCard: '',
+        tradeLicense: '',
+        nda: ''
+      }
+    });
+  };
+
   const selectedCustomerData = useMemo(() => {
     if (!selectedCustomerId) return null;
     return customers.find(c => c.id === selectedCustomerId) || null;

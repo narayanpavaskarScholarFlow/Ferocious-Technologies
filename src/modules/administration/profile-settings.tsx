@@ -190,7 +190,7 @@ const DEPARTMENTS = [
 const DOCUMENT_NUMBERING_TYPES = [
   { id: 'quotation', label: 'Quotation', prefix: 'QT' },
   { id: 'invoice', label: 'Sales Invoice', prefix: 'INV' },
-  { id: 'proforma', label: 'Proforma Invoice', prefix: 'PI' },
+  { id: 'proforma', label: 'Proforma Invoice', prefix: 'PFI' },
   { id: 'delivery_challan', label: 'Delivery Challan', prefix: 'DC' },
   { id: 'purchase_order', label: 'Purchase Order', prefix: 'PO' },
   { id: 'sale_order', label: 'Sales Order', prefix: 'SO' },
@@ -271,7 +271,7 @@ export function ProfileSettings({
 
   const isMasterAdmin = currentUser?.toLowerCase() === 'master admin';
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin' || u.username === 'admin'), [users]);
-
+  
   const currentFY = useMemo(() => getFinancialYear(), []);
 
   const [personalInfo, setPersonalInfo] = useState({
@@ -316,34 +316,51 @@ export function ProfileSettings({
     }
   }, [selectedMatrixUserId, users]);
 
+  // FIDELITY FIX: Hardened validation for institutional email identity
+  const validateEmail = (email: string) => {
+    return String(email)
+      .toLowerCase()
+      .match(
+        /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
+      );
+  };
+
   const handleUpdatePersonal = () => {
+    if (personalInfo.email && !validateEmail(personalInfo.email)) {
+      toast({ variant: "destructive", title: "Protocol Refused", description: "Malformed Email Identity detected." });
+      return;
+    }
+
     let updated: Partial<SystemUser>;
-    if (currentUserData) {
+    
+    // STRATEGIC FIX: Correctly identify the record to update.
+    // If current session is Master Admin, we target 'admin-master-node' specifically.
+    if (isMasterAdmin) {
+      const existingAdmin = masterAdminRecord || currentUserData;
+      updated = {
+        ...existingAdmin,
+        ...personalInfo,
+        id: 'admin-master-node',
+        username: existingAdmin?.username || 'admin',
+        name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim() || existingAdmin?.name || 'Master Admin',
+        role: 'Master Admin',
+        status: 'active',
+        uiSettings: { ...localUI }
+      };
+      // Propagate UI settings immediately
+      onUpdateUISettings(localUI);
+    } else if (currentUserData) {
       updated = {
         ...currentUserData,
         ...personalInfo,
-        name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim()
+        name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim() || currentUserData.name
       };
-    } else if (isMasterAdmin) {
-      updated = {
-        id: 'admin-master-node',
-        username: 'admin',
-        ...personalInfo,
-        name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim(),
-        role: 'Master Admin',
-        dept: personalInfo.dept,
-        permissions: {},
-        lastLogin: new Date().toISOString(),
-        status: 'active'
-      };
-    } else return;
-
-    if (isMasterAdmin) {
-      updated.uiSettings = { ...localUI };
-      onUpdateUISettings(localUI);
+    } else {
+      return;
     }
+
     onSaveUser(updated as SystemUser);
-    toast({ title: "Identity Updated" });
+    toast({ title: "SAVE DATA", description: "Identity profile and institutional configuration committed." });
   };
 
   const updateLocalUIField = (key: keyof UISettings, value: any) => {
@@ -355,7 +372,7 @@ export function ProfileSettings({
     let targetAdmin = masterAdminRecord || users.find(u => u.name?.toLowerCase() === 'master admin') || currentUserData;
     if (targetAdmin) {
       onSaveUser({ ...targetAdmin, uiSettings: { ...localUI } });
-      toast({ title: "Institutional Branding Committed" });
+      toast({ title: "Branding Matrix Synchronized" });
     }
   };
 
@@ -365,6 +382,8 @@ export function ProfileSettings({
       const reader = new FileReader();
       reader.onloadend = () => setPersonalInfo(prev => ({ ...prev, image: reader.result as string }));
       reader.readAsDataURL(file);
+    } else if (file) {
+      toast({ variant: "destructive", title: "Matrix Overflow", description: "Photo size exceeds 200KB threshold." });
     }
   };
 
@@ -374,6 +393,8 @@ export function ProfileSettings({
       const reader = new FileReader();
       reader.onloadend = () => updateLocalUIField('brandLogo', reader.result as string);
       reader.readAsDataURL(file);
+    } else if (file) {
+      toast({ variant: "destructive", title: "Matrix Overflow", description: "Logo size exceeds 200KB threshold." });
     }
   };
 
@@ -383,6 +404,8 @@ export function ProfileSettings({
       const reader = new FileReader();
       reader.onloadend = () => updateLocalUIField('signatorySignature', reader.result as string);
       reader.readAsDataURL(file);
+    } else if (file) {
+      toast({ variant: "destructive", title: "Matrix Overflow", description: "Signature size exceeds 200KB threshold." });
     }
   };
 
@@ -547,8 +570,8 @@ export function ProfileSettings({
                    </label>
                  </div>
                  <div>
-                   <h3 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase">{currentUserData?.name || 'Master Admin'}</h3>
-                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{currentUserData?.role || 'Master Admin'} • {currentUserData?.dept || 'Admin'} • ID: {currentUserData?.id || 'admin-master-node'}</p>
+                   <h3 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase">{personalInfo.firstName ? `${personalInfo.firstName} ${personalInfo.lastName}` : 'Master Admin'}</h3>
+                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{currentUserData?.role || 'Master Admin'} • {personalInfo.dept} • ID: {currentUserData?.id || 'admin-master-node'}</p>
                  </div>
                </div>
                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
@@ -750,7 +773,7 @@ export function ProfileSettings({
                             if (prev === next) return null;
                             return (
                               <div key={node.id} className="flex justify-between items-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
-                                 <div className="flex items-center gap-3"><node.icon className="h-4 w-4 text-[#001F3D]" /><span className="text-[11px] font-black uppercase text-slate-700">{node.label}</span></div>
+                                 <div className="flex items-center gap-3"><node.icon className="h-4 w-4 text-[#001F3D]" /><span className="text-11px font-black uppercase text-slate-700">{node.label}</span></div>
                                  <div className="flex items-center gap-4">
                                     <Badge variant="outline" className="text-[8px] uppercase">{prev}</Badge>
                                     <ChevronRight className="h-3 w-3 text-slate-300" />
@@ -781,17 +804,4 @@ export function ProfileSettings({
       </Tabs>
     </div>
   );
-}
-
-interface ProfileSettingsProps {
-  currentUser: string | null;
-  users: SystemUser[];
-  onSaveUser: (user: SystemUser) => void;
-  onDeleteUser: (userId: string) => void;
-  uiSettings: UISettings;
-  onUpdateUISettings: (settings: UISettings) => void;
-  currentUserData: SystemUser | null;
-  onNavigateToDetail?: (userId: string) => void;
-  title?: string;
-  auditLogs?: AuditLog[];
 }

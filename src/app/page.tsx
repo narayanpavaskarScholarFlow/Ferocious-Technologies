@@ -46,11 +46,6 @@ import { ProfileSettings } from '@/modules/administration/profile-settings';
 import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix';
 import { ExperienceStudio } from '@/modules/administration/experience-studio';
 
-// STRATEGIC HUB MODULES
-import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
-import { LoanProjectHub } from '@/modules/strategic/loan-project-hub';
-import { JobWorkHub } from '@/modules/strategic/job-work-hub';
-
 import { LoginScreen } from '@/components/login-screen';
 import { Toaster } from '@/components/ui/toaster';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -190,9 +185,17 @@ function IndustrialERPInternal() {
 
   const currentUserData = useMemo(() => {
     if (!currentUser || !usersData) return null;
+    
+    // STRATEGIC FIX: Prioritize identifying the Master Admin by reserved node ID
+    // This prevents falling back to a virtual object if the name has been changed in the profile.
+    if (currentUser.toLowerCase() === 'master admin') {
+      const masterNode = usersData.find(u => u.id === 'admin-master-node');
+      if (masterNode) return masterNode;
+    }
+
     const found = usersData.find(u => u.name === currentUser || u.email === currentUser);
     
-    // TRACEABILITY FIX: Ensure Master Admin has a system-reserved ID for messaging sync
+    // TRACEABILITY FALLBACK: Only create a virtual object if no record exists in the cloud ledger
     if (!found && currentUser.toLowerCase() === 'master admin') {
       return {
         id: 'admin-master-node',
@@ -299,7 +302,8 @@ function IndustrialERPInternal() {
   const handleViewChange = useCallback((v: ViewType) => {
     setCurrentView(v);
     setIsMobileMenuOpen(false);
-    // Logic: Clear contextual search protocol when transitioning via Sidebar/Direct
+    // Interaction Recovery Protocol: Force release pointer events upon navigation
+    document.body.style.pointerEvents = 'auto';
     if (v !== 'orders') {
       setOrderSearchTerm('');
     }
@@ -317,6 +321,11 @@ function IndustrialERPInternal() {
       setUISettings(prev => ({ ...prev, ...masterAdmin.uiSettings }));
     }
   }, [usersData]);
+
+  // Global Interaction Recovery Protocol: Ensures sidebar remains responsive after modal unmounts
+  useEffect(() => {
+    document.body.style.pointerEvents = 'auto';
+  }, [currentView]);
 
   if (!mounted) return null;
   if (!isLoggedIn) return <><LoginScreen onLogin={(u) => { localStorage.setItem('jayasimha_user', u); setCurrentUser(u); setIsLoggedIn(true); }} users={usersData || []} brandLogo={uiSettings.brandLogo} /><Toaster /></>;
@@ -362,7 +371,7 @@ function IndustrialERPInternal() {
             </div>
             
             <div className="flex flex-col">
-               <div className="flex items-center gap-2 text-[8px] md:text-[9px] font-black text-slate-400 uppercase tracking-widest">
+               <div className="flex items-center gap-2 text-[8px] md:text-[9px] font-black text-slate-400 uppercase tracking-[0.3em]">
                   <span className="hidden sm:inline">{currentViewMetadata.category}</span>
                   <ChevronRight className="h-2 w-2 hidden sm:inline" />
                   <span className="text-blue-600 truncate">{currentViewMetadata.title}</span>

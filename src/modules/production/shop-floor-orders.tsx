@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings, Customer } from '@/lib/types';
+import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings, Customer, JobWork } from '@/lib/types';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -57,7 +57,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { OrderDetails } from './order-details';
 import { OperationsStatus } from './operations-status';
-import { useFirestore, deleteDocumentNonBlocking } from '@/firebase';
+import { useFirestore, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
@@ -72,6 +72,7 @@ interface ShopFloorOrdersProps {
   users?: SystemUser[];
   uiSettings?: UISettings;
   customers?: Customer[];
+  jobWorks?: JobWork[];
 }
 
 export function ShopFloorOrders({ 
@@ -84,7 +85,8 @@ export function ShopFloorOrders({
   initialSearch = '',
   users = [],
   uiSettings,
-  customers = []
+  customers = [],
+  jobWorks = []
 }: ShopFloorOrdersProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -147,23 +149,52 @@ export function ShopFloorOrders({
   };
 
   const handleOpenDelete = (order: Order) => {
-    if (order.quotationId || order.jobWorkId) {
-      toast({
-        variant: "destructive",
-        title: "Protocol Blocked",
-        description: "Work Orders linked to Quotations or Job Work matrices cannot be purged to preserve industrial traceability."
-      });
-      return;
-    }
     setRecordToDelete(order);
     setDeleteStep(1);
     setIsDeleteDialogOpen(true);
   };
 
+  const handleVerifyPassword = () => {
+    // Basic verification for demo - in production this would use Firebase Auth re-auth
+    if (passwordAttempt === 'admin123') {
+      setDeleteStep(3);
+    } else {
+      toast({
+        variant: "destructive",
+        title: "Auth Fail",
+        description: "Incorrect Security Key"
+      });
+    }
+  };
+
   const handleFinalDelete = () => {
     if (!recordToDelete) return;
+
+    // FIDELITY CHECK: Block deletion if production has started
+    if (recordToDelete.progress && recordToDelete.progress > 0) {
+      toast({
+        variant: "destructive",
+        title: "Protocol Blocked",
+        description: "Active production yield detected (>0%). This thread is locked to preserve industrial audit history."
+      });
+      setIsDeleteDialogOpen(false);
+      return;
+    }
+
+    // 1. Purge Order Node
     deleteDocumentNonBlocking(doc(db, 'orders', recordToDelete.id));
-    toast({ title: "Node Purged", variant: "destructive" });
+
+    // 2. Synchronize Relationship: Find and unlock the source Job Work node
+    const linkedJW = (jobWorks || []).find(jw => jw.orderId === recordToDelete.id || jw.quotationNumber === recordToDelete.quotationId);
+    if (linkedJW) {
+      updateDocumentNonBlocking(doc(db, 'job_work', linkedJW.id), {
+        orderId: null,
+        status: 'Pending',
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    toast({ title: "Node Purged", description: `Work Order #${recordToDelete.id} destroyed. Source Quotation unlocked.` });
     setIsDeleteDialogOpen(false);
     setRecordToDelete(null);
   };
@@ -547,7 +578,7 @@ export function ShopFloorOrders({
                    </div>
                    <div className="flex gap-4">
                       <Button variant="ghost" className="flex-1 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button>
-                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => { if (passwordAttempt === 'admin123') setDeleteStep(3); else toast({ variant: "destructive", title: "Auth Fail" }); }}>Authenticate Node</Button>
+                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>Authenticate Node</Button>
                    </div>
                 </div>
               )}

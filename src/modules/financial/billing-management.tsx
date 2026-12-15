@@ -325,24 +325,18 @@ export function BillingManagement({
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
 
   const getLinkedWorkOrderId = useCallback((record: BillingRecord) => {
-    if (record.orderId) return record.orderId;
+    // FIDELITY CHECK: Verify Work Order exists in the live production ledger
+    const baseNumber = record.parentNumber || (record.number?.includes('-R') ? record.number.split('-R')[0] : record.number);
     
-    // Check linked job works
-    const linkedJW = jobWorks.find(jw => jw.quotationId === record.id || jw.quotationNumber === record.number);
-    if (linkedJW?.orderId) return linkedJW.orderId;
+    const activeOrder = (orders || []).find(o => 
+      o.quotationId === record.id || 
+      o.quotationNumber === record.number ||
+      (o.quotationNumber && o.quotationNumber.startsWith(baseNumber)) ||
+      o.jobWorkId === record.id
+    );
 
-    // Family Check for revisions
-    const baseNumber = record.parentNumber || record.number.split('-R')[0];
-    const familyRecords = (records || []).filter(r => r.number.startsWith(baseNumber));
-    
-    for (const r of familyRecords) {
-      if (r.orderId) return r.orderId;
-      const jw = jobWorks.find(jw2 => jw2.quotationId === r.id || jw2.quotationNumber === r.number);
-      if (jw?.orderId) return jw.orderId;
-    }
-    
-    return null;
-  }, [jobWorks, records]);
+    return activeOrder ? activeOrder.id : null;
+  }, [orders]);
 
   const filteredRecords = useMemo(() => {
     const base = (records || []).filter(r => r.type === activeTab);
@@ -366,9 +360,11 @@ export function BillingManagement({
         const matchesSearch = (r.number || '').toLowerCase().includes(searchLower) || 
                              (r.customerName || '').toLowerCase().includes(searchLower);
         if (!matchesSearch) return false;
-        const hasConversions = (records || []).some(other => other.quotationId === r.number);
-        if (quotationSubTab === 'active') return !hasConversions;
-        return hasConversions;
+        
+        // CHECK ELIGIBILITY: A quotation node is considered 'Converted' only if a valid Work Order currently exists
+        const linkedOrderId = getLinkedWorkOrderId(r);
+        if (quotationSubTab === 'active') return !linkedOrderId;
+        return !!linkedOrderId;
       });
     }
 
@@ -377,7 +373,7 @@ export function BillingManagement({
       return (r.number || '').toLowerCase().includes(searchLower) || 
              (r.customerName || '').toLowerCase().includes(searchLower);
     });
-  }, [records, activeTab, searchTerm, quotationSubTab]);
+  }, [records, activeTab, searchTerm, quotationSubTab, getLinkedWorkOrderId]);
 
   const handleOpenForm = (type: string, record?: BillingRecord, readOnly = false) => {
     setViewOnly(readOnly);
@@ -878,7 +874,7 @@ export function BillingManagement({
                       <TableCell className="text-right px-8">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-64 rounded-none p-1 shadow-2xl border-slate-100">
+                          <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                             <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Node</DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => handleRevise(r)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" /> REVISE</DropdownMenuItem>
@@ -893,6 +889,26 @@ export function BillingManagement({
                             )}
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onSelect={() => handleDeleteQuotationClick(r)} className="text-[10px] font-bold uppercase gap-3 py-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> DELETE QUOTATION</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}</TableBody></Table></Card></TabsContent>
+                <TabsContent value="converted" className="m-0"><Card className="overflow-hidden border-none bg-white shadow-sm"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase">Node</TableHead><TableHead className="text-[9px] font-black uppercase">Customer</TableHead><TableHead className="text-right text-[9px] font-black uppercase">Value</TableHead><TableHead className="text-center text-[9px] font-black uppercase">State</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{filteredRecords.map(r => {
+                  const linkedOrderId = getLinkedWorkOrderId(r);
+                  return (
+                    <TableRow key={r.id} className="h-24 border-b border-slate-50 group hover:bg-slate-50/50">
+                      <TableCell className="px-8 font-code text-sm font-black text-primary">{r.number}</TableCell>
+                      <TableCell className="font-black uppercase text-[#001F3D]">{r.customerName}</TableCell>
+                      <TableCell className="text-right font-display font-black text-lg">₹ {r.amount?.toLocaleString()}</TableCell>
+                      <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase">{r.status}</Badge></TableCell>
+                      <TableCell className="text-right px-8">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                            <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Node</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => onNavigateToWorkOrder?.({ id: linkedOrderId })} className="text-[10px] font-bold uppercase gap-3 py-3 cursor-pointer text-emerald-600"><ExternalLink className="h-3.5 w-3.5" /> VIEW WORK ORDER</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>

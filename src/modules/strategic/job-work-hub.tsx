@@ -59,13 +59,13 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack, initia
   }, [jobWorks, searchTerm]);
 
   const handleInitializeOrder = (jw: JobWork) => {
-    // Check for existing Work Order for this Job Work
-    const existingWO = orders.find(o => o.jobWorkId === jw.id);
+    // FIDELITY CHECK: Verify whether a valid active Work Order currently exists in the ledger
+    const existingWO = orders.find(o => o.jobWorkId === jw.id || o.quotationNumber === jw.quotationNumber);
     if (existingWO) {
       toast({
         variant: "destructive",
         title: "Protocol Interrupted",
-        description: `An existing Work Order (#${existingWO.id}) is already linked to this node.`
+        description: `An existing Work Order (#${existingWO.id}) is already active for this node. Traceability prevents duplicate creation.`
       });
       return;
     }
@@ -102,7 +102,7 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack, initia
         
         <div className="flex items-center gap-4">
           <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input 
               placeholder="Search source node..." 
               className="pl-10 h-11 bg-white border-slate-200 text-xs font-bold uppercase"
@@ -144,7 +144,8 @@ export function JobWorkHub({ jobWorks, orders, onNavigateToOrder, onBack, initia
             </TableHeader>
             <TableBody>
               {filteredJW.map((jw) => {
-                const isOrdered = !!jw.orderId;
+                // FIDELITY CHECK: Verify order existence in the live 'orders' collection
+                const isOrdered = !!jw.orderId && orders.some(o => o.id === jw.orderId);
                 return (
                   <TableRow key={jw.id} className="hover:bg-slate-50/50 h-24 border-slate-50 group">
                     <TableCell className="px-10">

@@ -28,7 +28,8 @@ import {
   Link2,
   Cpu,
   BrainCircuit,
-  Eye
+  Eye,
+  UserCheck
 } from 'lucide-react';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem } from '@/lib/types';
@@ -80,6 +81,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const [displayId, setDisplayId] = useState("");
   const [customer, setCustomer] = useState("");
   const [lead, setLead] = useState("");
+  const [projectOwner, setProjectOwner] = useState("");
   const [priority, setPriority] = useState<Order['priority']>('Medium');
   const [status, setStatus] = useState<Order['status']>('Planning');
   
@@ -105,6 +107,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         setDisplayId(existing.id);
         setCustomer(existing.customer);
         setLead(existing.owner || "");
+        setProjectOwner(existing.projectOwner || "");
         setPriority(existing.priority);
         setStatus(existing.status);
         setPoNumber(existing.poNumber || "");
@@ -138,13 +141,13 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setQuotationId(prefilledData.quotationNumber || "");
       setJobWorkId(prefilledData.jobWorkId || "");
       
-      // REQUIREMENT: 30% REDUCTION PROTOCOL FROM SOURCE QUOTATION
       const sourceAmount = parseFloat(prefilledData.targetBudget || "0");
       const workOrderAmount = (sourceAmount * 0.7).toFixed(2);
       setTargetBudget(workOrderAmount);
       
       setOrderItems(prefilledData.items || []);
       setLead("");
+      setProjectOwner("");
       setPriority("Medium");
       setStatus("Planning");
       setStartDateStr(new Date().toISOString().split('T')[0]);
@@ -161,6 +164,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setDisplayId(generatedId);
       setCustomer("");
       setLead("");
+      setProjectOwner("");
       setPriority("Medium");
       setStatus("Planning");
       setStartDateStr("");
@@ -204,6 +208,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       priority: priority,
       status: status,
       owner: lead || 'Unassigned',
+      projectOwner: projectOwner || 'Not Assigned',
       targetBudget: targetBudget,
       items: orderItems,
     };
@@ -388,20 +393,38 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
-                    <User className="h-3 w-3" /> Production Command Lead
-                  </Label>
-                  <Select disabled={readOnly} value={lead} onValueChange={setLead}>
-                    <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
-                      <SelectValue placeholder="Assign Commander..." />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                      {staff.filter(s => s.name).map(s => (
-                        <SelectItem key={s.id} value={s.name} className="text-xs font-bold uppercase tracking-wider">{s.name} ({s.role})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="space-y-8">
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
+                      <UserCheck className="h-3 w-3" /> Project Owner
+                    </Label>
+                    <Select disabled={readOnly} value={projectOwner} onValueChange={setProjectOwner}>
+                      <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
+                        <SelectValue placeholder="Identify Project Owner..." />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
+                        {staff.filter(s => s.name).map(s => (
+                          <SelectItem key={s.id} value={s.name} className="text-xs font-bold uppercase tracking-wider">{s.name} ({s.role})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
+                      <User className="h-3 w-3" /> Production Command Lead
+                    </Label>
+                    <Select disabled={readOnly} value={lead} onValueChange={setLead}>
+                      <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
+                        <SelectValue placeholder="Assign Commander..." />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
+                        {staff.filter(s => s.name).map(s => (
+                          <SelectItem key={s.id} value={s.name} className="text-xs font-bold uppercase tracking-wider">{s.name} ({s.role})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
             </div>

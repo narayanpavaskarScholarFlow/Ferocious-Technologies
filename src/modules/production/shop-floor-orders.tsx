@@ -32,7 +32,8 @@ import {
   Fingerprint,
   EyeOff,
   X,
-  ShieldAlert
+  ShieldAlert,
+  UserCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -168,7 +169,6 @@ export function ShopFloorOrders({
   };
 
   const handleEditClick = (id: string) => {
-    // Timeout buffer allows DropdownMenu to cleanup body locks before parent unmounts
     setTimeout(() => {
       onNavigateToOrderDetails?.(id);
     }, 100);
@@ -386,34 +386,34 @@ export function ShopFloorOrders({
               <TableHeader className="bg-white">
                 <TableRow className="hover:bg-transparent border-b border-slate-100">
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-6 px-10">WO Node</TableHead>
+                  <TableHead className="font-bold text-[10px] uppercase text-slate-400">Start Date</TableHead>
+                  <TableHead className="font-bold text-[10px] uppercase text-slate-400">End Date</TableHead>
+                  <TableHead className="font-bold text-[10px] uppercase text-slate-400">Expense</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400">Customer</TableHead>
-                  <TableHead className="font-bold text-[10px] uppercase text-slate-400 hidden xl:table-cell">Linked PO</TableHead>
-                  <TableHead className="font-bold text-[10px] uppercase text-center w-32 hidden md:table-cell">Timeline</TableHead>
+                  <TableHead className="font-bold text-[10px] uppercase text-slate-400">Project Owner</TableHead>
+                  <TableHead className="font-bold text-[10px] uppercase text-slate-400">Type of Work</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-slate-400 min-w-[160px]">Velocity</TableHead>
-                  <TableHead className="font-bold text-[10px] uppercase text-center w-32 hidden xl:table-cell">Expenses</TableHead>
                   <TableHead className="font-bold text-[10px] uppercase text-center w-32">Status</TableHead>
-                  <TableHead className="text-right px-10 w-20"></TableHead>
+                  <TableHead className="text-right px-10 w-20">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredOrders.map((order) => (
                   <TableRow key={order.id} className="hover:bg-slate-50/50 h-24 border-slate-50 group transition-colors">
-                    <TableCell 
-                      className="px-10 font-display font-bold text-lg text-primary"
-                    >
-                      #{order.id}
+                    <TableCell className="px-10 font-display font-bold text-lg text-primary">#{order.id}</TableCell>
+                    <TableCell className="text-[9px] font-code font-bold text-slate-500 uppercase">{order.startDate}</TableCell>
+                    <TableCell className="text-[9px] font-code font-bold text-primary uppercase">{order.endDate}</TableCell>
+                    <TableCell className="text-center">
+                      <button onClick={() => setBreakupOrderId(order.id)} className="text-xs font-display font-bold text-[#001F3D] hover:scale-110 transition-transform">
+                        {order.amountSpent || "₹ 0.00"}
+                      </button>
                     </TableCell>
+                    <TableCell className="text-sm font-bold text-[#001F3D] uppercase tracking-tight">{order.customer}</TableCell>
+                    <TableCell className="text-[10px] font-bold text-slate-700 uppercase">{order.projectOwner || 'Not Assigned'}</TableCell>
                     <TableCell>
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold text-[#001F3D] uppercase tracking-tight">{order.customer}</span>
-                        <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1 hidden sm:inline">Lead: {order.owner || 'UNSET'}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell">
-                      <span className="text-[10px] font-bold text-slate-500 font-code uppercase">{order.poNumber || 'MANUAL'}</span>
-                    </TableCell>
-                    <TableCell className="text-center hidden md:table-cell">
-                       <span className="text-[9px] font-code text-primary font-bold">{order.endDate}</span>
+                      <Badge variant="outline" className="text-[9px] font-bold uppercase px-3 py-1 bg-white border-slate-200 text-slate-500 whitespace-nowrap">
+                        {order.typeOfWork || 'GENERAL'}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-3">
@@ -424,11 +424,6 @@ export function ShopFloorOrders({
                           <Progress value={order.progress || 0} className="h-full rounded-full transition-all duration-1000" />
                         </div>
                       </div>
-                    </TableCell>
-                    <TableCell className="text-center hidden xl:table-cell">
-                      <button onClick={() => setBreakupOrderId(order.id)} className="text-xs font-display font-bold text-[#001F3D] hover:scale-110 transition-transform">
-                        {order.amountSpent || "₹ 0.00"}
-                      </button>
                     </TableCell>
                     <TableCell className="text-center">
                        <Badge className={cn("inline-flex px-4 py-1.5 rounded-full text-[9px] font-bold justify-center uppercase tracking-widest border shadow-lg transition-all", getStatusStyles(order.status))}>
@@ -479,30 +474,6 @@ export function ShopFloorOrders({
                 onSave={() => {}} 
               />
            </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* READ-ONLY MATRIX DIALOG */}
-      <Dialog open={!!readOnlyMatrixOrderId} onOpenChange={(open) => !open && setReadOnlyMatrixOrderId(null)}>
-        <DialogContent className="max-w-[95vw] w-[1500px] h-[95vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden flex flex-col">
-           <DialogHeader className="sr-only">
-             <DialogTitle>Execution Control Matrix</DialogTitle>
-             <DialogDescription>Protected view of manufacturing sequence and real-time operational status.</DialogDescription>
-           </DialogHeader>
-           <div className="flex-1 overflow-y-auto p-10 bg-slate-50">
-              <OperationsStatus 
-                readOnly
-                key={readOnlyMatrixOrderId || 'matrix'}
-                initialOrderId={readOnlyMatrixOrderId} 
-                orders={orders} 
-                users={users} 
-                machines={machines}
-                onBack={() => setReadOnlyMatrixOrderId(null)}
-              />
-           </div>
-           <DialogFooter className="p-6 border-t border-slate-100 bg-white shrink-0">
-              <Button className="h-12 px-10 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px]" onClick={() => setReadOnlyMatrixOrderId(null)}>Close View</Button>
-           </DialogFooter>
         </DialogContent>
       </Dialog>
 

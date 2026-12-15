@@ -150,6 +150,7 @@ export interface Order {
   priority: 'High' | 'Medium' | 'Low' | '1st Priority' | '2nd Priority' | '3rd Priority' | 'Very Important';
   status: 'Draft' | 'Planning' | 'Production' | 'Inspection' | 'Dispatch' | 'Completed' | 'Delivered' | 'Active' | 'Yet to start' | 'Pending';
   owner?: string;
+  projectOwner?: string;
   progress?: number;
   amountSpent?: string;
   targetBudget?: string;

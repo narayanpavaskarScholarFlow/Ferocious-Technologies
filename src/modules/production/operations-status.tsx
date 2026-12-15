@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -205,15 +206,12 @@ export function OperationsStatus({
     const startDate = formatDateString(newOp.startDate);
     const endDate = formatDateString(newOp.endDate);
 
-    // CRITICAL: SIMPLIFIED MESSAGE FORMAT (5 FIELDS ONLY)
     const text = `Task: ${opName}\n\nWork Order No: ${woNumber}\n\nAssigned To: ${assignedTo}\n\nStart Date: ${startDate}\n\nTarget Date: ${endDate}`;
 
-    // REASSIGNMENT PROTOCOL
     if (oldOp && oldOp.responsiblePersonId && oldOp.responsiblePersonId !== newOp.responsiblePersonId) {
       sendERPNotification(oldOp.responsiblePersonId, 'TASK REASSIGNED', text);
     }
 
-    // NEW ASSIGNMENT PROTOCOL
     if (newOp.responsiblePersonId && (!oldOp || newOp.responsiblePersonId !== oldOp.responsiblePersonId)) {
       sendERPNotification(newOp.responsiblePersonId, 'TASK ASSIGNED', text);
     }
@@ -390,7 +388,7 @@ export function OperationsStatus({
                  { label: 'Pending', val: summary.pending, icon: Clock, color: 'text-amber-500', bg: 'bg-amber-50/50 dark:bg-amber-900/10' },
                  { label: 'Delayed', val: summary.delayed, icon: AlertTriangle, color: 'text-rose-500', bg: 'bg-rose-50/50 dark:bg-rose-900/10' },
                ].map((item) => (
-                 <Card key={item.label} className="p-3 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary transition-all">
+                 <Card key={item.label} className="p-3 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-3xl flex flex-col justify-between group hover:border-primary transition-all">
                     <div className={cn("p-1.5 rounded-xl w-fit transition-transform group-hover:scale-110 shadow-sm mb-1", item.bg, item.color)}>
                        <item.icon className="h-4 w-4" />
                     </div>
@@ -663,8 +661,8 @@ export function OperationsStatus({
             <div className="pt-20 flex justify-end">
                <div className="w-64 text-center space-y-6">
                   {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
-                  <div className="border-t-2 border-slate-900 pt-2">
-                     <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                  <div className="border-t-2 border-slate-900 pt-1">
+                     <p className="text-[9px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
                      <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{uiSettings?.signatoryName}</p>
                   </div>
                </div>

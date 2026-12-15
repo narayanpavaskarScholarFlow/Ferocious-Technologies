@@ -195,26 +195,13 @@ const DEFAULT_NUMBER_SERIES: NumberSeries = {
 
 const DROPDOWN_MODULES = ["Production", "Financial", "Strategic", "Resources"];
 const DROPDOWN_FIELDS = [
-  { module: 'Production', field: 'operation_type', label: 'Operation Type' },
+  { module: 'Production', field: 'operation_type', label: 'Append Sequence Node (Manufacturing Operations)' },
   { module: 'Strategic', field: 'work_type', label: 'Work Type' },
   { module: 'Strategic', field: 'priority', label: 'Priority Protocol' },
   { module: 'Financial', field: 'product_category', label: 'Product Category' },
   { module: 'Financial', field: 'uom', label: 'Unit of Measure' },
   { module: 'Financial', field: 'charge_type', label: 'Additional Charge Type' },
 ];
-
-interface ProfileSettingsProps {
-  currentUser: string | null;
-  users: SystemUser[];
-  onSaveUser: (user: SystemUser) => void;
-  onDeleteUser: (userId: string) => void;
-  uiSettings: UISettings;
-  onUpdateUISettings: (settings: UISettings) => void;
-  currentUserData: SystemUser | null;
-  onNavigateToDetail?: (userId: string) => void;
-  title?: string;
-  auditLogs: AuditLog[];
-}
 
 export function ProfileSettings({ 
   currentUser,
@@ -428,6 +415,25 @@ export function ProfileSettings({
 
   const handleSaveDropdown = () => {
     if (!dropdownForm.label || !dropdownForm.value) return;
+
+    // Duplicate check protocol
+    const isDuplicate = allDropdowns?.some(opt => 
+      opt.id !== dropdownForm.id && 
+      opt.module === dropdownForm.module && 
+      opt.field === dropdownForm.field && 
+      opt.status === 'Active' &&
+      (opt.label.toLowerCase() === dropdownForm.label?.toLowerCase() || opt.value === dropdownForm.value)
+    );
+
+    if (isDuplicate) {
+      toast({ 
+        variant: "destructive", 
+        title: "Protocol Refused", 
+        description: "An active option with this identity already exists in the matrix." 
+      });
+      return;
+    }
+
     setDocumentNonBlocking(doc(db, 'dropdown_options', dropdownForm.id!), dropdownForm, { merge: true });
     setIsDropdownDialogOpen(false);
     toast({ title: "Dropdown Matrix Updated" });
@@ -448,20 +454,17 @@ export function ProfileSettings({
   };
 
   const handlePublishLayout = (layout: PrintLayout) => {
-    // 1. Mark as published in allLayouts list
     const list = (localUI.allLayouts || []).map(l => {
       if (l.documentType === layout.documentType) {
         return { ...l, isPublished: l.id === layout.id };
       }
       return l;
     });
-    // 2. Set as the active layout for the doc type
     const publishedMap = { ...(localUI.publishedLayouts || {}), [layout.documentType]: { ...layout, isPublished: true, isDraft: false } };
     
     updateLocalUIField('allLayouts', list);
     updateLocalUIField('publishedLayouts', publishedMap);
     
-    // Save to master admin profile
     const masterAdmin = masterAdminRecord || users.find(u => u.name?.toLowerCase() === 'master admin');
     if (masterAdmin) {
       onSaveUser({ ...masterAdmin, uiSettings: { ...localUI, allLayouts: list, publishedLayouts: publishedMap } });
@@ -564,7 +567,7 @@ export function ProfileSettings({
                  <div className="flex items-center gap-4">
                     <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
                     <div>
-                       <h3 className="text-xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
+                       <h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p>
                     </div>
                  </div>
@@ -961,7 +964,7 @@ export function ProfileSettings({
       </Dialog>
 
       <Dialog open={isDropdownDialogOpen} onOpenChange={setIsDropdownDialogOpen}>
-        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2rem] p-10">
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2.5rem] p-10">
            <DialogHeader className="mb-8">
               <div className="p-3 bg-primary/10 rounded-xl w-fit mb-4"><AlignLeft className="h-6 w-6 text-primary" /></div>
               <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Dropdown Option Protocol</DialogTitle>

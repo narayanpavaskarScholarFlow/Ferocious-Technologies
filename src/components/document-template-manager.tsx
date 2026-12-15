@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,12 +34,22 @@ import {
   Type,
   AlignLeft,
   AlignCenter,
-  Columns
+  Columns,
+  Maximize,
+  RotateCcw,
+  Undo,
+  X,
+  ShieldCheck,
+  Monitor,
+  MousePointer2,
+  Table as TableIcon,
+  Calendar,
+  Layers
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { Letterhead, PrintTemplate } from '@/lib/types';
+import { PrintLayout, LayoutElement, UISettings } from '@/lib/types';
 import { 
   Select, 
   SelectContent, 
@@ -47,390 +58,247 @@ import {
   SelectValue 
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+import { Slider } from '@/components/ui/slider';
 
 const DOCUMENT_TYPES = [
-  "Quotation", "Sales Order", "Sales Invoice", "Purchase Order", 
-  "Delivery Challan", "Proforma", "Credit Note", "Debit Note", "General Letter"
+  { id: 'timeline', label: 'Production Timeline' },
+  { id: 'matrix', label: 'Execution Control Matrix' },
+  { id: 'order', label: 'Work Order' },
+  { id: 'quotation', label: 'Quotation' },
+  { id: 'invoice', label: 'Sale Invoice' },
 ];
 
-const LAYOUT_OPTIONS = [
-  { id: 'classic', label: 'Classic Business', desc: 'Standard formal ERP layout' },
-  { id: 'corporate', label: 'Corporate Professional', desc: 'Modern high-fidelity design' },
-  { id: 'industrial', label: 'Industrial Manufacturing', desc: 'High-density technical matrix' },
-  { id: 'compact', label: 'Compact ERP Format', desc: 'Optimized for paper saving' },
-];
+const DEFAULT_TIMELINE_LAYOUT: PrintLayout = {
+  id: 'layout-timeline-default',
+  documentType: 'timeline',
+  orientation: 'landscape',
+  isPublished: true,
+  version: 1,
+  dateScale: 'daily',
+  fitToOnePage: true,
+  sections: [
+    { id: 'header', label: 'Company Header', x: 0, y: 0, width: 277, height: 40, fontSize: 14, fontWeight: 'bold', textAlign: 'left', visible: true },
+    { id: 'summary', label: 'Execution Summary', x: 0, y: 45, width: 277, height: 15, fontSize: 9, fontWeight: 'medium', textAlign: 'left', visible: true },
+    { id: 'gantt', label: 'Gantt Chart Matrix', x: 0, y: 65, width: 277, height: 100, fontSize: 8, fontWeight: 'normal', textAlign: 'left', visible: true },
+    { id: 'signatory', label: 'Authorized Signatory', x: 200, y: 175, width: 77, height: 25, fontSize: 9, fontWeight: 'bold', textAlign: 'center', visible: true },
+  ]
+};
 
-export function DocumentTemplateManager() {
+export function DocumentTemplateManager({ uiSettings, onUpdateLayout }: { uiSettings: UISettings, onUpdateLayout: (layout: PrintLayout) => void }) {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState('templates');
-  const [zoom, setZoom] = useState(0.8);
+  const [selectedDoc, setSelectedDoc] = useState('timeline');
+  const [zoom, setZoom] = useState(0.6);
+  const [activeElementId, setActiveElementId] = useState<string | null>(null);
   
-  // Letterhead State
-  const [letterheads, setLetterheads] = useState<Letterhead[]>([
-    {
-      id: 'lh-1',
-      name: 'Main Corporate Letterhead',
-      companyName: 'Ferocious Tech',
-      tagline: 'Precision Engineering & Tooling Excellence',
-      address: 'Plot No. 45, Industrial Estate, Sector 12, Pune, MH 411026',
-      contactNumber: '+91 98765 43210',
-      email: 'contact@ferocious.tech',
-      website: 'www.ferocious.tech',
-      gstNumber: '27AAAAF0000A1Z5',
-      headerLayout: 1,
-      bankDetails: {
-        bankName: 'HDFC Bank',
-        accountNo: '50100012345678',
-        ifscCode: 'HDFC0001234',
-        branch: 'Industrial Estate Branch'
-      },
-      signatory: {
-        name: 'Jayant Patil',
-        designation: 'Authorized Signatory'
-      }
-    }
-  ]);
-  const [activeLetterheadId, setActiveLetterheadId] = useState('lh-1');
-  const activeLetterhead = useMemo(() => letterheads.find(l => l.id === activeLetterheadId)!, [letterheads, activeLetterheadId]);
-
-  // Templates State
-  const [templates, setTemplates] = useState<PrintTemplate[]>([
-    { id: 'tmp-1', name: 'Standard VMC Quote', documentType: 'Quotation', layout: 'industrial', letterheadId: 'lh-1', isDefault: true },
-    { id: 'tmp-2', name: 'Corporate Invoice', documentType: 'Sales Invoice', layout: 'corporate', letterheadId: 'lh-1', isDefault: true }
-  ]);
-
-  const handleUpdateLetterhead = (field: string, value: any) => {
-    setLetterheads(prev => prev.map(lh => 
-      lh.id === activeLetterheadId ? { ...lh, [field]: value } : lh
-    ));
-  };
-
-  const handleUpdateBank = (field: string, value: string) => {
-    const updatedBank = { ...activeLetterhead.bankDetails!, [field]: value };
-    handleUpdateLetterhead('bankDetails', updatedBank);
-  };
-
-  const handleSave = () => {
-    toast({ title: "Architecture Synchronized", description: "All print and letterhead protocols committed to database." });
-  };
-
-  const LetterheadPreview = () => (
-    <div 
-      className="bg-white shadow-2xl origin-top mx-auto p-12 transition-all duration-500"
-      style={{ 
-        width: '210mm', 
-        minHeight: '297mm', 
-        transform: `scale(${zoom})`,
-        border: '1px solid #e2e8f0'
-      }}
-    >
-      {/* Header Layouts */}
-      <header className={cn(
-        "border-b-2 border-slate-900 pb-10 mb-10",
-        activeLetterhead.headerLayout === 1 && "flex justify-between items-start",
-        activeLetterhead.headerLayout === 2 && "flex flex-col items-center text-center",
-        activeLetterhead.headerLayout === 3 && "grid grid-cols-3 items-center",
-        activeLetterhead.headerLayout === 4 && "flex flex-col items-start"
-      )}>
-        {activeLetterhead.headerLayout === 1 && (
-          <>
-            <div className="flex items-center gap-6">
-               <div className="h-20 w-20 bg-slate-50 border rounded-2xl flex items-center justify-center p-2">
-                 {activeLetterhead.logoUrl ? <img src={activeLetterhead.logoUrl} className="max-h-full max-w-full" /> : <ImageIcon className="h-8 w-8 text-slate-200" />}
-               </div>
-               <div>
-                  <h1 className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tighter">{activeLetterhead.companyName}</h1>
-                  <p className="text-[10px] font-bold text-primary uppercase tracking-widest mt-1">{activeLetterhead.tagline}</p>
-               </div>
-            </div>
-            <div className="text-right max-w-xs space-y-1">
-               <p className="text-[10px] font-medium text-slate-500 leading-relaxed uppercase">{activeLetterhead.address}</p>
-               <div className="flex flex-col gap-0.5 mt-2">
-                 <span className="text-[9px] font-bold text-slate-700">GST: {activeLetterhead.gstNumber}</span>
-                 <span className="text-[9px] font-bold text-slate-700">{activeLetterhead.email} • {activeLetterhead.contactNumber}</span>
-               </div>
-            </div>
-          </>
-        )}
-
-        {activeLetterhead.headerLayout === 2 && (
-          <>
-            <div className="h-24 w-24 bg-slate-50 border rounded-full flex items-center justify-center p-3 mb-6">
-               {activeLetterhead.logoUrl ? <img src={activeLetterhead.logoUrl} className="max-h-full max-w-full" /> : <ImageIcon className="h-10 w-10 text-slate-200" />}
-            </div>
-            <h1 className="text-4xl font-display font-black text-[#001F3D] uppercase tracking-tighter">{activeLetterhead.companyName}</h1>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.4em] mt-2">{activeLetterhead.tagline}</p>
-            <div className="mt-8 space-y-1">
-               <p className="text-[10px] font-medium text-slate-500 leading-relaxed uppercase max-w-md mx-auto">{activeLetterhead.address}</p>
-               <p className="text-[9px] font-bold text-slate-700 mt-2">GSTIN: {activeLetterhead.gstNumber} • PAN: {activeLetterhead.panNumber}</p>
-               <p className="text-[9px] font-bold text-primary">{activeLetterhead.website} • {activeLetterhead.email}</p>
-            </div>
-          </>
-        )}
-
-        {activeLetterhead.headerLayout === 3 && (
-          <>
-            <div className="flex items-center gap-4">
-               <div className="h-16 w-16 bg-slate-50 border rounded-xl flex items-center justify-center p-2">
-                  {activeLetterhead.logoUrl ? <img src={activeLetterhead.logoUrl} /> : <ImageIcon className="h-6 w-6 text-slate-200" />}
-               </div>
-            </div>
-            <div className="text-center">
-               <h1 className="text-2xl font-display font-black text-[#001F3D] uppercase">{activeLetterhead.companyName}</h1>
-               <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest mt-1">{activeLetterhead.tagline}</p>
-            </div>
-            <div className="flex justify-end">
-               <div className="h-16 w-16 bg-slate-50 border rounded-lg flex items-center justify-center p-1">
-                  <QrCode className="h-10 w-10 text-slate-200" />
-               </div>
-            </div>
-          </>
-        )}
-
-        {activeLetterhead.headerLayout === 4 && (
-          <div className="w-full bg-slate-900 text-white -mx-12 -mt-12 p-12 mb-10">
-             <div className="flex justify-between items-center">
-               <div>
-                 <h1 className="text-5xl font-display font-black uppercase tracking-tighter">{activeLetterhead.companyName}</h1>
-                 <p className="text-sm font-bold text-primary uppercase tracking-[0.3em] mt-2">{activeLetterhead.tagline}</p>
-               </div>
-               <div className="h-24 w-24 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl flex items-center justify-center p-4">
-                  {activeLetterhead.logoUrl ? <img src={activeLetterhead.logoUrl} /> : <ImageIcon className="h-8 w-8 text-white/20" />}
-               </div>
-             </div>
-          </div>
-        )}
-      </header>
-
-      {/* Simulated Document Body */}
-      <main className="space-y-16 py-10 opacity-10">
-         <div className="flex justify-between border-b-2 border-slate-100 pb-8">
-            <div className="space-y-2"><div className="h-4 w-32 bg-slate-200 rounded" /><div className="h-3 w-48 bg-slate-100 rounded" /></div>
-            <div className="text-right space-y-2"><div className="h-8 w-40 bg-slate-900 rounded ml-auto" /><div className="h-3 w-24 bg-slate-100 rounded ml-auto" /></div>
-         </div>
-         <div className="grid grid-cols-2 gap-10">
-            <div className="h-40 bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl" />
-            <div className="h-40 bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl" />
-         </div>
-         <div className="space-y-4">
-            <div className="h-10 w-full bg-slate-900 rounded-xl" />
-            {[1,2,3,4,5].map(i => <div key={i} className="h-12 w-full bg-slate-50 border border-slate-100 rounded-lg" />)}
-         </div>
-      </main>
-
-      {/* Footer Nodes */}
-      <footer className="mt-auto border-t-2 border-slate-100 pt-10">
-         <div className="grid grid-cols-2 gap-20">
-            <div className="space-y-6">
-               <div className="space-y-2">
-                 <h4 className="text-[10px] font-bold text-[#001F3D] uppercase tracking-widest border-b pb-1">Bank Settlement Protocol</h4>
-                 <div className="text-[9px] text-slate-500 font-medium leading-relaxed">
-                   <p>Bank: {activeLetterhead.bankDetails?.bankName}</p>
-                   <p>A/C: {activeLetterhead.bankDetails?.accountNo}</p>
-                   <p>IFSC: {activeLetterhead.bankDetails?.ifscCode}</p>
-                 </div>
-               </div>
-               <div className="space-y-2">
-                 <h4 className="text-[10px] font-bold text-[#001F3D] uppercase tracking-widest border-b pb-1">Terms & Conditions</h4>
-                 <p className="text-[8px] text-slate-400 leading-tight">1. Standard terms of trade apply. 2. Subject to industrial jurisdiction.</p>
-               </div>
-            </div>
-            <div className="flex flex-col items-center justify-end text-center space-y-6">
-               <div className="h-20 w-40 border-2 border-dashed border-slate-100 flex items-center justify-center relative">
-                  <p className="text-[7px] text-slate-200 font-bold uppercase tracking-widest">DIGITAL_SEAL_NODE</p>
-                  {activeLetterhead.signatory?.sealUrl && <img src={activeLetterhead.signatory.sealUrl} className="absolute inset-0 h-full w-full object-contain" />}
-               </div>
-               <div className="space-y-1">
-                  <p className="text-[10px] font-black text-[#001F3D] uppercase">{activeLetterhead.signatory?.name}</p>
-                  <p className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter">{activeLetterhead.signatory?.designation}</p>
-               </div>
-            </div>
-         </div>
-         <div className="text-center mt-12 pt-4 border-t border-slate-50">
-            <p className="text-[8px] text-slate-300 font-bold uppercase tracking-[0.5em]">{activeLetterhead.companyName} • Institutional Verification v2.4</p>
-         </div>
-      </footer>
-    </div>
+  const [localLayout, setLocalLayout] = useState<PrintLayout>(
+    uiSettings.publishedLayouts?.['timeline'] || DEFAULT_TIMELINE_LAYOUT
   );
 
+  const activeElement = useMemo(() => 
+    localLayout.sections.find(s => s.id === activeElementId),
+    [localLayout, activeElementId]
+  );
+
+  const handleUpdateElement = (field: keyof LayoutElement, value: any) => {
+    if (!activeElementId) return;
+    setLocalLayout(prev => ({
+      ...prev,
+      sections: prev.sections.map(s => s.id === activeElementId ? { ...s, [field]: value } : s)
+    }));
+  };
+
+  const handleTogglePublished = () => {
+    onUpdateLayout(localLayout);
+    toast({ title: "Architecture Published", description: "This layout is now live for all PDF generation protocols." });
+  };
+
+  const handleRestore = () => {
+    setLocalLayout(DEFAULT_TIMELINE_LAYOUT);
+    toast({ title: "Original Restored", description: "Default technical matrix re-initialized." });
+  };
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-1000 font-body pb-20">
-      <header className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 px-4 no-print">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-3 text-primary font-bold text-xs uppercase tracking-[0.3em]">
-            <Printer className="h-4 w-4" /> System Administration
-          </div>
-          <h2 className="text-3xl md:text-4xl font-display font-bold tracking-tight text-[#001F3D] uppercase">Document <span className="text-slate-400 font-medium">Templates</span></h2>
-        </div>
-        <div className="flex gap-4">
-           <Button className="h-12 bg-[#001F3D] hover:bg-black text-white rounded-xl px-10 font-bold uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleSave}><Save className="h-4 w-4" /> Save Architecture</Button>
-        </div>
-      </header>
+    <div className="flex h-[calc(100vh-250px)] bg-slate-100 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body">
+      {/* Sidebar: Hierarchy & Properties */}
+      <aside className="w-[340px] bg-white border-r border-slate-200 flex flex-col shrink-0">
+        <div className="p-8 border-b border-slate-50 space-y-6">
+           <div className="space-y-2">
+              <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
+              <Select value={selectedDoc} onValueChange={setSelectedDoc}>
+                 <SelectTrigger className="h-12 bg-slate-50 border-none rounded-2xl text-xs font-bold uppercase shadow-inner">
+                    <SelectValue />
+                 </SelectTrigger>
+                 <SelectContent className="rounded-2xl border-slate-100 shadow-2xl">
+                    {DOCUMENT_TYPES.map(doc => <SelectItem key={doc.id} value={doc.id} className="text-xs font-bold uppercase py-3">{doc.label}</SelectItem>)}
+                 </SelectContent>
+              </Select>
+           </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full no-print">
-        <div className="px-4">
-          <TabsList className="bg-slate-100 p-1.5 rounded-full mb-10 h-14 inline-flex border border-slate-200 shadow-sm gap-2">
-            <TabsTrigger value="templates" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white">Template Gallery</TabsTrigger>
-            <TabsTrigger value="letterhead" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white">Letterhead Designer</TabsTrigger>
-          </TabsList>
+           <div className="flex gap-2">
+              <Button 
+                variant={localLayout.orientation === 'portrait' ? 'default' : 'outline'} 
+                className="flex-1 rounded-xl h-10 text-[9px] font-black uppercase"
+                onClick={() => setLocalLayout(prev => ({ ...prev, orientation: 'portrait' }))}
+              >
+                Portrait
+              </Button>
+              <Button 
+                variant={localLayout.orientation === 'landscape' ? 'default' : 'outline'} 
+                className="flex-1 rounded-xl h-10 text-[9px] font-black uppercase"
+                onClick={() => setLocalLayout(prev => ({ ...prev, orientation: 'landscape' }))}
+              >
+                Landscape
+              </Button>
+           </div>
         </div>
 
-        <TabsContent value="templates" className="m-0 space-y-12 px-4">
-           {DOCUMENT_TYPES.map(type => (
-             <div key={type} className="space-y-6">
-                <div className="flex items-center justify-between border-b pb-4">
-                   <div className="flex items-center gap-4">
-                      <div className="p-2 bg-slate-900 rounded-lg text-white shadow-lg"><FileText className="h-4 w-4" /></div>
-                      <h3 className="text-lg font-display font-bold text-[#001F3D] uppercase tracking-tight">{type} Protocol</h3>
-                   </div>
-                   <Badge variant="outline" className="border-slate-200 text-slate-400 font-bold text-[9px] uppercase tracking-widest px-4 h-8">Active Selection: {templates.find(t => t.documentType === type)?.name || 'Default'}</Badge>
+        <ScrollArea className="flex-1 p-8">
+           {activeElement ? (
+             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className="flex items-center justify-between border-b border-slate-50 pb-4">
+                   <h3 className="text-sm font-black uppercase text-[#001F3D]">{activeElement.label}</h3>
+                   <Button variant="ghost" size="icon" onClick={() => setActiveElementId(null)}><X className="h-4 w-4" /></Button>
                 </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-                   {LAYOUT_OPTIONS.map(layout => {
-                     const isDefault = templates.some(t => t.documentType === type && t.layout === layout.id && t.isDefault);
-                     return (
-                       <Card key={layout.id} className={cn(
-                         "p-0 border-2 transition-all cursor-pointer group overflow-hidden rounded-[2rem] relative",
-                         isDefault ? "border-primary bg-primary/5 ring-4 ring-primary/10" : "border-slate-200 bg-white hover:border-primary/40"
-                       )}>
-                          <div className="aspect-[1/1.4] bg-slate-50 relative overflow-hidden flex flex-col p-4 gap-3">
-                             {/* Abstract Layout Representation */}
-                             <div className="h-6 w-full bg-slate-200 rounded" />
-                             <div className="flex gap-4">
-                                <div className="h-20 w-1/2 bg-slate-100 rounded-xl" />
-                                <div className="h-20 w-1/2 bg-slate-100 rounded-xl" />
-                             </div>
-                             <div className="h-2 w-full bg-slate-100 rounded" />
-                             <div className="flex-1 border-2 border-dashed border-slate-200 rounded-2xl flex items-center justify-center">
-                                <span className="text-[8px] font-bold text-slate-300 uppercase tracking-widest">{layout.id}_MATRIX</span>
-                             </div>
-                             {isDefault && (
-                               <div className="absolute top-4 right-4 bg-primary text-white p-1 rounded-full shadow-lg">
-                                 <CheckCircle2 className="h-5 w-5" />
-                               </div>
-                             )}
-                             <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[2px]">
-                                <Button className="rounded-full bg-white text-[#001F3D] font-bold text-[10px] uppercase px-6 h-10 shadow-2xl">Preview A4</Button>
-                             </div>
-                          </div>
-                          <div className="p-6 space-y-2 bg-white">
-                             <h4 className="font-bold text-[#001F3D] uppercase text-[11px] tracking-tight">{layout.label}</h4>
-                             <p className="text-[9px] text-slate-400 font-medium leading-relaxed">{layout.desc}</p>
-                             {!isDefault && (
-                               <Button variant="ghost" className="w-full mt-4 h-9 rounded-xl border border-slate-100 text-[8px] font-bold uppercase tracking-widest text-slate-400 group-hover:text-primary transition-all">Set As Default</Button>
-                             )}
-                          </div>
-                       </Card>
-                     );
-                   })}
+
+                <div className="grid grid-cols-2 gap-6">
+                   <div className="space-y-2">
+                      <Label className="text-[9px] font-bold text-slate-400 uppercase">X Node (mm)</Label>
+                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElement('x', Number(e.target.value))} />
+                   </div>
+                   <div className="space-y-2">
+                      <Label className="text-[9px] font-bold text-slate-400 uppercase">Y Node (mm)</Label>
+                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElement('y', Number(e.target.value))} />
+                   </div>
+                   <div className="space-y-2">
+                      <Label className="text-[9px] font-bold text-slate-400 uppercase">Width (mm)</Label>
+                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.width} onChange={(e) => handleUpdateElement('width', Number(e.target.value))} />
+                   </div>
+                   <div className="space-y-2">
+                      <Label className="text-[9px] font-bold text-slate-400 uppercase">Font Size</Label>
+                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.fontSize} onChange={(e) => handleUpdateElement('fontSize', Number(e.target.value))} />
+                   </div>
+                </div>
+
+                <div className="space-y-4">
+                   <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-black uppercase text-slate-400">Node Visibility</span>
+                      <Switch checked={activeElement.visible} onCheckedChange={(v) => handleUpdateElement('visible', v)} />
+                   </div>
                 </div>
              </div>
-           ))}
-        </TabsContent>
+           ) : (
+             <div className="space-y-6">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Master Matrix Nodes</p>
+                <div className="space-y-2">
+                   {localLayout.sections.map(sec => (
+                     <button 
+                        key={sec.id}
+                        onClick={() => setActiveElementId(sec.id)}
+                        className={cn(
+                          "w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all group",
+                          activeElementId === sec.id ? "border-primary bg-primary/5" : "border-slate-50 bg-white hover:border-slate-200"
+                        )}
+                     >
+                        <div className="flex items-center gap-3">
+                           <div className="p-2 bg-slate-50 rounded-lg group-hover:bg-slate-100 transition-colors"><Layers className="h-3.5 w-3.5 text-slate-400" /></div>
+                           <span className="text-[11px] font-bold uppercase text-slate-600">{sec.label}</span>
+                        </div>
+                        <ChevronRight className="h-3 w-3 text-slate-300" />
+                     </button>
+                   ))}
+                </div>
+             </div>
+           )}
+        </ScrollArea>
 
-        <TabsContent value="letterhead" className="m-0 space-y-10 px-4">
-           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-              {/* Designer Form */}
-              <div className="lg:col-span-4 space-y-8">
-                 <Card className="p-8 bg-white border-slate-200 shadow-2xl rounded-[2.5rem] space-y-10">
-                    <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
-                       <Settings2 className="h-5 w-5 text-primary" />
-                       <h3 className="text-sm font-bold uppercase tracking-widest text-[#001F3D]">Design Parameters</h3>
+        <div className="p-8 border-t border-slate-50 space-y-4 bg-slate-50/50">
+           <Button className="w-full h-12 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleTogglePublished}>
+              <CheckCircle2 className="h-4 w-4" /> Publish Architecture
+           </Button>
+           <Button variant="ghost" className="w-full h-10 text-[9px] font-black uppercase text-slate-400 hover:text-red-500" onClick={handleRestore}>
+              <RotateCcw className="h-3.5 w-3.5 mr-2" /> Restore Original
+           </Button>
+        </div>
+      </aside>
+
+      {/* Main Preview Workspace */}
+      <main className="flex-1 flex flex-col relative overflow-hidden">
+         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-10 shrink-0 z-20">
+            <div className="flex items-center gap-6">
+               <div className="flex bg-slate-100 p-1 rounded-xl border">
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setZoom(Math.max(0.4, zoom - 0.1))}><ZoomOut className="h-4 w-4" /></Button>
+                  <div className="w-16 flex items-center justify-center text-[10px] font-black font-code">{Math.round(zoom * 100)}%</div>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setZoom(Math.min(1.2, zoom + 0.1))}><ZoomIn className="h-4 w-4" /></Button>
+               </div>
+               <Badge className="bg-emerald-50 text-emerald-700 border-none px-4 py-1.5 rounded-full font-black text-[9px] uppercase tracking-widest">Fidelity_Verified_A4</Badge>
+            </div>
+            
+            <div className="flex items-center gap-4">
+               <div className="flex items-center gap-2 bg-slate-100 px-4 py-2 rounded-xl">
+                  <span className="text-[9px] font-black uppercase text-slate-400">Date Scale:</span>
+                  <Select value={localLayout.dateScale} onValueChange={(v: any) => setLocalLayout({...localLayout, dateScale: v})}>
+                     <SelectTrigger className="border-none bg-transparent h-6 w-24 text-[9px] font-black uppercase focus:ring-0 shadow-none"><SelectValue /></SelectTrigger>
+                     <SelectContent className="rounded-xl shadow-2xl"><SelectItem value="daily">Daily</SelectItem><SelectItem value="weekly">Weekly</SelectItem><SelectItem value="monthly">Monthly</SelectItem></SelectContent>
+                  </Select>
+               </div>
+               <div className="flex items-center gap-3 bg-slate-100 px-4 py-2 rounded-xl">
+                  <span className="text-[9px] font-black uppercase text-slate-400">One Page Fit:</span>
+                  <Switch checked={localLayout.fitToOnePage} onCheckedChange={(v) => setLocalLayout({...localLayout, fitToOnePage: v})} className="scale-75" />
+               </div>
+            </div>
+         </header>
+
+         <div className="flex-1 overflow-auto bg-slate-200/50 p-20 scrollbar-hide relative group">
+            {/* The A4 Canvas */}
+            <div 
+              className={cn(
+                "bg-white shadow-[0_40px_80px_-20px_rgba(0,0,0,0.2)] mx-auto relative origin-top transition-all duration-700 border border-slate-300",
+                localLayout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]"
+              )}
+              style={{ transform: `scale(${zoom})` }}
+            >
+               {/* Visual Guides */}
+               <div className="absolute inset-0 pointer-events-none border-[8mm] border-red-500/5 z-0" title="Safe Printable Area" />
+               
+               {/* Draggable Sections Preview */}
+               {localLayout.sections.map(section => (
+                 <div 
+                   key={section.id}
+                   onClick={() => setActiveElementId(section.id)}
+                   className={cn(
+                     "absolute border-2 border-dashed transition-all cursor-pointer group flex items-center justify-center overflow-hidden",
+                     section.visible ? "border-slate-200 hover:border-primary/50 bg-white" : "border-slate-100 bg-slate-50 opacity-20",
+                     activeElementId === section.id && "border-primary ring-4 ring-primary/5 z-50 bg-primary/5"
+                   )}
+                   style={{ 
+                     left: `${section.x}mm`, 
+                     top: `${section.y}mm`, 
+                     width: `${section.width}mm`, 
+                     height: `${section.height}mm`,
+                   }}
+                 >
+                    <div className="absolute top-2 left-2 flex items-center gap-2">
+                       <Badge className="bg-slate-900 text-white rounded-none text-[7px] font-black uppercase tracking-widest">{section.label}</Badge>
+                       <span className="text-[6px] font-bold text-slate-300 uppercase font-code">{section.x} x {section.y} mm</span>
                     </div>
 
-                    <div className="space-y-6">
-                       <div className="space-y-3">
-                          <Label className="text-[9px] font-bold uppercase text-slate-400">Letterhead Name (Internal)</Label>
-                          <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={activeLetterhead.name} onChange={(e) => handleUpdateLetterhead('name', e.target.value)} />
-                       </div>
-                       
-                       <div className="space-y-4">
-                          <Label className="text-[9px] font-bold uppercase text-slate-400">Header Logic Matrix</Label>
-                          <div className="grid grid-cols-4 gap-3">
-                             {[1, 2, 3, 4].map(l => (
-                               <button 
-                                 key={l} 
-                                 onClick={() => handleUpdateLetterhead('headerLayout', l)}
-                                 className={cn(
-                                   "h-14 w-full rounded-xl border-2 transition-all flex items-center justify-center shadow-sm",
-                                   activeLetterhead.headerLayout === l ? "border-primary bg-primary/5 text-primary" : "border-slate-100 bg-white text-slate-300 hover:border-slate-200"
-                                 )}
-                               >
-                                  {l === 1 && <AlignLeft className="h-5 w-5" />}
-                                  {l === 2 && <AlignCenter className="h-5 w-5" />}
-                                  {l === 3 && <Columns className="h-5 w-5" />}
-                                  {l === 4 && <Type className="h-5 w-5" />}
-                               </button>
-                             ))}
-                          </div>
-                       </div>
-
-                       <div className="space-y-8 pt-6 border-t">
-                          <div className="space-y-2">
-                             <Label className="text-[9px] font-bold uppercase text-slate-400">Institutional Branding</Label>
-                             <Input placeholder="Company Name" className="bg-white border-slate-200 rounded-xl font-bold text-xs" value={activeLetterhead.companyName} onChange={(e) => handleUpdateLetterhead('companyName', e.target.value)} />
-                             <Input placeholder="Branding Tagline" className="bg-white border-slate-200 rounded-xl text-xs font-medium" value={activeLetterhead.tagline} onChange={(e) => handleUpdateLetterhead('tagline', e.target.value)} />
-                          </div>
-                          <div className="space-y-2">
-                             <Label className="text-[9px] font-bold uppercase text-slate-400">Geospatial Identity</Label>
-                             <Textarea placeholder="Full Registered Address" className="bg-white border-slate-200 rounded-xl text-xs font-medium min-h-[80px]" value={activeLetterhead.address} onChange={(e) => handleUpdateLetterhead('address', e.target.value)} />
-                          </div>
-                          <div className="grid grid-cols-2 gap-4">
-                             <div className="space-y-2">
-                                <Label className="text-[9px] font-bold uppercase text-slate-400">GSTIN Node</Label>
-                                <Input className="bg-white border-slate-200 rounded-xl font-code text-xs uppercase" value={activeLetterhead.gstNumber} onChange={(e) => handleUpdateLetterhead('gstNumber', e.target.value)} />
-                             </div>
-                             <div className="space-y-2">
-                                <Label className="text-[9px] font-bold uppercase text-slate-400">PAN Registry</Label>
-                                <Input className="bg-white border-slate-200 rounded-xl font-code text-xs uppercase" value={activeLetterhead.panNumber} onChange={(e) => handleUpdateLetterhead('panNumber', e.target.value)} />
-                             </div>
-                          </div>
-                       </div>
-
-                       <div className="space-y-6 pt-6 border-t">
-                          <div className="flex items-center gap-3">
-                             <Landmark className="h-4 w-4 text-emerald-600" />
-                             <h4 className="text-[10px] font-bold uppercase text-emerald-600 tracking-widest">Bank Settlement Matrix</h4>
-                          </div>
-                          <div className="space-y-2">
-                             <Input placeholder="Bank Name" className="h-10 text-xs" value={activeLetterhead.bankDetails?.bankName} onChange={(e) => handleUpdateBank('bankName', e.target.value)} />
-                             <Input placeholder="Account Number" className="h-10 text-xs font-code" value={activeLetterhead.bankDetails?.accountNo} onChange={(e) => handleUpdateBank('accountNo', e.target.value)} />
-                             <div className="grid grid-cols-2 gap-3">
-                                <Input placeholder="IFSC Code" className="h-10 text-xs font-code uppercase" value={activeLetterhead.bankDetails?.ifscCode} onChange={(e) => handleUpdateBank('ifscCode', e.target.value)} />
-                                <Input placeholder="Branch Node" className="h-10 text-xs" value={activeLetterhead.bankDetails?.branch} onChange={(e) => handleUpdateBank('branch', e.target.value)} />
-                             </div>
-                          </div>
-                       </div>
-                    </div>
-                 </Card>
-              </div>
-
-              {/* High-Fidelity Preview Area */}
-              <div className="lg:col-span-8 flex flex-col items-center">
-                 <div className="w-full mb-10 flex justify-between items-center bg-slate-900/5 p-6 rounded-[2rem] border-2 border-dashed border-slate-200">
-                    <div className="flex items-center gap-4">
-                       <div className="p-3 bg-white rounded-xl shadow-xl border border-slate-100 flex items-center gap-4">
-                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => setZoom(Math.max(0.4, zoom - 0.1))}><ZoomOut className="h-4 w-4" /></Button>
-                          <span className="text-[10px] font-bold font-code text-slate-500 w-12 text-center">{Math.round(zoom * 100)}%</span>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => setZoom(Math.min(1.2, zoom + 0.1))}><ZoomIn className="h-4 w-4" /></Button>
-                       </div>
-                       <Badge className="bg-emerald-50 text-emerald-700 border-none font-bold text-[8px] uppercase px-4 py-1.5 h-fit tracking-widest">A4_Portrait_Matrix</Badge>
-                    </div>
-                    <div className="flex gap-4">
-                       <Button variant="outline" className="h-11 rounded-xl border-slate-200 bg-white font-bold uppercase text-[9px] tracking-widest gap-2 shadow-sm"><Maximize2 className="h-3.5 w-3.5" /> Full Scaler</Button>
-                       <Button className="h-11 bg-primary text-white rounded-xl px-8 font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-3"><Printer className="h-3.5 w-3.5" /> Print Test Page</Button>
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 px-8 opacity-40">
+                       <div className="h-1 w-full bg-slate-100 rounded" />
+                       <div className="h-1 w-3/4 bg-slate-100 rounded" />
                     </div>
                  </div>
-
-                 <ScrollArea className="w-full h-[1000px] bg-slate-100 rounded-[3rem] p-20 shadow-inner border-4 border-white/50 overflow-hidden scrollbar-hide">
-                    <LetterheadPreview />
-                 </ScrollArea>
-              </div>
-           </div>
-        </TabsContent>
-      </Tabs>
+               ))}
+               
+               {/* Rulers */}
+               <div className="absolute top-0 left-0 w-full h-[5mm] bg-slate-900 text-white flex items-end px-2 overflow-hidden pointer-events-none">
+                  {[...Array(30)].map((_, i) => <div key={i} className="flex-1 border-l border-white/20 h-2 text-[5px] pl-0.5">{i*10}</div>)}
+               </div>
+               <div className="absolute top-0 left-0 h-full w-[5mm] bg-slate-900 text-white flex flex-col items-end py-2 overflow-hidden pointer-events-none">
+                  {[...Array(30)].map((_, i) => <div key={i} className="flex-1 border-t border-white/20 w-2 text-[5px] pt-0.5 transform -rotate-90">{i*10}</div>)}
+               </div>
+            </div>
+         </div>
+      </main>
     </div>
   );
 }

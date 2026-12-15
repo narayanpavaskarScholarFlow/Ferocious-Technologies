@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -82,10 +83,11 @@ import {
   Wallet,
   PieChart,
   AlignLeft,
-  PlusCircle
+  PlusCircle,
+  Printer
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -104,6 +106,7 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog';
+import { DocumentTemplateManager } from '@/components/document-template-manager';
 
 const IMAGE_SIZE_LIMIT = 200000;
 
@@ -435,6 +438,12 @@ export function ProfileSettings({
     toast({ title: "Option Purged", variant: "destructive" });
   };
 
+  const handleUpdateLayout = (layout: PrintLayout) => {
+    const published = { ...(localUI.publishedLayouts || {}), [layout.documentType]: layout };
+    updateLocalUIField('publishedLayouts', published);
+    toast({ title: "Published Master Synchronized" });
+  };
+
   return (
     <div className="space-y-8 animate-in fade-in duration-1000">
       <header className="px-2 flex justify-between items-center">
@@ -469,6 +478,7 @@ export function ProfileSettings({
               <TabsTrigger value="access-matrix" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">ACCESS MATRIX</TabsTrigger>
               <TabsTrigger value="numbering" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">SEQUENCE MATRIX</TabsTrigger>
               <TabsTrigger value="dropdowns" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">DROPDOWN MASTER</TabsTrigger>
+              <TabsTrigger value="designer" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">PRINT DESIGNER</TabsTrigger>
               <TabsTrigger value="templates" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">TEMPLATES</TabsTrigger>
               <TabsTrigger value="audit" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">AUDIT TRAIL</TabsTrigger>
               <TabsTrigger value="ui" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">BRANDING</TabsTrigger>
@@ -718,6 +728,10 @@ export function ProfileSettings({
                     </TableBody>
                   </Table>
                </Card>
+            </TabsContent>
+
+            <TabsContent value="designer" className="m-0 space-y-10">
+               <DocumentTemplateManager uiSettings={localUI} onUpdateLayout={handleUpdateLayout} />
             </TabsContent>
 
             <TabsContent value="templates" className="m-0 space-y-10">

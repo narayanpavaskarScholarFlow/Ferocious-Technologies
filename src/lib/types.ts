@@ -576,6 +576,7 @@ export interface UISettings {
   signatoryName?: string;
   signatoryDesignation?: string;
   signatorySignature?: string;
+  publishedLayouts?: Record<string, PrintLayout>;
   billingTableSettings?: {
     colWidths: {
       description: number;
@@ -746,6 +747,30 @@ export interface PrintTemplate {
   layout: 'classic' | 'corporate' | 'industrial' | 'compact';
   letterheadId: string;
   isDefault: boolean;
+}
+
+export interface LayoutElement {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height?: number;
+  fontSize: number;
+  fontWeight: string;
+  textAlign: 'left' | 'center' | 'right';
+  visible: boolean;
+}
+
+export interface PrintLayout {
+  id: string;
+  documentType: string;
+  orientation: 'portrait' | 'landscape';
+  sections: LayoutElement[];
+  isPublished: boolean;
+  version: number;
+  dateScale?: 'daily' | 'weekly' | 'monthly';
+  fitToOnePage?: boolean;
 }
 
 export interface SystemActivity {

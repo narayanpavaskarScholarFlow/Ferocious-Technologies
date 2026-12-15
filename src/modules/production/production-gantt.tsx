@@ -35,6 +35,7 @@ import {
   endOfWeek,
   addWeeks,
   subWeeks,
+  isValid
 } from 'date-fns';
 import {
   Select,
@@ -107,6 +108,19 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
     return isNaN(d.getTime()) ? null : startOfDay(d);
   };
 
+  const formatDateString = (isoStr?: string) => {
+    if (!isoStr) return '---';
+    const date = parseDate(isoStr);
+    return isValid(date) ? format(date, 'dd/MM/yyyy') : isoStr;
+  };
+
+  const calculateDays = (start?: string, end?: string) => {
+    const s = parseDate(start);
+    const e = parseDate(end);
+    if (!s || !e) return 0;
+    return differenceInDays(e, s) + 1;
+  };
+
   const getBarStyles = (startStr?: string, endStr?: string) => {
     const start = parseDate(startStr);
     const end = parseDate(endStr);
@@ -128,6 +142,28 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
     return {
       left: `${(offsetDays / totalDays) * 100}%`,
       width: `${(durationDays / totalDays) * 100}%`,
+    };
+  };
+
+  const getBarStylesForChunk = (opStartStr: string, opEndStr: string, chunk: Date[]) => {
+    const opStart = parseDate(opStartStr);
+    const opEnd = parseDate(opEndStr);
+    if (!opStart || !opEnd) return null;
+
+    const chunkStart = startOfDay(chunk[0]);
+    const chunkEnd = startOfDay(chunk[chunk.length - 1]);
+
+    if (opEnd < chunkStart || opStart > chunkEnd) return null;
+
+    const visibleStart = opStart < chunkStart ? chunkStart : opStart;
+    const visibleEnd = opEnd > chunkEnd ? chunkEnd : opEnd;
+
+    const offsetDays = differenceInDays(visibleStart, chunkStart);
+    const durationDays = differenceInDays(visibleEnd, visibleStart) + 1;
+
+    return {
+      left: `${(offsetDays / chunk.length) * 100}%`,
+      width: `${(durationDays / chunk.length) * 100}%`,
     };
   };
 
@@ -199,18 +235,25 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
     printNode.classList.remove('hidden');
 
     try {
-      const canvas = await html2canvas(printNode, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-      });
-
-      const imgData = canvas.toDataURL('image/png');
+      const pages = printNode.querySelectorAll('.timeline-pdf-page');
       const pdf = new jsPDF('l', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
 
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      for (let i = 0; i < pages.length; i++) {
+        const page = pages[i] as HTMLElement;
+        const canvas = await html2canvas(page, {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          width: 1123, // Fixed pixel width for A4 landscape at 96dpi * scale
+          height: 794
+        });
+
+        const imgData = canvas.toDataURL('image/png');
+        if (i > 0) pdf.addPage('l', 'mm', 'a4');
+        
+        pdf.addImage(imgData, 'PNG', 0, 0, 297, 210);
+      }
+
       pdf.save(`Production_Timeline_${selectedOrderId}.pdf`);
     } catch (error) {
       console.error('PDF Generation Error:', error);
@@ -224,10 +267,137 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
     }
   };
 
-  const selectedOrder = useMemo(() => 
-    orders.find(o => o.id === selectedOrderId), 
-    [orders, selectedOrderId]
-  );
+  const WorkOrderPrintTemplate = ({ order, uiSettings }: { order: Order; uiSettings: UISettings }) => {
+    if (!uiSettings) return null;
+
+    const startD = parseDate(order.startDate);
+    const endD = parseDate(order.endDate);
+    if (!startD || !endD) return null;
+
+    const fullInterval = eachDayOfInterval({ start: startD, end: endD });
+    const DAYS_PER_PAGE = 25; 
+    const chunks: Date[][] = [];
+    for (let i = 0; i < fullInterval.length; i += DAYS_PER_PAGE) {
+      chunks.push(fullInterval.slice(i, i + DAYS_PER_PAGE));
+    }
+
+    return (
+      <div id="timeline-print-node" className="hidden">
+        {chunks.map((chunk, chunkIdx) => (
+          <div 
+            key={chunkIdx} 
+            className="timeline-pdf-page bg-white text-black p-12 space-y-8 font-sans" 
+            style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', pageBreakAfter: 'always', position: 'relative' }}
+          >
+            {/* Header */}
+            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-6">
+              <div className="flex gap-8">
+                {uiSettings.brandLogo && <img src={uiSettings.brandLogo} alt="Logo" className="w-24 h-24 object-contain" />}
+                <div className="space-y-1">
+                  <h1 className="text-xl font-black uppercase leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{uiSettings.erpTagline || 'Enterprise Resource Platform'}</p>
+                  <p className="text-[9px] text-slate-400 uppercase max-w-[200px] mt-2">{uiSettings.erpAddress}</p>
+                </div>
+              </div>
+              <div className="text-right space-y-2">
+                <h2 className="text-2xl font-black uppercase text-[#001F3D]">Production Timeline</h2>
+                <div className="text-[11px] font-bold uppercase">
+                  <p><span className="text-slate-400">WO Identifier:</span> {order.id}</p>
+                  <p><span className="text-slate-400">Account:</span> {order.customer}</p>
+                  <p><span className="text-slate-400">Work Type:</span> {order.typeOfWork || 'GENERAL'}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Summary Line */}
+            <div className="flex gap-12 text-[10px] font-bold uppercase text-slate-600 bg-slate-50 p-4 border border-slate-100">
+               <div className="flex gap-2"><span className="text-slate-400">Execution Period:</span> {order.startDate} — {order.endDate}</div>
+               <div className="flex gap-2"><span className="text-slate-400">Aggregate Yield:</span> {order.progress || 0}%</div>
+               <div className="flex gap-2"><span className="text-slate-400">Status Protocol:</span> {order.status}</div>
+               <div className="flex gap-2 ml-auto"><span className="text-slate-400">Timeline Node:</span> Page {chunkIdx + 1} of {chunks.length}</div>
+            </div>
+
+            {/* Professional Gantt Table */}
+            <div className="border border-slate-300">
+              {/* Table Header Matrix */}
+              <div className="flex bg-[#1E293B] text-white border-b border-slate-300">
+                <div className="w-[4%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">SR.</div>
+                <div className="w-[20%] p-2 border-r border-white/10 text-[8px] font-black uppercase flex items-center">TASK / OPERATION IDENTITY</div>
+                <div className="w-[7%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">DURATION</div>
+                <div className="w-[9%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">START DATE</div>
+                <div className="w-[9%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">END DATE</div>
+                
+                {/* Timeline Grid Header */}
+                <div className="flex-1 flex">
+                   {chunk.map((day, idx) => (
+                     <div key={idx} className={cn(
+                       "flex-1 border-r border-white/10 text-center py-1 flex flex-col items-center justify-center",
+                       isToday(day) && "bg-white/10"
+                     )}>
+                        <span className="text-[5px] font-bold uppercase opacity-60">{format(day, 'MMM')}</span>
+                        <span className="text-[8px] font-black">{format(day, 'd')}</span>
+                        <span className="text-[5px] font-bold uppercase opacity-60">{format(day, 'EE').charAt(0)}</span>
+                     </div>
+                   ))}
+                </div>
+              </div>
+
+              {/* Sequential Table Body */}
+              <div className="divide-y divide-slate-200">
+                {order.routing?.map((op, opIdx) => {
+                  const barStyle = getBarStylesForChunk(op.startDate, op.endDate, chunk);
+                  const duration = calculateDays(op.startDate, op.endDate);
+                  if (op.status === 'NA') return null;
+                  
+                  return (
+                    <div key={op.id} className="flex min-h-[36px] hover:bg-slate-50 transition-colors">
+                      <div className="w-[4%] p-2 border-r border-slate-200 text-[9px] font-black text-slate-300 text-center flex items-center justify-center">{opIdx + 1}</div>
+                      <div className="w-[20%] p-2 border-r border-slate-200 text-[9px] font-bold uppercase text-[#001F3D] flex items-center leading-tight">{op.name}</div>
+                      <div className="w-[7%] p-2 border-r border-slate-200 text-[8px] font-bold text-slate-400 text-center flex items-center justify-center">{duration} D</div>
+                      <div className="w-[9%] p-2 border-r border-slate-200 text-[8px] font-code font-bold text-slate-400 text-center flex items-center justify-center">{formatDateString(op.startDate)}</div>
+                      <div className="w-[9%] p-2 border-r border-slate-200 text-[8px] font-code font-bold text-primary text-center flex items-center justify-center">{formatDateString(op.endDate)}</div>
+                      
+                      {/* Gantt Canvas Cell */}
+                      <div className="flex-1 relative bg-white">
+                        {/* High-Resolution Grid Lines */}
+                        <div className="absolute inset-0 flex pointer-events-none">
+                          {chunk.map((_, i) => (
+                            <div key={i} className="flex-1 border-r border-slate-100/50" />
+                          ))}
+                        </div>
+                        {/* Dynamic Bar Element */}
+                        {barStyle && (
+                          <div className="absolute inset-y-0 flex items-center" style={barStyle}>
+                             <div className={cn(
+                               "h-5 w-full shadow-sm rounded-none border border-black/5 flex items-center justify-between px-1.5 relative group",
+                               getStatusColor(op.status)
+                             )}>
+                                <span className="text-[6px] font-black text-white uppercase truncate">{op.progress || 0}%</span>
+                                <div className="h-2 w-2 rounded-full bg-white/20 flex items-center justify-center text-[4px] font-black text-white">{op.status?.charAt(0)}</div>
+                             </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Verification Footer */}
+            <div className="absolute bottom-12 right-12 flex justify-end">
+               <div className="w-64 text-center space-y-4">
+                  {uiSettings.signatorySignature && <img src={uiSettings.signatorySignature} className="h-10 mx-auto object-contain opacity-80" alt="" />}
+                  <div className="border-t border-slate-900 pt-1">
+                     <p className="text-[8px] font-black uppercase text-[#001F3D] leading-none tracking-widest">Authorized Production Lead</p>
+                  </div>
+               </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col h-full bg-slate-50/30 animate-in fade-in duration-500 overflow-hidden font-body">
@@ -507,108 +677,201 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
         </div>
       </div>
 
-      {/* HIDDEN PRINT TEMPLATE FOR PDF */}
-      <div id="timeline-print-node" className="hidden fixed left-0 top-0 bg-white text-black font-sans p-0 m-0" style={{ width: '297mm', minHeight: '210mm' }}>
-         {selectedOrder && (
-           <div className="p-12 space-y-10">
-              {/* PDF Header */}
-              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-8">
-                 <div className="flex gap-10">
-                    {uiSettings?.brandLogo && <img src={uiSettings.brandLogo} alt="Logo" className="w-32 h-32 object-contain" />}
-                    <div className="space-y-1">
-                       <h1 className="text-2xl font-black uppercase leading-none">{uiSettings?.erpCompanyName || 'DATUM AXIS'}</h1>
-                       <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{uiSettings?.erpTagline}</p>
-                       <p className="text-xs text-slate-600 uppercase max-w-sm mt-3 leading-relaxed">{uiSettings?.erpAddress}</p>
-                    </div>
-                 </div>
-                 <div className="text-right space-y-4">
-                    <div className="space-y-1">
-                       <h2 className="text-3xl font-black uppercase text-[#001F3D]">Production Timeline</h2>
-                       <p className="text-sm font-bold text-slate-400 font-code uppercase">WO #{selectedOrder.id}</p>
-                    </div>
-                    <div className="space-y-1 text-[10px] font-bold uppercase text-slate-500">
-                       <p>Target Account: <span className="text-slate-900">{selectedOrder.customer}</span></p>
-                       <p>Work Type: <span className="text-slate-900">{selectedOrder.typeOfWork || 'GENERAL'}</span></p>
-                       <p>Sync Date: <span className="text-slate-900">{new Date().toLocaleDateString('en-GB')}</span></p>
-                    </div>
-                 </div>
-              </div>
-
-              {/* Timeline Info Row */}
-              <div className="grid grid-cols-2 gap-10">
-                 <div className="p-6 bg-slate-50 border border-slate-100 rounded-none space-y-2">
-                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Execution Period</span>
-                    <p className="text-sm font-bold uppercase text-slate-900">{selectedOrder.startDate} — {selectedOrder.endDate}</p>
-                 </div>
-                 <div className="p-6 bg-slate-50 border border-slate-100 rounded-none space-y-2">
-                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Current Yield</span>
-                    <div className="flex items-center gap-4">
-                       <span className="text-sm font-bold text-primary">{selectedOrder.progress || 0}% Complete</span>
-                       <div className="flex-1 h-1.5 bg-slate-200 rounded-none overflow-hidden">
-                          <div className="h-full bg-primary" style={{ width: `${selectedOrder.progress || 0}%` }} />
-                       </div>
-                    </div>
-                 </div>
-              </div>
-
-              {/* Visual Gantt Matrix for PDF */}
-              <div className="border-2 border-slate-900 overflow-hidden">
-                 <div className="bg-slate-50 border-b-2 border-slate-200 flex">
-                    <div className="w-[200px] p-3 border-r-2 border-slate-200 text-[9px] font-black uppercase text-slate-400">Operation Identity</div>
-                    <div className="flex-1 flex">
-                       {timelineInterval.map((day, idx) => (
-                         <div key={idx} className="flex-1 border-r border-slate-200 text-center py-2 flex flex-col items-center">
-                            <span className="text-[6px] font-bold uppercase text-slate-400">{format(day, 'EE')}</span>
-                            <span className="text-[9px] font-black text-slate-700">{format(day, 'd')}</span>
-                         </div>
-                       ))}
-                    </div>
-                 </div>
-                 
-                 <div className="divide-y divide-slate-100">
-                    {selectedOrder.routing?.map((op, idx) => {
-                      const opBar = getBarStyles(op.startDate, op.endDate);
-                      if (op.status === 'NA') return null;
-                      
-                      return (
-                        <div key={op.id} className="flex h-12">
-                           <div className="w-[200px] p-3 border-r-2 border-slate-200 flex flex-col justify-center">
-                              <span className="text-[9px] font-black uppercase text-[#001F3D] truncate">{idx + 1}. {op.name}</span>
-                              <span className="text-[7px] font-bold text-slate-400 uppercase">{op.status}</span>
-                           </div>
-                           <div className="flex-1 relative bg-white">
-                              {/* Background Grid */}
-                              <div className="absolute inset-0 flex pointer-events-none">
-                                {timelineInterval.map((_, i) => (
-                                  <div key={i} className="flex-1 border-r border-slate-50" />
-                                ))}
-                              </div>
-                              {/* Gantt Bar */}
-                              {opBar && (
-                                <div className="absolute top-1/2 -translate-y-1/2 flex items-center" style={opBar}>
-                                   <div className={cn("h-6 w-full shadow-sm rounded-none border border-black/5 flex items-center justify-center px-1", getStatusColor(op.status))}>
-                                      <span className="text-[6px] font-black text-white uppercase truncate">{op.startDate}</span>
-                                   </div>
-                                </div>
-                              )}
-                           </div>
-                        </div>
-                      );
-                    })}
-                 </div>
-              </div>
-
-              <div className="pt-20 flex justify-end">
-                 <div className="w-64 text-center space-y-6">
-                    {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
-                    <div className="border-t-2 border-slate-900 pt-2">
-                       <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
-                    </div>
-                 </div>
-              </div>
-           </div>
-         )}
-      </div>
+      {/* RE-ENGINEERED PROFESSIONAL GANTT PRINT TEMPLATE */}
+      {selectedOrderId !== 'all' && (
+        <WorkOrderPrintTemplate 
+          order={orders.find(o => o.id === selectedOrderId)!} 
+          uiSettings={uiSettings!} 
+        />
+      )}
     </div>
   );
 }
+
+const WorkOrderPrintTemplate = ({ order, uiSettings }: { order: Order; uiSettings: UISettings }) => {
+  const parseDate = (dateStr?: string) => {
+    if (!dateStr) return null;
+    if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(dateStr)) {
+      const [d, m, y] = dateStr.split('.').map(Number);
+      return startOfDay(new Date(y, m - 1, d));
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return startOfDay(new Date(y, m - 1, d));
+    }
+    const d = new Date(dateStr);
+    return isNaN(d.getTime()) ? null : startOfDay(d);
+  };
+
+  const formatDateString = (isoStr?: string) => {
+    if (!isoStr) return '---';
+    const date = parseDate(isoStr);
+    return isValid(date) ? format(date, 'dd/MM/yyyy') : isoStr;
+  };
+
+  const calculateDays = (start?: string, end?: string) => {
+    const s = parseDate(start);
+    const e = parseDate(end);
+    if (!s || !e) return 0;
+    return differenceInDays(e, s) + 1;
+  };
+
+  const getStatusColor = (status?: string) => {
+    if (status === 'Completed') return 'bg-emerald-500';
+    if (status === 'Hold' || status === 'Delayed') return 'bg-rose-500';
+    if (status?.startsWith('Vendor')) return 'bg-purple-500';
+    return 'bg-blue-600';
+  };
+
+  const getBarStylesForChunk = (opStartStr: string, opEndStr: string, chunk: Date[]) => {
+    const opStart = parseDate(opStartStr);
+    const opEnd = parseDate(opEndStr);
+    if (!opStart || !opEnd) return null;
+
+    const chunkStart = startOfDay(chunk[0]);
+    const chunkEnd = startOfDay(chunk[chunk.length - 1]);
+
+    if (opEnd < chunkStart || opStart > chunkEnd) return null;
+
+    const visibleStart = opStart < chunkStart ? chunkStart : opStart;
+    const visibleEnd = opEnd > chunkEnd ? chunkEnd : opEnd;
+
+    const offsetDays = differenceInDays(visibleStart, chunkStart);
+    const durationDays = differenceInDays(visibleEnd, visibleStart) + 1;
+
+    return {
+      left: `${(offsetDays / chunk.length) * 100}%`,
+      width: `${(durationDays / chunk.length) * 100}%`,
+    };
+  };
+
+  if (!uiSettings) return null;
+
+  const startD = parseDate(order.startDate);
+  const endD = parseDate(order.endDate);
+  if (!startD || !endD) return null;
+
+  const fullInterval = eachDayOfInterval({ start: startD, end: endD });
+  const DAYS_PER_PAGE = 25; 
+  const chunks: Date[][] = [];
+  for (let i = 0; i < fullInterval.length; i += DAYS_PER_PAGE) {
+    chunks.push(fullInterval.slice(i, i + DAYS_PER_PAGE));
+  }
+
+  return (
+    <div id="timeline-print-node" className="hidden">
+      {chunks.map((chunk, chunkIdx) => (
+        <div 
+          key={chunkIdx} 
+          className="timeline-pdf-page bg-white text-black p-12 space-y-6 font-sans" 
+          style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', pageBreakAfter: 'always', position: 'relative' }}
+        >
+          {/* Professional Header Hub */}
+          <div className="flex justify-between items-start border-b-2 border-slate-900 pb-6">
+            <div className="flex gap-8">
+              {uiSettings.brandLogo && <img src={uiSettings.brandLogo} alt="Logo" className="w-24 h-24 object-contain" />}
+              <div className="space-y-1">
+                <h1 className="text-xl font-black uppercase leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{uiSettings.erpTagline || 'Enterprise Resource Platform'}</p>
+                <p className="text-[9px] text-slate-400 uppercase max-w-[200px] mt-2 leading-relaxed">{uiSettings.erpAddress}</p>
+              </div>
+            </div>
+            <div className="text-right space-y-2">
+              <h2 className="text-2xl font-black uppercase text-[#001F3D]">Production Timeline</h2>
+              <div className="text-[11px] font-bold uppercase">
+                <p><span className="text-slate-400">WO Identifier:</span> {order.id}</p>
+                <p><span className="text-slate-400">Account:</span> {order.customer}</p>
+                <p><span className="text-slate-400">Work Type:</span> {order.typeOfWork || 'GENERAL'}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Single-Line Telemetry */}
+          <div className="flex gap-12 text-[10px] font-bold uppercase text-slate-600 bg-slate-50 p-4 border border-slate-100">
+             <div className="flex gap-2"><span className="text-slate-400">Execution Period:</span> {order.startDate} — {order.endDate}</div>
+             <div className="flex gap-2"><span className="text-slate-400">Aggregate Yield:</span> {order.progress || 0}%</div>
+             <div className="flex gap-2"><span className="text-slate-400">Status Protocol:</span> {order.status}</div>
+             <div className="flex gap-2 ml-auto"><span className="text-slate-400">Timeline Node:</span> Page {chunkIdx + 1} of {chunks.length}</div>
+          </div>
+
+          {/* Industrial Gantt Matrix Table */}
+          <div className="border border-slate-300">
+            {/* Multi-Row Header Matrix */}
+            <div className="flex bg-[#1E293B] text-white border-b border-slate-300">
+              <div className="w-[4%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">SR.</div>
+              <div className="w-[20%] p-2 border-r border-white/10 text-[8px] font-black uppercase flex items-center">TASK / OPERATION IDENTITY</div>
+              <div className="w-[7%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">DURATION</div>
+              <div className="w-[9%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">START DATE</div>
+              <div className="w-[9%] p-2 border-r border-white/10 text-[7px] font-black uppercase text-center flex items-center justify-center">END DATE</div>
+              
+              {/* Chronological Calendar Header */}
+              <div className="flex-1 flex overflow-hidden">
+                 {chunk.map((day, idx) => (
+                   <div key={idx} className={cn(
+                     "flex-1 border-r border-white/10 text-center py-1 flex flex-col items-center justify-center",
+                     isToday(day) && "bg-white/10"
+                   )}>
+                      <span className="text-[5px] font-bold uppercase opacity-60">{format(day, 'MMM')}</span>
+                      <span className="text-[8px] font-black">{format(day, 'd')}</span>
+                      <span className="text-[5px] font-bold uppercase opacity-60">{format(day, 'EE').charAt(0)}</span>
+                   </div>
+                 ))}
+              </div>
+            </div>
+
+            {/* Matrix Sequential Body */}
+            <div className="divide-y divide-slate-200 bg-white">
+              {order.routing?.map((op, opIdx) => {
+                const barStyle = getBarStylesForChunk(op.startDate, op.endDate, chunk);
+                const duration = calculateDays(op.startDate, op.endDate);
+                if (op.status === 'NA') return null;
+                
+                return (
+                  <div key={op.id} className="flex min-h-[38px] hover:bg-slate-50 transition-colors">
+                    <div className="w-[4%] p-2 border-r border-slate-200 text-[9px] font-black text-slate-300 text-center flex items-center justify-center">{opIdx + 1}</div>
+                    <div className="w-[20%] p-2 border-r border-slate-200 text-[9px] font-bold uppercase text-[#001F3D] flex items-center leading-tight">{op.name}</div>
+                    <div className="w-[7%] p-2 border-r border-slate-200 text-[8px] font-bold text-slate-400 text-center flex items-center justify-center">{duration} D</div>
+                    <div className="w-[9%] p-2 border-r border-slate-200 text-[8px] font-code font-bold text-slate-400 text-center flex items-center justify-center">{formatDateString(op.startDate)}</div>
+                    <div className="w-[9%] p-2 border-r border-slate-200 text-[8px] font-code font-bold text-primary text-center flex items-center justify-center">{formatDateString(op.endDate)}</div>
+                    
+                    {/* Visual Gantt Bar Track */}
+                    <div className="flex-1 relative bg-white">
+                      {/* Precise Vertical Alignment Lines */}
+                      <div className="absolute inset-0 flex pointer-events-none">
+                        {chunk.map((_, i) => (
+                          <div key={i} className="flex-1 border-r border-slate-100/50" />
+                        ))}
+                      </div>
+                      {/* The Gantt Bar Node */}
+                      {barStyle && (
+                        <div className="absolute inset-y-0 flex items-center" style={barStyle}>
+                           <div className={cn(
+                             "h-5 w-full shadow-sm rounded-none border border-black/5 flex items-center justify-between px-2 relative group",
+                             getStatusColor(op.status)
+                           )}>
+                              <span className="text-[6px] font-black text-white uppercase truncate">{op.progress || 0}%</span>
+                              <div className="h-2 w-2 rounded-full bg-white/20 flex items-center justify-center text-[4px] font-black text-white">{op.status?.charAt(0)}</div>
+                           </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Audit & Compliance Sign-Off */}
+          <div className="absolute bottom-12 right-12 flex justify-end">
+             <div className="w-64 text-center space-y-4">
+                {uiSettings.signatorySignature && <img src={uiSettings.signatorySignature} className="h-12 mx-auto object-contain opacity-80" alt="" />}
+                <div className="border-t border-slate-900 pt-1">
+                   <p className="text-[9px] font-black uppercase text-[#001F3D] leading-none tracking-widest">Authorized Production Commander</p>
+                </div>
+             </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};

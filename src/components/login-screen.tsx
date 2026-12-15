@@ -53,11 +53,18 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         u.name.toLowerCase() === username.toLowerCase() || 
         u.email.toLowerCase() === username.toLowerCase()
       );
+      
       const isMasterAdmin = username.toLowerCase() === 'master admin' && password === 'admin123';
+      const isSuperMasterAdmin = username.toLowerCase() === 'super master admin' && password === 'superadmin123';
       const isUserMatch = foundUser && (foundUser.password === password || (!foundUser.password && password === 'user123'));
 
-      if (isMasterAdmin || isUserMatch) {
-        onLogin(foundUser ? foundUser.name : 'Master Admin');
+      if (isMasterAdmin || isSuperMasterAdmin || isUserMatch) {
+        // Resolve Identity Name
+        let identityName = 'Master Admin';
+        if (isSuperMasterAdmin) identityName = 'Super Master Admin';
+        if (foundUser) identityName = foundUser.name;
+        
+        onLogin(identityName);
       } else {
         toast({ variant: "destructive", title: "Authentication Failed", description: "Identity check rejected." });
       }
@@ -69,7 +76,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
       <div className="w-full max-w-[480px] space-y-12 animate-in fade-in zoom-in-95 duration-700">
         <div className="flex flex-col items-center text-center gap-6">
           <div className="relative h-20 w-20 bg-white rounded-2xl shadow-xl p-3 border border-slate-100 flex items-center justify-center">
-             <Image src={brandLogo} alt="Logo" fill className="object-contain p-2" />
+             <Image src={brandLogo || "https://picsum.photos/seed/datum-axis/200/200"} alt="Logo" fill className="object-contain p-2" />
           </div>
           <div className="space-y-2">
             <h1 className="text-4xl font-display font-bold text-[#0F172A] tracking-tighter uppercase">

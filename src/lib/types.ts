@@ -98,6 +98,7 @@ export type ViewType =
   | 'messages-important'
   | 'messages-archived'
   | 'audit-trail'
+  | 'access-matrix'
   | 'dash-billing' | 'dash-outstanding' | 'dash-po' | 'dash-production' | 'dash-health' | 'dash-ai' | 'dash-alerts' | 'dash-approvals' | 'dash-personnel' | 'dash-flow'
   | 'report-sales' | 'report-quality' | 'report-production' | 'report-dispatch' | 'report-machine' | 'report-financial'
   | 'approve-quotation' | 'approve-wo' | 'approve-dispatch' | 'approve-invoice' | 'approve-payment';
@@ -460,6 +461,22 @@ export interface InventoryItem {
 
 export type PermissionLevel = 'read' | 'edit' | 'full' | 'none';
 
+export interface ActionPermissions {
+  view: boolean;
+  create: boolean;
+  edit: boolean;
+  delete: boolean;
+  approve: boolean;
+  print: boolean;
+  exportPdf: boolean;
+  assignTask: boolean;
+  reassignTask: boolean;
+  viewOwn: boolean;
+  viewDept: boolean;
+  viewAll: boolean;
+  manageConfig: boolean;
+}
+
 export interface UserLeaveBalance {
   annual: number;
   sick: number;
@@ -596,6 +613,7 @@ export interface SystemUser {
   phone?: string;
   reportingManager?: string;
   permissions: Record<string, PermissionLevel>;
+  actionPermissions?: Record<string, ActionPermissions>;
   lastLogin: string;
   lastPasswordChange?: string;
   status: 'online' | 'offline' | 'active' | 'break' | 'off';

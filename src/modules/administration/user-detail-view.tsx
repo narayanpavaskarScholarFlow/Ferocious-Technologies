@@ -70,75 +70,89 @@ import {
   CalendarDays,
   Settings2,
   Wallet,
-  PieChart
+  PieChart,
+  ChevronRight,
+  MessageCircleMore,
+  Star,
+  Archive,
+  MousePointer2,
+  Printer
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { SystemUser, PermissionLevel, ViewType } from '@/lib/types';
+import { SystemUser, PermissionLevel, ViewType, ActionPermissions } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogHeader, 
+  DialogTitle, 
+  DialogDescription,
+  DialogFooter
+} from '@/components/ui/dialog';
 
 const ACCESS_NODES: { id: ViewType | string; label: string; category: string; icon: any }[] = [
-  // FUNCTIONAL HUB (Sidebar & Modules)
-  { id: 'overview', label: 'Command Matrix', category: 'Functional Hub', icon: LayoutGrid },
-  { id: 'analytics', label: 'Analytics Dashboard', category: 'Functional Hub', icon: LineChart },
-  { id: 'activity', label: 'Performance Center', category: 'Functional Hub', icon: Activity },
-  { id: 'customer-master', label: 'Customer Master', category: 'Functional Hub', icon: Building2 },
-  { id: 'vendor-master', label: 'Vendor Master', category: 'Functional Hub', icon: Truck },
-  { id: 'product-master', label: 'Product Registry', category: 'Functional Hub', icon: Box },
-  { id: 'quotation', label: 'Quotation Ledger', category: 'Functional Hub', icon: FileText },
-  { id: 'sale-invoice', label: 'Sales Invoice Ledger', category: 'Functional Hub', icon: Receipt },
-  { id: 'purchase-order', label: 'Purchase Order Ledger', category: 'Functional Hub', icon: PackageCheck },
-  { id: 'orders', label: 'Work Orders', category: 'Functional Hub', icon: ShoppingCart },
-  { id: 'production-planner', label: 'Production Planner', category: 'Functional Hub', icon: Factory },
-  { id: 'gantt', label: 'Visual Timeline', category: 'Functional Hub', icon: Calendar },
-  { id: 'quality', label: 'Quality Control', category: 'Functional Hub', icon: ShieldCheck },
-  { id: 'inventory', label: 'Stock Ledger', category: 'Functional Hub', icon: Boxes },
-  { id: 'hr', label: 'Employee Management', category: 'Functional Hub', icon: Users },
-  { id: 'settings', label: 'System Settings', category: 'Functional Hub', icon: Settings },
-
-  // DASHBOARD MATRIX (Widgets)
-  { id: 'dash-billing', label: 'Widget: Monthly Billing', category: 'Dashboard Matrix', icon: TrendingUp },
-  { id: 'dash-outstanding', label: 'Widget: Outstanding Collection', category: 'Dashboard Matrix', icon: Landmark },
-  { id: 'dash-po', label: 'Widget: Customer PO Value', category: 'Dashboard Matrix', icon: Receipt },
-  { id: 'dash-machine', label: 'Widget: Asset OEE', category: 'Dashboard Matrix', icon: Cpu },
-  { id: 'dash-production', label: 'Widget: Production Achievement', category: 'Dashboard Matrix', icon: Factory },
-  { id: 'dash-health', label: 'Widget: Business Health', category: 'Dashboard Matrix', icon: Activity },
-  { id: 'dash-ai', label: 'Widget: AI Insights', category: 'Dashboard Matrix', icon: BrainCircuit },
-  { id: 'dash-alerts', label: 'Widget: Alert Command', category: 'Dashboard Matrix', icon: Bell },
-  { id: 'dash-approvals', label: 'Widget: Quick Approvals', category: 'Dashboard Matrix', icon: UserCheck },
+  // COMMAND CENTER
+  { id: 'overview', label: 'Command Matrix', category: 'COMMAND CENTER', icon: LayoutGrid },
+  { id: 'analytics', label: 'Analytics Dashboard', category: 'COMMAND CENTER', icon: LineChart },
+  { id: 'activity', label: 'Performance Center', category: 'COMMAND CENTER', icon: Activity },
   
-  // REPORTS MATRIX
-  { id: 'report-financial', label: 'Report: Financial Liquidity', category: 'Reports Matrix', icon: FileBarChart },
-  { id: 'report-quality', label: 'Report: Quality Audit', category: 'Reports Matrix', icon: ShieldCheck },
-  { id: 'report-production', label: 'Report: Yield Analysis', category: 'Reports Matrix', icon: Factory },
-  { id: 'report-dispatch', label: 'Report: Dispatch Ledger', category: 'Reports Matrix', icon: PackageCheck },
-  { id: 'report-machine', label: 'Report: Machine Load', category: 'Reports Matrix', icon: Cpu },
-  { id: 'report-training', label: 'Report: Training Matrix', category: 'Reports Matrix', icon: GraduationCap },
-  { id: 'report-management', label: 'Report: Management Summary', category: 'Reports Matrix', icon: PieChart },
+  // FINANCIAL HUB
+  { id: 'customer-master', label: 'Customer Master', category: 'FINANCIAL HUB', icon: Building2 },
+  { id: 'vendor-master', label: 'Vendor Master', category: 'FINANCIAL HUB', icon: Truck },
+  { id: 'product-master', label: 'Product Registry', category: 'FINANCIAL HUB', icon: Box },
+  { id: 'quotation', label: 'Quotation Ledger', category: 'FINANCIAL HUB', icon: FileText },
+  { id: 'sale-invoice', label: 'Sales Invoice Ledger', category: 'FINANCIAL HUB', icon: Receipt },
+  { id: 'purchase-invoice', label: 'Purchase Invoice Ledger', category: 'FINANCIAL HUB', icon: ShoppingCart },
+  { id: 'purchase-order', label: 'Purchase Order', category: 'FINANCIAL HUB', icon: PackageCheck },
+  { id: 'proforma', label: 'Proforma Invoice', category: 'FINANCIAL HUB', icon: FileCheck },
+  { id: 'delivery-challan', label: 'Delivery Challan', category: 'FINANCIAL HUB', icon: Truck },
 
-  // DATA VISIBILITY MATRIX
-  { id: 'data-financial', label: 'Data: Institutional Financials', category: 'Data Matrix', icon: DollarSign },
-  { id: 'data-payroll', label: 'Data: Payroll Details', category: 'Data Matrix', icon: Landmark },
-  { id: 'data-vendor-fin', label: 'Data: Vendor Balances', category: 'Data Matrix', icon: Truck },
-  { id: 'data-machine-cost', label: 'Data: Asset Cost Centers', category: 'Data Matrix', icon: Settings2 },
-  { id: 'data-quality', label: 'Data: Non-Compliance Logs', category: 'Data Matrix', icon: ShieldAlert },
+  // PRODUCTION HUB
+  { id: 'orders', label: 'Work Orders', category: 'PRODUCTION HUB', icon: ShoppingCart },
+  { id: 'operations', label: 'Work Order Planner', category: 'PRODUCTION HUB', icon: Layers },
+  { id: 'production-planner', label: 'Production Planner', category: 'PRODUCTION HUB', icon: Factory },
+  { id: 'gantt', label: 'Production Timeline', category: 'PRODUCTION HUB', icon: Calendar },
+  { id: 'quality', label: 'Quality Control', category: 'PRODUCTION HUB', icon: ShieldCheck },
+  { id: 'inventory', label: 'Inventory', category: 'PRODUCTION HUB', icon: Boxes },
+  { id: 'work-log', label: 'Work Logs', category: 'PRODUCTION HUB', icon: ClipboardList },
 
-  // AUTHORIZATION MATRIX (Approvals)
-  { id: 'auth-quotation', label: 'Auth: Quotation Release', category: 'Authorization Matrix', icon: FileCheck },
-  { id: 'auth-po', label: 'Auth: Customer PO Commit', category: 'Authorization Matrix', icon: ShoppingCart },
-  { id: 'auth-wo', label: 'Auth: Work Order Protocol', category: 'Authorization Matrix', icon: Target },
-  { id: 'auth-dispatch', label: 'Auth: Dispatch Authorization', category: 'Authorization Matrix', icon: Truck },
-  { id: 'auth-invoice', label: 'Auth: Invoice Certification', category: 'Authorization Matrix', icon: Receipt },
-  { id: 'auth-payment', label: 'Auth: Payment Settlement', category: 'Authorization Matrix', icon: Wallet },
-  { id: 'auth-quality', label: 'Auth: Quality Release', category: 'Authorization Matrix', icon: ShieldCheck },
+  // ADMINISTRATION
+  { id: 'experience-studio', label: 'Experience Studio', category: 'ADMINISTRATION', icon: MousePointer2 },
+  { id: 'users', label: 'User Ledger', category: 'ADMINISTRATION', icon: Users },
+  { id: 'print-templates', label: 'Designer', category: 'ADMINISTRATION', icon: Printer },
+  { id: 'settings', label: 'Configuration', category: 'ADMINISTRATION', icon: Settings },
+  { id: 'access-matrix', label: 'Access Matrix Hub', category: 'ADMINISTRATION', icon: ShieldCheck },
 
-  // ACCOUNTABILITY MATRIX (Performance)
-  { id: 'perf-center', label: 'Performance Center Access', category: 'Accountability Matrix', icon: Activity },
-  { id: 'perf-logs', label: 'Employee Work Logs', category: 'Accountability Matrix', icon: ClipboardList },
-  { id: 'perf-attendance', label: 'Attendance Records', category: 'Accountability Matrix', icon: CalendarDays },
-  { id: 'perf-training', label: 'Training & Skill Matrix', category: 'Accountability Matrix', icon: GraduationCap },
-  { id: 'perf-metrics', label: 'Contribution Metrics', category: 'Accountability Matrix', icon: Target },
+  // MESSAGING
+  { id: 'messages', label: 'Inbox', category: 'MESSAGING', icon: MessageCircleMore },
+  { id: 'messages-important', label: 'Important', category: 'MESSAGING', icon: Star },
+  { id: 'messages-archived', label: 'Archived', category: 'MESSAGING', icon: Archive },
 ];
+
+const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
+  { id: 'view', label: 'VIEW' },
+  { id: 'create', label: 'CREATE' },
+  { id: 'edit', label: 'EDIT' },
+  { id: 'delete', label: 'DELETE' },
+  { id: 'approve', label: 'APPROVE' },
+  { id: 'print', label: 'PRINT' },
+  { id: 'exportPdf', label: 'EXPORT PDF' },
+  { id: 'assignTask', label: 'ASSIGN TASK' },
+  { id: 'reassignTask', label: 'REASSIGN TASK' },
+  { id: 'viewOwn', label: 'VIEW OWN RECORDS' },
+  { id: 'viewDept', label: 'VIEW DEPARTMENT RECORDS' },
+  { id: 'viewAll', label: 'VIEW ALL AUTHORIZED RECORDS' },
+  { id: 'manageConfig', label: 'MANAGE CONFIGURATION' },
+];
+
+const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
+  view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
+  assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
+};
 
 interface UserDetailViewProps {
   userId: string | null;
@@ -152,11 +166,16 @@ export function UserDetailView({ userId, users, onBack, onSaveUser, onVerifyPort
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('access');
   const [localUser, setLocalUser] = useState<SystemUser | null>(null);
+  const [localActionPermissions, setLocalActionPermissions] = useState<Record<string, ActionPermissions>>({});
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (userId) {
       const found = users.find(u => u.id === userId);
-      if (found) setLocalUser({ ...found, permissions: found.permissions || {} });
+      if (found) {
+        setLocalUser({ ...found, permissions: found.permissions || {} });
+        setLocalActionPermissions(found.actionPermissions || {});
+      }
     }
   }, [userId, users]);
 
@@ -169,10 +188,18 @@ export function UserDetailView({ userId, users, onBack, onSaveUser, onVerifyPort
     setLocalUser(updated);
   };
 
+  const handleActionPermissionUpdate = (nodeId: string, actionId: keyof ActionPermissions, value: boolean) => {
+    setLocalActionPermissions(prev => {
+      const current = prev[nodeId] || { ...DEFAULT_ACTION_PERMISSIONS };
+      return { ...prev, [nodeId]: { ...current, [actionId]: value } };
+    });
+  };
+
   const handleSave = () => {
     if (!localUser) return;
-    onSaveUser(localUser);
+    onSaveUser({ ...localUser, actionPermissions: localActionPermissions });
     toast({ title: "Matrix Synchronized", description: `Identity permissions for ${localUser.name} updated.` });
+    setIsConfirmOpen(false);
   };
 
   if (!localUser) return null;
@@ -200,7 +227,7 @@ export function UserDetailView({ userId, users, onBack, onSaveUser, onVerifyPort
           <Button variant="outline" className="rounded-xl h-12 px-6 font-bold uppercase text-[10px] tracking-widest gap-2" onClick={() => onVerifyPortal(localUser.name)}>
             <Unlock className="h-4 w-4" /> Verify My Portal
           </Button>
-          <Button className="rounded-xl bg-[#001F3D] hover:bg-black text-white h-12 px-10 font-bold uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleSave}>
+          <Button className="rounded-xl bg-[#001F3D] hover:bg-black text-white h-12 px-10 font-bold uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={() => setIsConfirmOpen(true)}>
             <Save className="h-4 w-4" /> Commit Permissions
           </Button>
         </div>
@@ -278,6 +305,37 @@ export function UserDetailView({ userId, users, onBack, onSaveUser, onVerifyPort
               </Card>
             ))}
           </div>
+
+          <Collapsible className="space-y-4">
+            <CollapsibleTrigger asChild>
+              <Button variant="outline" className="w-full h-14 rounded-3xl border-slate-200 text-slate-500 font-black uppercase text-[10px] tracking-widest flex justify-between px-10 group">
+                <span>Execute Advanced Action Protocols</span>
+                <ChevronRight className="h-5 w-5 transition-transform group-data-[state=open]:rotate-90" />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-8 animate-in slide-in-from-top-4 duration-500">
+              {ACCESS_NODES.map(node => (
+                <Card key={node.id} className="p-8 border-slate-100 shadow-sm rounded-3xl space-y-8 bg-white">
+                  <div className="flex items-center gap-4 border-l-4 border-[#001F3D] pl-4">
+                    <node.icon className="h-5 w-5 text-[#001F3D]" />
+                    <h4 className="text-xs font-black uppercase text-slate-700">{node.label} Actions</h4>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                      {ADVANCED_ACTIONS.map(action => (
+                        <div key={action.id} className="flex items-center space-x-3 p-3 bg-slate-50 rounded-xl border border-slate-100 hover:bg-white transition-all">
+                          <Checkbox 
+                            id={`action-${node.id}-${action.id}`}
+                            checked={localActionPermissions[node.id]?.[action.id] || false}
+                            onCheckedChange={(checked) => handleActionPermissionUpdate(node.id, action.id, !!checked)}
+                          />
+                          <Label htmlFor={`action-${node.id}-${action.id}`} className="text-[9px] font-black uppercase text-slate-500 cursor-pointer">{action.label}</Label>
+                        </div>
+                      ))}
+                  </div>
+                </Card>
+              ))}
+            </CollapsibleContent>
+          </Collapsible>
         </TabsContent>
 
         <TabsContent value="info" className="m-0 space-y-8">
@@ -347,6 +405,51 @@ export function UserDetailView({ userId, users, onBack, onSaveUser, onVerifyPort
           </div>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
+        <DialogContent className="max-w-3xl bg-white border-none shadow-2xl rounded-[2.5rem] p-0 overflow-hidden">
+          <DialogHeader className="p-8 bg-[#001F3D] text-white flex flex-row items-center gap-6">
+            <ShieldCheck className="h-12 w-12 text-primary" />
+            <div>
+              <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Institutional Authorization Summary</DialogTitle>
+              <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Protocol verification required for identity commit.</DialogDescription>
+            </div>
+          </DialogHeader>
+          <ScrollArea className="max-h-[500px]">
+            <div className="p-10 space-y-10">
+              <div className="flex items-center gap-4 bg-slate-50 p-6 rounded-2xl border border-slate-100">
+                <User className="h-10 w-10 text-slate-400" />
+                <div>
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Target Identity</p>
+                  <h4 className="text-xl font-display font-black text-[#001F3D] uppercase">{localUser.name}</h4>
+                </div>
+              </div>
+              <div className="space-y-6">
+                 <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-2">Active Delta Summary</h4>
+                 {ACCESS_NODES.map(node => {
+                    const prev = users.find(u => u.id === userId)?.permissions?.[node.id] || 'none';
+                    const next = localUser.permissions[node.id] || 'none';
+                    if (prev === next) return null;
+                    return (
+                      <div key={node.id} className="flex justify-between items-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
+                         <div className="flex items-center gap-3"><node.icon className="h-4 w-4 text-[#001F3D]" /><span className="text-[11px] font-black uppercase text-slate-700">{node.label}</span></div>
+                         <div className="flex items-center gap-4">
+                            <Badge variant="outline" className="text-[8px] uppercase">{prev}</Badge>
+                            <ChevronRight className="h-3 w-3 text-slate-300" />
+                            <Badge className="bg-primary text-white border-none text-[8px] uppercase">{next}</Badge>
+                         </div>
+                      </div>
+                    );
+                 })}
+              </div>
+            </div>
+          </ScrollArea>
+          <DialogFooter className="p-8 bg-slate-50 border-t flex justify-end gap-4">
+            <Button variant="ghost" className="rounded-xl h-12 px-8 font-black uppercase text-[10px]" onClick={() => setIsConfirmOpen(false)}>Abort Protocol</Button>
+            <Button className="bg-[#001F3D] text-white rounded-xl h-12 px-12 font-black uppercase text-[10px] shadow-xl" onClick={handleSave}>Authorize & Commit</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

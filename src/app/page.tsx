@@ -17,7 +17,7 @@ import { BillingManagement } from '@/modules/financial/billing-management';
 import { ProductRegistry } from '@/modules/financial/product-registry';
 import { CustomerOrders } from '@/modules/financial/customer-orders';
 import { VendorManagement } from '@/modules/financial/vendor-management';
-import { InstitutionalIntelligence } from '@/modules/financial/institutional-intelligence';
+import { Institutional Intelligence } from '@/modules/financial/institutional-intelligence';
 import { OperationalQuickLinks } from '@/modules/financial/operational-quick-links';
 
 // PRODUCTION HUB MODULES
@@ -45,7 +45,7 @@ import { UserManagement } from '@/modules/administration/user-management';
 import { UserDetailView } from '@/modules/administration/user-detail-view';
 import { ProfileSettings } from '@/modules/administration/profile-settings';
 import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix';
-import { ExperienceStudio } from '@/modules/administration/experience-studio';
+import { Experience Studio } from '@/modules/administration/experience-studio';
 
 // STRATEGIC HUB MODULES
 import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
@@ -414,7 +414,7 @@ function IndustrialERPInternal() {
                 {currentView === 'operations' && <OperationsStatus uiSettings={uiSettings} initialOrderId={selectedOrderId} orders={orders || []} users={usersData || []} machines={machines || []} currentUserData={currentUserData} />}
                 {currentView === 'production-planner' && <ProductionPlanner batches={[]} orders={orders || []} machines={machines || []} users={usersData || []} onSaveBatch={(b)=>setDocumentNonBlocking(doc(db, 'production_batches', b.id), b, { merge: true })} onDeleteBatch={(id)=>deleteDocumentNonBlocking(doc(db, 'production_batches', id))} />}
                 {currentView === 'gantt' && <ProductionGantt orders={orders || []} uiSettings={uiSettings} onNavigateToOperations={(id) => { handleViewChange('operations'); }} />}
-                {currentView === 'quality' && <QualityManagement orders={orders || []} users={usersData || []} vendors={vendors || []} permissions={permissions} />}
+                {currentView === 'quality' && <QualityManagement orders={orders || []} users={usersData || []} vendors={vendors || []} permissions={permissions} currentUserData={currentUserData} />}
                 {currentView === 'delivery' && <DispatchLedger orders={orders || []} reports={reports || []} billing={billing || []} onSaveOrder={handleSaveOrder} />}
                 {currentView === 'inventory' && <InventoryManagement items={inventory || []} onSaveItem={handleSaveItem} />}
                 {currentView === 'work-log' && <WorkLogEntry logs={logs || []} machines={machines || []} users={usersData || []} orders={orders || []} currentUser={currentUser} onAddLog={(l)=>setDocumentNonBlocking(doc(db, 'work_logs', l.id), l, { merge: true })} onDeleteLog={(id)=>deleteDocumentNonBlocking(doc(db, 'work_logs', id))} />}

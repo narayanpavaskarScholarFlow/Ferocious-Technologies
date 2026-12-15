@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -57,7 +58,7 @@ import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { Order, RoutingOperation, SystemUser, Vendor, QualityReport, DimensionRecord, PermissionLevel, BillingRecord } from '@/lib/types';
-import { useFirestore, setDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useFirestore, setDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { doc, collection } from 'firebase/firestore';
 import { parseISO, isAfter, isValid, startOfToday } from 'date-fns';
 
@@ -84,9 +85,20 @@ const INITIAL_DIMENSIONS: DimensionRecord[] = [
 
 const IMAGE_SIZE_LIMIT = 200000;
 
-export function QualityManagement({ orders, users = [], vendors = [], permissions }: { orders: Order[], users?: SystemUser[], vendors?: Vendor[], permissions?: Record<string, PermissionLevel> }) {
+export function QualityManagement({ 
+  orders, 
+  users = [], 
+  vendors = [], 
+  permissions,
+  currentUserData 
+}: { 
+  orders: Order[], 
+  users?: SystemUser[], 
+  vendors?: Vendor[], 
+  permissions?: Record<string, PermissionLevel>,
+  currentUserData?: SystemUser | null
+}) {
   const db = useFirestore();
-  const { user: authUser } = useUser();
   const { toast } = useToast();
   const [currentStep, setCurrentStep] = useState<QualityStep>('list');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -110,14 +122,10 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
   const { data: allBillingData } = useCollection<BillingRecord>(billingQuery);
   const allBilling = allBillingData || [];
 
-  // IDENTITY HUB: Resolve logged-in user profile
-  const currentUserProfile = useMemo(() => {
-    return users.find(u => u.id === authUser?.uid || u.email === authUser?.email);
-  }, [users, authUser]);
-
+  // IDENTITY HUB: Use prop-passed data to handle virtual Master Admin correctly
   const isQCAdmin = useMemo(() => {
-    return currentUserProfile?.role === 'Master Admin' || currentUserProfile?.role === 'Quality Manager';
-  }, [currentUserProfile]);
+    return currentUserData?.role === 'Master Admin' || currentUserData?.role === 'Quality Manager';
+  }, [currentUserData]);
 
   const reviewPendingReports = useMemo(() => {
     return allReports.filter(r => r.status === 'Review Pending');
@@ -133,17 +141,19 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
     return allReports.find(r => r.id === activeReportId) || null;
   }, [allReports, activeReportId]);
 
-  // PIPELINE HUB: Filter operations assigned to Quality department or current user
+  // PIPELINE HUB: Synchronize tasks based on name, assignment, and department
   const qcEntries = useMemo(() => {
     const results: { order: Order; operation: RoutingOperation }[] = [];
     orders.forEach(o => {
-      // Find operations assigned to current user or where name contains QC
       const qcOps = o.routing?.filter(op => {
         const isQCOp = op.name?.toUpperCase().includes('QC') || op.name?.toUpperCase().includes('QUALITY');
-        const isAssignedToMe = op.responsiblePersonId === currentUserProfile?.id;
+        const assignedUser = users.find(u => u.id === op.responsiblePersonId);
+        const isQualityResource = assignedUser?.dept === 'Quality';
+        const isAssignedToMe = op.responsiblePersonId === currentUserData?.id;
         
-        // Admins see all QC named ops, Users see their assignments
-        if (isQCAdmin) return isQCOp;
+        // ADMIN / MANAGER: See all Quality tasks or items assigned to Quality personnel
+        if (isQCAdmin) return isQCOp || isQualityResource;
+        // INDIVIDUAL: See tasks explicitly assigned to them
         return isAssignedToMe;
       }) || [];
 
@@ -155,7 +165,7 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
       });
     });
     return results;
-  }, [orders, searchTerm, currentUserProfile, isQCAdmin]);
+  }, [orders, searchTerm, currentUserData, isQCAdmin, users]);
 
   const getResourceName = (op: RoutingOperation) => {
     if (op.responsiblePersonName) return op.responsiblePersonName;
@@ -171,7 +181,7 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
 
   const statsData = useMemo(() => {
     const pendingCount = qcEntries.filter(e => 
-      ['Yet to start', 'Yet To Start', 'WIP', 'Pending'].includes(e.operation.status || '')
+      ['Yet to start', 'Yet To Start', 'WIP', 'Pending', 'In Progress'].includes(e.operation.status || '')
     ).length;
     const inReviewCount = reviewPendingReports.length;
     return [
@@ -243,7 +253,6 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
     setSelectedOrder(order);
     setSelectedOp(op);
     
-    // Automatically set to In Progress if it's currently Yet to Start
     if (op.status === 'Yet To Start' || op.status === 'Yet to start' || op.status === 'Pending') {
       handleStatusUpdate(order, op.id, 'In Progress');
     }
@@ -267,7 +276,7 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
     setDimensions(report.dimensions);
     setChecks(report.checks as any);
     setPendingDrawingFile(report.drawingFile);
-    const qcOp = order.routing?.find(op => op.name === 'QC' || op.id.includes('QC'));
+    const qcOp = order.routing?.find(op => op.name?.toUpperCase().includes('QC') || op.id.includes('QC'));
     if (qcOp) setSelectedOp(qcOp);
     setCurrentStep('review');
   };
@@ -281,7 +290,7 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
     setDimensions(report.dimensions);
     setChecks(report.checks as any);
     setPendingDrawingFile(report.drawingFile);
-    const qcOp = order.routing?.find(op => op.name === 'QC');
+    const qcOp = order.routing?.find(op => op.name?.toUpperCase().includes('QC'));
     if (qcOp) setSelectedOp(qcOp);
     setCurrentStep('checklist');
   };
@@ -369,27 +378,17 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
   const handleKeyDown = (e: React.KeyboardEvent, field: string, idx: number, dimId: string) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      
       let nextField = '';
       let nextId = dimId;
-
-      if (field === 'target') {
-        nextField = 'tolerance';
-      } else if (field === 'tolerance') {
-        nextField = 'actual';
-      } else if (field === 'actual') {
-        nextField = 'remark';
-      } else if (field === 'remark') {
+      if (field === 'target') nextField = 'tolerance';
+      else if (field === 'tolerance') nextField = 'actual';
+      else if (field === 'actual') nextField = 'remark';
+      else if (field === 'remark') {
         nextField = 'target';
         const isLast = idx === dimensions.length - 1;
-        if (isLast) {
-          const newId = handleAddDimension();
-          nextId = newId;
-        } else {
-          nextId = dimensions[idx + 1].id;
-        }
+        if (isLast) nextId = handleAddDimension();
+        else nextId = dimensions[idx + 1].id;
       }
-
       if (nextField) {
         setTimeout(() => {
           const el = document.getElementById(`${nextField}-${nextId}`);
@@ -417,7 +416,6 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
 
   const commitReportToLedger = (drawingFile?: string) => {
     if (!selectedOrder || !manualComponentName) return;
-    
     const reportId = activeReportId || `QR-${Date.now()}`;
     const report: QualityReport = {
       id: reportId,
@@ -429,11 +427,10 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
       checks: checks,
       status: 'Draft',
       verdict: dimensions.some(d => d.status === 'NOT OK') ? 'Fail' : 'Pass',
-      inspector: currentUserProfile?.name || 'Inspector',
+      inspector: currentUserData?.name || 'Inspector',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-
     setDocumentNonBlocking(doc(db, 'quality_reports', reportId), report, { merge: true });
     setActiveReportId(reportId);
     setCurrentStep('report');
@@ -445,19 +442,13 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
       toast({ variant: "destructive", title: "Identity Required", description: "Please enter a component name for manual entry." });
       return;
     }
-    if (!pendingDrawingFile) {
-      setIsDrawingDialogOpen(true);
-    } else {
-      commitReportToLedger();
-    }
+    if (!pendingDrawingFile) setIsDrawingDialogOpen(true);
+    else commitReportToLedger();
   };
 
   const submitForReview = () => {
     if (!activeReportId) return;
-    updateDocumentNonBlocking(doc(db, 'quality_reports', activeReportId), {
-      status: 'Review Pending',
-      updatedAt: new Date().toISOString()
-    });
+    updateDocumentNonBlocking(doc(db, 'quality_reports', activeReportId), { status: 'Review Pending', updatedAt: new Date().toISOString() });
     setCurrentStep('list'); 
     setActiveReportId(null);
     if (selectedOrder && selectedOp) handleStatusUpdate(selectedOrder, selectedOp.id, 'In Progress');
@@ -465,26 +456,16 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
 
   const finalApproval = () => {
     if (!activeReportId) return;
-    
-    updateDocumentNonBlocking(doc(db, 'quality_reports', activeReportId), {
-      status: 'Released',
-      releasedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    });
-
+    updateDocumentNonBlocking(doc(db, 'quality_reports', activeReportId), { status: 'Released', releasedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     if (selectedOrder && selectedOp) {
       const isReady = isQCReadyForCompletion(selectedOrder, selectedOp, activeReportId);
       if (isReady) {
         handleStatusUpdate(selectedOrder, selectedOp.id, 'Completed');
-        toast({
-          title: "QC Protocol Completed",
-          description: `All components for Order #${selectedOrder.id} released. Master status updated to Completed.`
-        });
+        toast({ title: "QC Protocol Completed", description: `All components for Order #${selectedOrder.id} released.` });
       } else {
         handleStatusUpdate(selectedOrder, selectedOp.id, 'In Progress');
       }
     }
-
     setCurrentStep('list'); 
     setActiveReportId(null);
   };
@@ -495,8 +476,6 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
       window.print();
     }
   }, []);
-
-  const hasFailures = useMemo(() => dimensions.some(d => d.status === 'NOT OK'), [dimensions]);
 
   const isTaskOverdue = (endDateStr?: string) => {
     if (!endDateStr) return false;
@@ -553,7 +532,7 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
             </Card>
 
             <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-[2rem] flex flex-col justify-between relative overflow-hidden group">
-               <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 0)', backgroundSize: '30px 30px' }} />
+               <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '30px 30px' }} />
                <div className="relative z-10">
                   <p className="text-[10px] font-black uppercase text-white/40 tracking-widest mb-6">Quality Score</p>
                   <div className="flex items-center justify-between">
@@ -634,7 +613,6 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
                         </TableCell>
                         <TableCell className="text-right px-10">
                            <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-all">
-                              {operation.status !== 'Completed' ? (
                                 <Button 
                                   className="h-11 px-8 bg-[#001F3D] hover:bg-black text-white rounded-xl font-bold uppercase text-[9px] tracking-widest shadow-xl flex gap-2"
                                   onClick={() => handleSelectTask(order, operation)}
@@ -642,11 +620,6 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
                                    {operation.status === 'In Progress' || operation.status === 'WIP' ? 'Open Matrix' : 'Start Task'}
                                    <Play className="h-3.5 w-3.5" />
                                 </Button>
-                              ) : (
-                                <Button variant="outline" className="h-11 px-8 rounded-xl border-slate-200 text-slate-400 font-bold uppercase text-[9px] tracking-widest" onClick={() => handleSelectTask(order, operation)}>
-                                   View Ledger
-                                </Button>
-                              )}
                            </div>
                         </TableCell>
                       </TableRow>
@@ -1246,4 +1219,3 @@ export function QualityManagement({ orders, users = [], vendors = [], permission
     </div>
   );
 }
-

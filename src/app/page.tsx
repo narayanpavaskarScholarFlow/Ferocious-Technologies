@@ -46,6 +46,11 @@ import { ProfileSettings } from '@/modules/administration/profile-settings';
 import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix';
 import { ExperienceStudio } from '@/modules/administration/experience-studio';
 
+// STRATEGIC HUB MODULES
+import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
+import { LoanProjectHub } from '@/modules/strategic/loan-project-hub';
+import { JobWorkHub } from '@/modules/strategic/job-work-hub';
+
 import { LoginScreen } from '@/components/login-screen';
 import { Toaster } from '@/components/ui/toaster';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -186,8 +191,6 @@ function IndustrialERPInternal() {
   const currentUserData = useMemo(() => {
     if (!currentUser || !usersData) return null;
     
-    // STRATEGIC FIX: Prioritize identifying the Master Admin by reserved node ID
-    // This prevents falling back to a virtual object if the name has been changed in the profile.
     if (currentUser.toLowerCase() === 'master admin') {
       const masterNode = usersData.find(u => u.id === 'admin-master-node');
       if (masterNode) return masterNode;
@@ -195,7 +198,6 @@ function IndustrialERPInternal() {
 
     const found = usersData.find(u => u.name === currentUser || u.email === currentUser);
     
-    // TRACEABILITY FALLBACK: Only create a virtual object if no record exists in the cloud ledger
     if (!found && currentUser.toLowerCase() === 'master admin') {
       return {
         id: 'admin-master-node',
@@ -288,11 +290,9 @@ function IndustrialERPInternal() {
 
   const handleNavigateToWorkOrder = useCallback((data: any) => {
     if (data.id && !data.items) {
-      // Exploration Protocol: View existing order in Master Ledger
       setOrderSearchTerm(data.id);
       setCurrentView('orders');
     } else {
-      // Initialization Protocol: Prefill for new order creation
       setOrderSearchTerm('');
       setPrefilledWorkOrder(data);
       setCurrentView('order-details');
@@ -302,7 +302,6 @@ function IndustrialERPInternal() {
   const handleViewChange = useCallback((v: ViewType) => {
     setCurrentView(v);
     setIsMobileMenuOpen(false);
-    // Interaction Recovery Protocol: Force release pointer events upon navigation
     document.body.style.pointerEvents = 'auto';
     if (v !== 'orders') {
       setOrderSearchTerm('');
@@ -322,7 +321,6 @@ function IndustrialERPInternal() {
     }
   }, [usersData]);
 
-  // Global Interaction Recovery Protocol: Ensures sidebar remains responsive after modal unmounts
   useEffect(() => {
     document.body.style.pointerEvents = 'auto';
   }, [currentView]);

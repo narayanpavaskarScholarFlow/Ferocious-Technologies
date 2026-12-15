@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -43,7 +43,13 @@ import {
   Phone,
   Mail,
   Target,
-  FileText
+  FileText,
+  MoreVertical,
+  Eye,
+  Lock,
+  EyeOff,
+  ShieldAlert,
+  Fingerprint
 } from 'lucide-react';
 import { Vendor, BillingRecord, Order, Machine, PermissionLevel } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -52,7 +58,8 @@ import {
   DialogContent, 
   DialogHeader, 
   DialogTitle, 
-  DialogDescription 
+  DialogDescription,
+  DialogFooter
 } from '@/components/ui/dialog';
 import { 
   Sheet, 
@@ -61,9 +68,19 @@ import {
   SheetTitle, 
   SheetDescription 
 } from '@/components/ui/sheet';
+import { 
+  DropdownMenu, 
+  DropdownMenuContent, 
+  DropdownMenuItem, 
+  DropdownMenuTrigger,
+  DropdownMenuSeparator
+} from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PieChart as ReChartsPieChart, Pie, Cell, ResponsiveContainer, Tooltip as ChartTooltip } from 'recharts';
+import { useFirestore, deleteDocumentNonBlocking, setDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { Switch } from '@/components/ui/switch';
 
 interface VendorManagementProps {
   vendors: Vendor[];
@@ -71,30 +88,58 @@ interface VendorManagementProps {
   orders: Order[];
   machines: Machine[];
   onSaveVendor: (vendor: Vendor) => void;
+  currentUser?: string | null;
 }
 
-export function VendorManagement({ vendors, billing, orders, machines, onSaveVendor }: VendorManagementProps) {
+export function VendorManagement({ vendors, billing, orders, machines, onSaveVendor, currentUser }: VendorManagementProps) {
+  const db = useFirestore();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('intelligence');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  
+  // Status and Delete Dialog States
+  const [isConfirmStatusOpen, setIsConfirmOpen] = useState(false);
+  const [targetStatus, setTargetStatus] = useState<Vendor['status']>('Active');
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [deleteStep, setDeleteStep] = useState(1);
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [vendorToDelete, setVendorToDelete] = useState<Vendor | null>(null);
 
-  // FINANCIAL INTELLIGENCE ENGINE
+  const [formData, setFormData] = useState({
+    name: '',
+    companyType: 'Vendor' as 'Customer' | 'Vendor' | 'Both',
+    contact: '',
+    email: '',
+    gstNumber: '',
+    registrationType: 'Unregistered',
+    pan: '',
+    address: '',
+    addressLine2: '',
+    landmark: '',
+    city: '',
+    shippingAddress: '',
+    type: 'Corporate'
+  });
+
+  const recoveryProtocol = () => {
+    document.body.style.pointerEvents = 'auto';
+  };
+
   const biMetrics = useMemo(() => {
     const totalVendors = vendors.length;
     const activeVendors = vendors.filter(v => v.status === 'Active').length;
-    const totalBusiness = billing.filter(r => r.type === 'purchase_order' || r.type === 'purchase_invoice').reduce((acc, r) => acc + (r.amount || 0), 0);
-    const totalInvoiced = billing.filter(r => r.type === 'purchase_invoice').reduce((acc, r) => acc + (r.amount || 0), 0);
-    const totalPayments = billing.filter(r => r.type === 'outward_payment').reduce((acc, r) => acc + (r.amount || 0), 0);
+    const totalBusiness = (billing || []).filter(r => r.type === 'purchase_order' || r.type === 'purchase_invoice').reduce((acc, r) => acc + (r.amount || 0), 0);
+    const totalInvoiced = (billing || []).filter(r => r.type === 'purchase_invoice').reduce((acc, r) => acc + (r.amount || 0), 0);
+    const totalPayments = (billing || []).filter(r => r.type === 'outward_payment').reduce((acc, r) => acc + (r.amount || 0), 0);
     const outstanding = totalInvoiced - totalPayments;
     
-    // Outsourcing vs In-house
-    const totalInHouseValue = orders.reduce((acc, o) => acc + (parseFloat(o.targetBudget || '0') || 0), 0);
-    const totalOutsourcedValue = billing.filter(r => r.type === 'purchase_order').reduce((acc, r) => acc + (r.amount || 0), 0);
+    const totalInHouseValue = (orders || []).reduce((acc, o) => acc + (parseFloat(o.targetBudget || '0') || 0), 0);
+    const totalOutsourcedValue = (billing || []).filter(r => r.type === 'purchase_order').reduce((acc, r) => acc + (r.amount || 0), 0);
     const outsourcingRatio = totalOutsourcedValue / (totalInHouseValue + totalOutsourcedValue || 1);
 
-    // Machine-wise Outsourcing Analysis (Mock extraction from items)
     const machineOutsourcing = [
       { name: 'VMC Work', value: 450000, color: '#3b82f6' },
       { name: 'CNC Turning', value: 280000, color: '#10b981' },
@@ -102,22 +147,13 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
       { name: 'Heat Treatment', value: 120000, color: '#8b5cf6' },
     ];
 
-    return { 
-      totalVendors, 
-      activeVendors, 
-      totalBusiness, 
-      outstanding, 
-      totalInHouseValue, 
-      totalOutsourcedValue, 
-      outsourcingRatio: Math.round(outsourcingRatio * 100),
-      machineOutsourcing
-    };
+    return { totalVendors, activeVendors, totalBusiness, outstanding, totalInHouseValue, totalOutsourcedValue, outsourcingRatio: Math.round(outsourcingRatio * 100), machineOutsourcing };
   }, [vendors, billing, orders]);
 
   const filteredVendors = useMemo(() => {
     return vendors.filter(v => 
-      v.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      v.id.toLowerCase().includes(searchTerm.toLowerCase())
+      (v.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (v.id || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [vendors, searchTerm]);
 
@@ -126,11 +162,9 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
     const vendor = vendors.find(v => v.id === selectedVendorId);
     if (!vendor) return null;
 
-    const vBilling = billing.filter(r => r.customerId === vendor.id || r.customerName === vendor.name);
+    const vBilling = (billing || []).filter(r => r.customerId === vendor.id || r.customerName === vendor.name);
     const vBusiness = vBilling.reduce((acc, r) => acc + (r.amount || 0), 0);
     const vOutstanding = vBilling.filter(r => r.type === 'purchase_invoice' && r.status !== 'Paid').reduce((acc, r) => acc + (r.amount || 0), 0);
-    
-    // Performance Mock Score
     const score = Math.round(90 - (Math.random() * 20));
     const grade = score > 85 ? 'A+' : score > 75 ? 'A' : score > 60 ? 'B' : 'C';
 
@@ -138,8 +172,112 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
   }, [selectedVendorId, vendors, billing]);
 
   const handleEdit = (vendor: Vendor) => {
-    setTimeout(() => setSelectedVendorId(vendor.id), 0);
+    setFormData({
+      name: vendor.name || '',
+      companyType: 'Vendor',
+      contact: vendor.contact || '',
+      email: vendor.email || '',
+      gstNumber: vendor.gstNumber || '',
+      registrationType: vendor.registrationType || 'Unregistered',
+      pan: vendor.pan || '',
+      address: vendor.address || '',
+      addressLine2: vendor.addressLine2 || '',
+      landmark: vendor.landmark || '',
+      city: vendor.city || '',
+      shippingAddress: vendor.shippingAddress || '',
+      type: vendor.type || 'Corporate'
+    });
+    setSelectedVendorId(vendor.id);
+    setIsAddOpen(true);
   };
+
+  const handleStatusChange = (vendor: Vendor, status: Vendor['status']) => {
+    setTargetStatus(status);
+    setSelectedVendorId(vendor.id);
+    setIsConfirmOpen(true);
+  };
+
+  const confirmStatusUpdate = () => {
+    if (!selectedVendorId) return;
+    updateDocumentNonBlocking(doc(db, 'vendors', selectedVendorId), { status: targetStatus });
+    toast({ title: "Status Synchronized", description: `Vendor identity transitioned to ${targetStatus}.` });
+    setIsConfirmOpen(false);
+    setSelectedVendorId(null);
+  };
+
+  const handleOpenDelete = (vendor: Vendor) => {
+    // Dependency Check
+    const hasTransactions = (billing || []).some(r => (r.customerId === vendor.id || r.customerName === vendor.name) && (r.type === 'purchase_order' || r.type === 'purchase_invoice'));
+    if (hasTransactions) {
+      toast({
+        variant: "destructive",
+        title: "Protocol Blocked",
+        description: "Linked financial transactions discovered. Permanent deletion is restricted to preserve audit integrity. Use INACTIVE status instead."
+      });
+      return;
+    }
+    setVendorToDelete(vendor);
+    setDeleteStep(1);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleFinalDelete = () => {
+    if (vendorToDelete) {
+      deleteDocumentNonBlocking(doc(db, 'vendors', vendorToDelete.id));
+      toast({ title: "Identity Purged", description: `${vendorToDelete.name} destroyed from directory.`, variant: "destructive" });
+      setIsDeleteDialogOpen(false);
+      setVendorToDelete(null);
+    }
+  };
+
+  const handleSave = () => {
+    if (!formData.name || !formData.city) {
+      toast({ variant: "destructive", title: "Validation Failure", description: "Identity name and city are required." });
+      return;
+    }
+
+    const id = selectedVendorId || `VEND-${Math.floor(1000 + Math.random() * 9000)}`;
+    const vendor: Vendor = {
+      id,
+      name: formData.name,
+      type: formData.type,
+      contact: formData.contact,
+      email: formData.email,
+      gstNumber: (formData.gstNumber || '').toUpperCase(),
+      pan: (formData.pan || '').toUpperCase(),
+      registrationType: formData.registrationType,
+      address: formData.address,
+      addressLine2: formData.addressLine2,
+      landmark: formData.landmark,
+      city: formData.city,
+      shippingAddress: formData.shippingAddress || formData.address,
+      activeOrders: selectedVendorData?.activeOrders || 0,
+      rating: selectedVendorData?.rating || 5.0,
+      status: selectedVendorData?.status || 'Active'
+    };
+
+    onSaveVendor(vendor);
+    toast({ title: "Partner Synchronized", description: `${vendor.name} identity matrix committed.` });
+    setIsAddOpen(false);
+    setSelectedVendorId(null);
+    resetForm();
+  };
+
+  const resetForm = () => {
+    setFormData({ 
+      name: '', companyType: 'Vendor', contact: '', email: '', gstNumber: '', registrationType: 'Unregistered', 
+      pan: '', address: '', addressLine2: '', landmark: '', city: '', shippingAddress: '', type: 'Corporate' 
+    });
+  };
+
+  const FormFieldRow = ({ label, required, children }: { label: string, required?: boolean, children: React.ReactNode }) => (
+    <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-4 py-2 border-b border-slate-50 last:border-0 min-h-[64px]">
+      <Label className="text-[13px] text-slate-500 font-bold uppercase tracking-widest md:col-span-4">
+        {label}{required && <span className="text-red-500 ml-1">*</span>}
+      </Label>
+      <div className="md:col-span-8">{children}</div>
+    </div>
+  );
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700 font-body">
@@ -152,7 +290,6 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
           <h2 className="text-3xl font-display font-bold tracking-tight text-[#001F3D] uppercase">
             Vendor <span className="text-slate-400 font-medium">Performance</span>
           </h2>
-          <p className="text-xs text-muted-foreground font-medium">Consolidated matrix of procurement efficiency and outsourcing yield.</p>
         </div>
         
         <div className="flex items-center gap-4">
@@ -171,7 +308,6 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
         </div>
       </header>
 
-      {/* STRATEGIC KPI ROW */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 px-1">
         <Card className="p-6 bg-white border-slate-200 shadow-sm flex flex-col justify-between group hover:border-primary transition-all">
           <div className="flex justify-between items-start mb-4">
@@ -228,8 +364,9 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                     <TableRow>
                        <TableHead className="font-bold text-[9px] uppercase text-slate-400 py-6 px-8">Partner Identity</TableHead>
                        <TableHead className="font-bold text-[9px] uppercase text-slate-400">Classification</TableHead>
+                       <TableHead className="font-bold text-[9px] uppercase text-slate-400">Status</TableHead>
                        <TableHead className="font-bold text-[9px] uppercase text-slate-400">Performance</TableHead>
-                       <TableHead className="text-right px-10"></TableHead>
+                       <TableHead className="text-right px-10">Actions</TableHead>
                     </TableRow>
                  </TableHeader>
                  <TableBody>
@@ -246,6 +383,16 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                            </TableCell>
                            <TableCell><Badge variant="outline" className="text-[9px] font-bold uppercase px-3 py-1 bg-white border-slate-100">{vendor.type}</Badge></TableCell>
                            <TableCell>
+                             <Badge className={cn(
+                               "text-[9px] font-bold uppercase px-3 py-1 rounded-full border",
+                               vendor.status === 'Active' ? 'bg-green-50 text-green-700 border-green-100' :
+                               vendor.status === 'Under Review' || vendor.status === 'On Hold' ? 'bg-amber-50 text-amber-700 border-amber-100' :
+                               'bg-slate-50 text-slate-500 border-slate-200'
+                             )}>
+                               {vendor.status || 'Active'}
+                             </Badge>
+                           </TableCell>
+                           <TableCell>
                               <div className="flex items-center gap-3">
                                  <Badge className={cn("text-[9px] font-bold uppercase px-2 py-0.5", grade.startsWith('A') ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>{grade}</Badge>
                                  <div className="flex-1 min-w-[100px] h-1 bg-slate-100 rounded-full overflow-hidden">
@@ -254,13 +401,42 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                               </div>
                            </TableCell>
                            <TableCell className="text-right px-10">
-                              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl opacity-0 group-hover:opacity-100 transition-all" onClick={() => handleEdit(vendor)}>
-                                 <ChevronRight className="h-5 w-5 text-slate-300" />
-                              </Button>
+                              <DropdownMenu onOpenChange={(open) => !open && recoveryProtocol()}>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl opacity-0 group-hover:opacity-100 transition-all">
+                                    <MoreVertical className="h-5 w-5 text-slate-400" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                                  <DropdownMenuItem onSelect={() => setSelectedVendorId(vendor.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> View Vendor</DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => handleEdit(vendor)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit Vendor</DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  {vendor.status === 'On Hold' ? (
+                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-emerald-600"><CheckCircle2 className="h-4 w-4" /> Release Hold</DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Under Review')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-amber-600"><Timer className="h-4 w-4" /> Hold Vendor</DropdownMenuItem>
+                                  )}
+                                  {vendor.status === 'Inactive' ? (
+                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-blue-600"><Zap className="h-4 w-4" /> Reactivate Vendor</DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Inactive')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-slate-500"><Archive className="h-4 w-4" /> Mark Inactive</DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem onSelect={() => handleOpenDelete(vendor)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete Vendor</DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                            </TableCell>
                         </TableRow>
                       );
                     })}
+                    {filteredVendors.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={5} className="h-64 text-center opacity-30">
+                          <Archive className="h-12 w-12 mx-auto mb-4" />
+                          <p className="text-xs font-bold uppercase">No Partners Discovered</p>
+                        </TableCell>
+                      </TableRow>
+                    )}
                  </TableBody>
               </Table>
            </Card>
@@ -294,7 +470,7 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
         </TabsContent>
       </Tabs>
 
-      <Sheet open={!!selectedVendorId} onOpenChange={(open) => !open && setSelectedVendorId(null)}>
+      <Sheet open={!!selectedVendorId && !isAddOpen} onOpenChange={(open) => { if (!open) { setSelectedVendorId(null); recoveryProtocol(); } }}>
         <SheetContent className="sm:max-w-[800px] p-0 border-none shadow-2xl bg-white flex flex-col h-screen font-body overflow-hidden">
           {selectedVendorData && (
             <>
@@ -308,7 +484,13 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                        <SheetDescription className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/40">Identity Node: {selectedVendorData.id}</SheetDescription>
                     </div>
                  </div>
-                 <Badge className="bg-emerald-500 text-white text-xl font-display font-black py-2 px-6 rounded-2xl">{selectedVendorData.grade}</Badge>
+                 <Badge className={cn(
+                   "text-xl font-display font-black py-2 px-6 rounded-2xl",
+                   selectedVendorData.status === 'Active' ? 'bg-emerald-500 text-white' : 
+                   selectedVendorData.status === 'On Hold' ? 'bg-amber-500 text-white' : 'bg-slate-500 text-white'
+                 )}>
+                   {selectedVendorData.status || 'Active'}
+                 </Badge>
               </SheetHeader>
 
               <ScrollArea className="flex-1">
@@ -321,30 +503,179 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                              <div className="flex justify-between items-center"><span className="text-[9px] font-bold text-slate-400 uppercase">Outstanding</span><span className="text-sm font-display font-black text-rose-600">₹ {selectedVendorData.outstanding.toLocaleString()}</span></div>
                           </div>
                        </Card>
+                       <Card className="p-8 bg-slate-50 border-none shadow-inner rounded-3xl space-y-6">
+                          <div className="flex items-center gap-3 text-indigo-600"><Target className="h-4 w-4" /><h4 className="text-[10px] font-black uppercase tracking-widest">Reliability Node</h4></div>
+                          <div className="space-y-4 text-center py-2">
+                             <p className="text-5xl font-display font-black text-[#001F3D]">{selectedVendorData.score}%</p>
+                             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Operational Yield Rating</p>
+                          </div>
+                       </Card>
+                    </div>
+
+                    <div className="space-y-6">
+                       <h3 className="text-xs font-bold uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-4">Account Profile</h3>
+                       <div className="grid grid-cols-1 gap-6 bg-slate-50 p-8 rounded-3xl">
+                          <div className="flex flex-col gap-2 border-b border-slate-200 pb-4">
+                             <span className="text-[9px] font-bold text-slate-400 uppercase">Primary Liaison</span>
+                             <span className="text-sm font-black uppercase text-[#001F3D]">{selectedVendorData.name}</span>
+                             <div className="flex items-center gap-4 mt-2">
+                                <span className="flex items-center gap-2 text-xs font-bold text-slate-600"><Phone className="h-3 w-3" /> {selectedVendorData.contact}</span>
+                                <span className="flex items-center gap-2 text-xs font-bold text-slate-600"><Mail className="h-3 w-3" /> {selectedVendorData.email}</span>
+                             </div>
+                          </div>
+                          <div className="flex flex-col gap-2">
+                             <span className="text-[9px] font-bold text-slate-400 uppercase">Registered Address</span>
+                             <p className="text-xs font-medium text-slate-600 uppercase leading-relaxed">{selectedVendorData.address}</p>
+                          </div>
+                       </div>
                     </div>
                  </div>
               </ScrollArea>
               <div className="absolute bottom-0 left-0 right-0 p-8 bg-white/80 backdrop-blur-md border-t border-slate-100 flex justify-end gap-4 z-50">
                  <Button variant="ghost" className="h-12 px-8 rounded-xl font-bold uppercase text-[9px] text-slate-400" onClick={() => setSelectedVendorId(null)}>Exit Matrix</Button>
-                 <Button className="h-12 px-12 bg-[#001F3D] hover:bg-black text-white rounded-xl font-bold uppercase text-[9px] shadow-xl flex gap-3"><FileText className="h-4 w-4" /> Download Performance Audit</Button>
+                 <Button className="h-12 px-10 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[9px] shadow-xl" onClick={() => handleEdit(selectedVendorData)}>Modify Identity</Button>
               </div>
             </>
           )}
         </SheetContent>
       </Sheet>
 
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2.5rem] p-10">
-          <DialogHeader className="mb-8">
-            <div className="p-4 bg-primary/10 rounded-2xl w-fit mb-6"><Truck className="h-8 w-8 text-primary" /></div>
-            <DialogTitle className="text-3xl font-display font-bold text-[#001F3D] uppercase tracking-tight">Partner Registration</DialogTitle>
+      <Dialog open={isAddOpen} onOpenChange={(open) => { setIsAddOpen(open); if (!open) { resetForm(); recoveryProtocol(); } }}>
+        <DialogContent className="max-w-4xl h-[92vh] bg-white p-0 rounded-none flex flex-col gap-0 border-none">
+          <DialogHeader className="p-8 bg-slate-50 border-b border-slate-100 flex flex-row justify-between items-center rounded-none shrink-0">
+             <div className="flex items-center gap-4">
+                <div className="p-3 bg-[#001F3D] text-white rounded-none">
+                   {selectedVendorId ? <Edit2 className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
+                </div>
+                <div>
+                   <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">{selectedVendorId ? 'MODIFY PARTNER' : 'ONBOARD NEW PARTNER'}</DialogTitle>
+                   <DialogDescription className="text-[10px] font-bold uppercase text-slate-400 tracking-widest mt-1">Institutional Identity Profile Matrix</DialogDescription>
+                </div>
+             </div>
+             <Button variant="ghost" size="icon" onClick={() => setIsAddOpen(false)} className="rounded-none"><X className="h-6 w-6" /></Button>
           </DialogHeader>
-          <div className="space-y-8">
-             <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Company Name *</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-bold" /></div>
-             <Button className="w-full h-14 bg-[#001F3D] text-white rounded-2xl font-bold uppercase" onClick={() => setIsAddOpen(false)}>Commit Identity</Button>
-          </div>
+          <ScrollArea className="flex-1">
+             <div className="p-10 space-y-12">
+                <div className="max-w-3xl mx-auto space-y-8">
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <Label className="text-[10px] font-bold uppercase text-slate-500">Partner Name *</Label>
+                        <Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={formData.name} onChange={(e)=>setFormData(prev => ({...prev, name: e.target.value}))} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-[10px] font-bold uppercase text-slate-500">Classification</Label>
+                        <Select value={formData.type} onValueChange={(v)=>setFormData(prev => ({...prev, type: v}))}>
+                           <SelectTrigger className="h-12 bg-slate-50 border-none rounded-none font-bold uppercase text-xs"><SelectValue /></SelectTrigger>
+                           <SelectContent className="rounded-none">
+                              <SelectItem value="Sub-Contractor" className="text-[10px] font-bold uppercase">Sub-Contractor</SelectItem>
+                              <SelectItem value="Raw Material" className="text-[10px] font-bold uppercase">Raw Material Supplier</SelectItem>
+                              <SelectItem value="Consumables" className="text-[10px] font-bold uppercase">Consumables</SelectItem>
+                              <SelectItem value="Maintenance" className="text-[10px] font-bold uppercase">Maintenance / Service</SelectItem>
+                           </SelectContent>
+                        </Select>
+                      </div>
+                   </div>
+                   
+                   <div className="grid grid-cols-2 gap-6">
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Contact Number *</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={formData.contact} onChange={(e)=>setFormData(prev => ({...prev, contact: e.target.value}))} /></div>
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Email Identifier</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs" value={formData.email} onChange={(e)=>setFormData(prev => ({...prev, email: e.target.value}))} /></div>
+                   </div>
+
+                   <div className="grid grid-cols-2 gap-6">
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">GSTIN Registry</Label><Input className="h-12 bg-slate-50 border-none rounded-none uppercase font-code text-xs" value={formData.gstNumber} onChange={(e)=>setFormData(prev => ({...prev, gstNumber: e.target.value}))} /></div>
+                      <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">City *</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold text-xs uppercase" value={formData.city} onChange={(e)=>setFormData(prev => ({...prev, city: e.target.value}))} /></div>
+                   </div>
+
+                   <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Registered Office Address</Label><Textarea className="min-h-[100px] bg-slate-50 border-none rounded-none text-xs font-medium uppercase" value={formData.address} onChange={(e)=>setFormData(prev => ({...prev, address: e.target.value}))} /></div>
+                </div>
+             </div>
+          </ScrollArea>
+          <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-none shrink-0">
+             <Button variant="ghost" className="h-14 px-10 rounded-none font-bold uppercase text-[10px]" onClick={()=>setIsAddOpen(false)}>Cancel</Button>
+             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={handleSave}>
+                <Check className="h-4 w-4" /> Commit Identity
+             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* STATUS CHANGE CONFIRMATION */}
+      <Dialog open={isConfirmStatusOpen} onOpenChange={(open) => { setIsConfirmOpen(open); if (!open) recoveryProtocol(); }}>
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none overflow-hidden">
+           <DialogHeader className="p-8 bg-[#001F3D] text-white flex flex-row items-center gap-4 rounded-none">
+              <Zap className="h-8 w-8 text-primary" />
+              <DialogTitle className="text-xl font-display font-black uppercase">Transition Confirmation</DialogTitle>
+           </DialogHeader>
+           <div className="p-10 space-y-6">
+              <div className="p-6 bg-slate-50 border border-slate-100 space-y-4">
+                 <div><span className="text-[8px] font-bold text-slate-400 uppercase block">Partner Node</span><p className="text-sm font-black text-[#001F3D] uppercase">{selectedVendorData?.name}</p></div>
+                 <div className="flex justify-between">
+                    <div><span className="text-[8px] font-bold text-slate-400 uppercase block">Current State</span><Badge variant="outline" className="text-[9px] font-bold uppercase">{selectedVendorData?.status}</Badge></div>
+                    <ChevronRight className="h-4 w-4 text-slate-300 self-end" />
+                    <div className="text-right"><span className="text-[8px] font-bold text-slate-400 uppercase block">Target State</span><Badge className="bg-primary text-white border-none text-[9px] font-bold uppercase">{targetStatus}</Badge></div>
+                 </div>
+              </div>
+              <p className="text-xs font-medium text-slate-500 leading-relaxed uppercase">Authorize the state transition for this identity node within the ecosystem?</p>
+              <div className="flex gap-4">
+                 <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsConfirmOpen(false)}>Abort</Button>
+                 <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-12 uppercase font-bold text-[10px] shadow-xl" onClick={confirmStatusUpdate}>Authorize</Button>
+              </div>
+           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* SECURE DELETE DIALOG */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => { setIsDeleteDialogOpen(open); if (!open) { setVendorToDelete(null); recoveryProtocol(); } }}>
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none overflow-hidden">
+           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
+              {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
+              <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription></div>
+           </DialogHeader>
+           <div className="p-10 space-y-10">
+              {deleteStep === 1 && (
+                <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                   <div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4">
+                      <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Partner Identity</p>
+                      <div className="space-y-2">
+                        <h4 className="text-xl font-black text-[#001F3D] uppercase tracking-tight">{vendorToDelete?.name}</h4>
+                        <p className="text-xs font-bold text-slate-500 uppercase tracking-tighter">ID: {vendorToDelete?.id}</p>
+                      </div>
+                   </div>
+                   <p className="text-sm font-medium text-slate-600 leading-relaxed">You are attempting to purge a supply chain node. This action is irreversible. Please verify your identity.</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort Protocol</Button>
+                      <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => setDeleteStep(2)}>Execute Verification</Button>
+                   </div>
+                </div>
+              )}
+              {deleteStep === 2 && (
+                <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
+                   <div className="space-y-3">
+                      <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Security Key (Password)</Label>
+                      <div className="relative">
+                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                      </div>
+                   </div>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button>
+                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => { if (passwordAttempt === 'admin123') setDeleteStep(3); else toast({ variant: "destructive", title: "Auth Fail" }); }}>Authenticate Node</Button>
+                   </div>
+                </div>
+              )}
+              {deleteStep === 3 && (
+                <div className="space-y-10 text-center animate-in zoom-in-95 duration-500">
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of this Partner node?</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteDialogOpen(false)}>Cancel Deletion</Button>
+                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>Destroy Node</Button>
+                   </div>
+                </div>
+              )}
+           </div>
         </DialogContent>
       </Dialog>
     </div>
   );
 }
+

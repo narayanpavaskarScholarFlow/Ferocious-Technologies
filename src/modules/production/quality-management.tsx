@@ -484,6 +484,16 @@ export function QualityManagement({
     return isValid(endDate) && isAfter(today, endDate);
   };
 
+  const hasFailures = useMemo(() => dimensions.some(d => d.status === 'NOT OK'), [dimensions]);
+
+  const getStatusStyles = (status?: string) => {
+    if (status === 'Completed') return "text-green-600 bg-green-50 border-green-200";
+    if (status === 'WIP' || status === 'In Progress') return "text-blue-600 bg-blue-50 border-blue-200";
+    if (status === 'Hold') return "text-red-600 bg-red-50 border-red-200";
+    if (status === 'Pending') return "text-amber-600 bg-amber-50 border-amber-200";
+    return "text-slate-400 bg-slate-100 border-slate-200";
+  };
+
   return (
     <div className="space-y-10 animate-in fade-in duration-1000 print:space-y-0 print:p-0">
       <header className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 print:hidden px-2">
@@ -711,7 +721,7 @@ export function QualityManagement({
                         onChange={handleDrawingUpload}
                       />
                       <label 
-                        for="initial-drawing-upload"
+                        htmlFor="initial-drawing-upload"
                         className={cn(
                           "h-24 w-full flex flex-col items-center justify-center gap-2 px-4 rounded-2xl text-[9px] font-bold uppercase tracking-widest cursor-pointer transition-all border-2 border-dashed",
                           pendingDrawingFile ? "bg-emerald-50 border-emerald-200 text-emerald-600" : "bg-white border-slate-200 text-slate-400 hover:border-primary/50"
@@ -824,7 +834,7 @@ export function QualityManagement({
                           onChange={handleDrawingUpload}
                         />
                         <Button variant="ghost" asChild className="h-8 px-4 rounded-xl font-bold uppercase text-[9px] tracking-widest text-primary hover:bg-primary/5">
-                          <label for="matrix-drawing-upload" className="cursor-pointer flex items-center gap-2">
+                          <label htmlFor="matrix-drawing-upload" className="cursor-pointer flex items-center gap-2">
                             <Upload className="h-3.5 w-3.5" /> Replace Drawing
                           </label>
                         </Button>
@@ -1151,7 +1161,7 @@ export function QualityManagement({
                   onChange={handleDrawingUpload}
                 />
                 <label 
-                  for="final-drawing-upload"
+                  htmlFor="final-drawing-upload"
                   className={cn(
                     "h-24 w-full flex flex-col items-center justify-center gap-3 px-4 rounded-2xl text-[10px] font-bold uppercase tracking-widest cursor-pointer transition-all border-2 border-dashed",
                     pendingDrawingFile ? "bg-emerald-50 border-emerald-200 text-emerald-600" : "bg-slate-50 border-slate-200 text-slate-400 hover:border-primary/50"

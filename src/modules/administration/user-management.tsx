@@ -47,10 +47,9 @@ import {
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel } from '@/lib/types';
 import { sendCredentials } from '@/ai/flows/send-credentials-flow';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SystemUser } from '@/lib/types';
 
 const JOB_TITLES = [
   "HR", "Manager", "Supervisor", "VMC Programmer", "VMC Operator", "Tool Maker", "Senior Tool Maker", "Plant Controller"
@@ -74,7 +73,6 @@ interface UserManagementProps {
 }
 
 export function UserManagement({ users, onSaveUser, onDeleteUser, onNavigateToDetail }: UserManagementProps) {
-  const { toast } = useToast();
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<SystemUser | null>(null);
   const [step, setStep] = useState(1);
@@ -100,13 +98,11 @@ export function UserManagement({ users, onSaveUser, onDeleteUser, onNavigateToDe
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a photo under 200KB for institutional synchronization." });
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         updateField('image', reader.result as string);
-        toast({ title: "Visual Matrix Cached", description: "Identity photo initialized for onboarding." });
       };
       reader.readAsDataURL(file);
     }
@@ -114,7 +110,6 @@ export function UserManagement({ users, onSaveUser, onDeleteUser, onNavigateToDe
 
   const handleRegisterUser = () => {
     if (!formData.firstName || !formData.lastName || !formData.username || !formData.password) {
-      toast({ variant: "destructive", title: "Validation Error" });
       return;
     }
     const fullName = `${formData.firstName} ${formData.lastName}`.trim();

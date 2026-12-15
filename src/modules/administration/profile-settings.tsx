@@ -203,6 +203,19 @@ const DROPDOWN_FIELDS = [
   { module: 'Financial', field: 'charge_type', label: 'Additional Charge Type' },
 ];
 
+interface ProfileSettingsProps {
+  currentUser: string | null;
+  users: SystemUser[];
+  onSaveUser: (user: SystemUser) => void;
+  onDeleteUser: (userId: string) => void;
+  uiSettings: UISettings;
+  onUpdateUISettings: (settings: UISettings) => void;
+  currentUserData: SystemUser | null;
+  onNavigateToDetail?: (userId: string) => void;
+  title?: string;
+  auditLogs: AuditLog[];
+}
+
 export function ProfileSettings({ 
   currentUser,
   users,
@@ -519,41 +532,93 @@ export function ProfileSettings({
         </TabsList>
 
         <TabsContent value="profile" className="m-0 max-w-5xl">
-          <Card className="p-10 border-slate-200 dark:border-border bg-white dark:bg-card shadow-2xl rounded-[2.5rem] space-y-12">
-             <div className="flex items-center gap-6">
-               <div className="relative">
-                 <div className="h-24 w-24 rounded-3xl bg-slate-100 flex items-center justify-center border-4 border-white shadow-lg overflow-hidden">
-                   {personalInfo.image ? <img src={personalInfo.image} alt="" className="h-full w-full object-cover" /> : <User className="h-10 w-10 text-slate-300" />}
+          <Card className="p-10 border-slate-200 dark:border-border bg-white dark:bg-card shadow-2xl rounded-[2.5rem] relative overflow-hidden">
+            <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 0)', backgroundSize: '40px 40px' }} />
+            <div className="relative z-10 space-y-12">
+               <div className="flex items-center gap-6">
+                 <div className="relative group">
+                   <div className="h-24 w-24 rounded-3xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center border-4 border-white shadow-lg overflow-hidden transition-all group-hover:opacity-80">
+                     {personalInfo.image ? <img src={personalInfo.image} alt="" className="h-full w-full object-cover" /> : <User className="h-10 w-10 text-slate-300" />}
+                   </div>
+                   <input type="file" id="profile-upload" className="hidden" accept="image/*" onChange={handleProfileImageUpload} />
+                   <label htmlFor="profile-upload" className="absolute -bottom-2 -right-2 h-8 w-8 bg-[#001F3D] dark:bg-primary text-white dark:text-card rounded-xl shadow-lg flex items-center justify-center cursor-pointer hover:scale-110 transition-transform z-20 border-2 border-white dark:border-border">
+                      <Camera className="h-4 w-4" />
+                   </label>
                  </div>
-                 <input type="file" id="profile-upload" className="hidden" accept="image/*" onChange={handleProfileImageUpload} />
-                 <label htmlFor="profile-upload" className="absolute -bottom-2 -right-2 h-8 w-8 bg-primary text-white rounded-xl shadow-lg flex items-center justify-center cursor-pointer hover:scale-110 transition-transform border-2 border-white"><Camera className="h-4 w-4" /></label>
+                 <div>
+                   <h3 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase">{currentUserData?.name || 'Master Admin'}</h3>
+                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{currentUserData?.role || 'Master Admin'} • {currentUserData?.dept || 'Admin'} • ID: {currentUserData?.id || 'admin-master-node'}</p>
+                 </div>
                </div>
-               <div>
-                 <h3 className="text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase">{currentUserData?.name || 'Master Admin'}</h3>
-                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{currentUserData?.role || 'Master Admin'} • {currentUserData?.dept || 'Admin'}</p>
-               </div>
-             </div>
-             <div className="grid grid-cols-2 gap-10">
-                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">FIRST NAME</Label><Input className="h-12 bg-slate-50 border-none rounded-xl" value={personalInfo.firstName} onChange={(e)=>setPersonalInfo({...personalInfo, firstName: e.target.value})} /></div>
-                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">LAST NAME</Label><Input className="h-12 bg-slate-50 border-none rounded-xl" value={personalInfo.lastName} onChange={(e)=>setPersonalInfo({...personalInfo, lastName: e.target.value})} /></div>
-                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">EMAIL IDENTITY</Label><Input className="h-12 bg-slate-50 border-none rounded-xl" value={personalInfo.email} onChange={(e)=>setPersonalInfo({...personalInfo, email: e.target.value})} /></div>
-                <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">DEPARTMENT</Label><Select value={personalInfo.dept} onValueChange={(val)=>setPersonalInfo({...personalInfo, dept: val})}><SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl"><SelectValue /></SelectTrigger><SelectContent className="rounded-xl">{DEPARTMENTS.map(d=><SelectItem key={d} value={d} className="text-[10px] font-bold uppercase">{d}</SelectItem>)}</SelectContent></Select></div>
-                <div className="space-y-2">
-                   <Label className="text-[10px] font-bold uppercase text-slate-500">SECURITY KEY</Label>
-                   <div className="relative">
-                      <Input type={showPassword ? "text" : "password"} className="h-12 bg-slate-50 border-none rounded-xl pr-12 font-bold" value={personalInfo.password} onChange={(e)=>setPersonalInfo({...personalInfo, password: e.target.value})} />
+
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">First Name</Label>
+                    <Input className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold" value={personalInfo.firstName} onChange={(e)=>setPersonalInfo({...personalInfo, firstName: e.target.value})} />
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Last Name</Label>
+                    <Input className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold" value={personalInfo.lastName} onChange={(e)=>setPersonalInfo({...personalInfo, lastName: e.target.value})} />
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Email Identity</Label>
+                    <Input className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold" value={personalInfo.email} onChange={(e)=>setPersonalInfo({...personalInfo, email: e.target.value})} />
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Department</Label>
+                    <Select value={personalInfo.dept} onValueChange={(val)=>setPersonalInfo({...personalInfo, dept: val})}>
+                      <SelectTrigger className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold uppercase">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {DEPARTMENTS.map(d => <SelectItem key={d} value={d} className="text-[10px] font-bold uppercase">{d}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Security Key</Label>
+                    <div className="relative">
+                      <Input type={showPassword ? "text" : "password"} className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl pr-12 font-bold" value={personalInfo.password} onChange={(e)=>setPersonalInfo({...personalInfo, password: e.target.value})} />
                       <button onClick={()=>setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-primary">
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
-                   </div>
-                </div>
-                <div className="space-y-2">
-                   <Label className="text-[10px] font-bold uppercase text-slate-500">APPROVAL LIMIT (₹)</Label>
-                   <Input type="number" className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={personalInfo.approvalLimit} onChange={(e)=>setPersonalInfo({...personalInfo, approvalLimit: Number(e.target.value)})} />
-                </div>
-             </div>
-             <Button className="h-14 bg-[#001F3D] text-white px-10 rounded-xl font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-4 w-4" /> SAVE IDENTITY</Button>
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Approval Limit (₹)</Label>
+                    <div className="relative">
+                      <Input type="number" className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl pl-10 font-bold" value={personalInfo.approvalLimit} onChange={(e)=>setPersonalInfo({...personalInfo, approvalLimit: Number(e.target.value)})} />
+                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                    </div>
+                  </div>
+               </div>
+
+               <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black dark:hover:bg-primary/90 text-white dark:text-card px-10 rounded-xl font-bold uppercase text-[10px] tracking-[0.2em] shadow-xl flex gap-3" onClick={handleUpdatePersonal}>
+                 <Save className="h-4 w-4" /> SAVE DATA
+               </Button>
+            </div>
           </Card>
+
+          <div className="lg:col-span-4 space-y-8 mt-8">
+            <Card className="p-8 border-slate-200 dark:border-border bg-white dark:bg-card shadow-xl rounded-[2rem] space-y-6">
+               <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
+                  <Cpu className="h-4 w-4 text-primary" />
+                  <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#001F3D] dark:text-white">Asset Access Matrix</h4>
+               </div>
+               <div className="space-y-4 pt-2">
+                  {MACHINE_ACCESS_LIST.map(machine => (
+                    <div key={machine} className="flex items-center space-x-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-border transition-all hover:bg-white dark:hover:bg-slate-800">
+                      <Checkbox 
+                        id={`profile-machine-${machine}`} 
+                        checked={personalInfo.machineAccess?.includes(machine)}
+                        onCheckedChange={() => handleToggleMachineLocal(machine)}
+                      />
+                      <Label htmlFor={`profile-machine-${machine}`} className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-400 cursor-pointer">{machine}</Label>
+                    </div>
+                  ))}
+               </div>
+            </Card>
+          </div>
         </TabsContent>
 
         {isMasterAdmin && (

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo } from 'react';
@@ -8,13 +9,18 @@ import {
   ChevronLeft, 
   ChevronRight, 
   LayoutGrid,
+  CheckCircle2,
   ChevronDown,
   ChevronRight as ChevronRightIcon,
   Calendar as CalendarIcon,
+  X,
   CircleDot,
+  Filter,
+  FileDown,
+  Printer
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Order } from '@/lib/types';
+import { Order, UISettings } from '@/lib/types';
 import { 
   format, 
   addMonths, 
@@ -44,9 +50,13 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { DateRange } from "react-day-picker";
+import { useToast } from '@/hooks/use-toast';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 interface ProductionGanttProps {
   orders: Order[];
+  uiSettings?: UISettings;
   searchTerm?: string;
   onNavigateToSchedule?: () => void;
   onNavigateToOperations?: (orderId: string) => void;
@@ -54,7 +64,8 @@ interface ProductionGanttProps {
 
 type ViewMode = 'month' | 'week';
 
-export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGanttProps) {
+export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: ProductionGanttProps) {
+  const { toast } = useToast();
   const [currentDate, setCurrentDate] = useState(() => startOfMonth(new Date())); 
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [selectedOrderId, setSelectedOrderId] = useState<string>('all');
@@ -172,9 +183,56 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
     return 'bg-primary';
   };
 
+  const handleConvertPDF = async () => {
+    if (selectedOrderId === 'all') {
+      toast({
+        variant: "destructive",
+        title: "Protocol Interrupted",
+        description: "Please select a Work Order before converting the timeline to PDF."
+      });
+      return;
+    }
+
+    const printNode = document.getElementById('timeline-print-node');
+    if (!printNode) return;
+
+    printNode.classList.remove('hidden');
+
+    try {
+      const canvas = await html2canvas(printNode, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('l', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`Production_Timeline_${selectedOrderId}.pdf`);
+    } catch (error) {
+      console.error('PDF Generation Error:', error);
+      toast({
+        variant: "destructive",
+        title: "Conversion Failure",
+        description: "Failed to generate Production Timeline document."
+      });
+    } finally {
+      printNode.classList.add('hidden');
+    }
+  };
+
+  const selectedOrder = useMemo(() => 
+    orders.find(o => o.id === selectedOrderId), 
+    [orders, selectedOrderId]
+  );
+
   return (
     <div className="flex flex-col h-full bg-slate-50/30 animate-in fade-in duration-500 overflow-hidden font-body">
-      <header className="h-16 border-b border-slate-200/60 flex items-center justify-between px-6 shrink-0 z-40 bg-white/80 backdrop-blur-md">
+      {/* Precision Command Header */}
+      <header className="h-16 border-b border-slate-200/60 flex items-center justify-between px-6 shrink-0 z-40 bg-white/80 backdrop-blur-md no-print">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             <div className="p-2 bg-primary/10 rounded-lg">
@@ -235,6 +293,14 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
               )}
             </PopoverContent>
           </Popover>
+
+          <Button 
+            className="h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-[9px] tracking-widest gap-2 px-6 shadow-sm"
+            onClick={handleConvertPDF}
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            CONVERT PDF
+          </Button>
         </div>
 
         <div className="flex items-center gap-4">
@@ -273,7 +339,9 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
         </div>
       </header>
 
-      <div className="flex-1 flex overflow-hidden">
+      {/* Main Timeline Viewport */}
+      <div className="flex-1 flex overflow-hidden no-print">
+        {/* Hierarchical Sidebar */}
         <div className="w-[300px] bg-white border-r border-slate-200/60 flex flex-col shrink-0 z-30 shadow-sm">
           <div className="h-10 border-b border-slate-100 flex items-center px-5 bg-slate-50/50">
             <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Project Hierarchy</span>
@@ -327,7 +395,9 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
           </ScrollArea>
         </div>
 
+        {/* Responsive Grid Canvas */}
         <div className="flex-1 flex flex-col relative bg-white overflow-hidden">
+          {/* Calendar Header Matrix */}
           <div className="h-10 border-b border-slate-200/60 flex bg-slate-50/80 sticky top-0 z-30">
             {timelineInterval.map((day, idx) => (
               <div 
@@ -348,26 +418,31 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
 
           <ScrollArea className="flex-1">
             <div className="relative h-full min-h-full">
+              {/* Grid Background Layer */}
               <div className="absolute inset-0 flex pointer-events-none">
                 {timelineInterval.map((_, idx) => (
                   <div key={idx} className="flex-1 border-r border-slate-100/50" />
                 ))}
               </div>
 
+              {/* Range Focus Layer */}
               {highlightStyles && (
                 <div className="absolute top-0 bottom-0 bg-primary/5 border-x border-primary/10 z-0 pointer-events-none animate-in fade-in duration-500" style={highlightStyles} />
               )}
 
+              {/* Real-time Today Marker */}
               <div className="absolute top-0 bottom-0 w-px border-l-2 border-dashed border-primary z-20 pointer-events-none" style={todayMarkerStyle}>
                 <div className="absolute top-0 -left-1.5 w-3 h-3 bg-primary rounded-full shadow-[0_0_12px_rgba(99,102,241,0.6)]" />
               </div>
 
+              {/* Operational Bar Layer */}
               <div className="py-3">
                 {filteredOrders.map(order => {
                   const orderBar = getBarStyles(order.startDate, order.endDate);
                   
                   return (
                     <div key={order.id}>
+                      {/* Master Project Thread */}
                       <div className="h-11 flex items-center relative">
                         {orderBar && (
                           <div className="absolute flex items-center z-10" style={orderBar}>
@@ -378,6 +453,7 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
                         )}
                       </div>
 
+                      {/* Operational Nodes */}
                       {expandedOrders[order.id] && order.routing?.map((op) => {
                         const opBar = getBarStyles(op.startDate, op.endDate);
                         if (op.status === 'NA') return null;
@@ -394,6 +470,7 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
                                     <span className="text-[8px] font-bold text-white uppercase truncate">
                                       {op.name}
                                     </span>
+                                    {/* Hover Tooltip */}
                                     <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-2 py-1 rounded text-[8px] opacity-0 group-hover/bar:opacity-100 pointer-events-none whitespace-nowrap z-50">
                                       {op.startDate} to {op.endDate}
                                     </div>
@@ -402,6 +479,7 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
                               )}
                             </div>
 
+                            {/* Resource Tasks */}
                             {expandedOps[op.id] && op.subTasks?.map((sub) => {
                               const subBar = getBarStyles(sub.startDate, sub.endDate);
                               return (
@@ -427,6 +505,109 @@ export function ProductionGantt({ orders, onNavigateToOperations }: ProductionGa
             </div>
           </ScrollArea>
         </div>
+      </div>
+
+      {/* HIDDEN PRINT TEMPLATE FOR PDF */}
+      <div id="timeline-print-node" className="hidden fixed left-0 top-0 bg-white text-black font-sans p-0 m-0" style={{ width: '297mm', minHeight: '210mm' }}>
+         {selectedOrder && (
+           <div className="p-12 space-y-10">
+              {/* PDF Header */}
+              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-8">
+                 <div className="flex gap-10">
+                    {uiSettings?.brandLogo && <img src={uiSettings.brandLogo} alt="Logo" className="w-32 h-32 object-contain" />}
+                    <div className="space-y-1">
+                       <h1 className="text-2xl font-black uppercase leading-none">{uiSettings?.erpCompanyName || 'DATUM AXIS'}</h1>
+                       <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{uiSettings?.erpTagline}</p>
+                       <p className="text-xs text-slate-600 uppercase max-w-sm mt-3 leading-relaxed">{uiSettings?.erpAddress}</p>
+                    </div>
+                 </div>
+                 <div className="text-right space-y-4">
+                    <div className="space-y-1">
+                       <h2 className="text-3xl font-black uppercase text-[#001F3D]">Production Timeline</h2>
+                       <p className="text-sm font-bold text-slate-400 font-code uppercase">WO #{selectedOrder.id}</p>
+                    </div>
+                    <div className="space-y-1 text-[10px] font-bold uppercase text-slate-500">
+                       <p>Target Account: <span className="text-slate-900">{selectedOrder.customer}</span></p>
+                       <p>Work Type: <span className="text-slate-900">{selectedOrder.typeOfWork || 'GENERAL'}</span></p>
+                       <p>Sync Date: <span className="text-slate-900">{new Date().toLocaleDateString('en-GB')}</span></p>
+                    </div>
+                 </div>
+              </div>
+
+              {/* Timeline Info Row */}
+              <div className="grid grid-cols-2 gap-10">
+                 <div className="p-6 bg-slate-50 border border-slate-100 rounded-none space-y-2">
+                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Execution Period</span>
+                    <p className="text-sm font-bold uppercase text-slate-900">{selectedOrder.startDate} — {selectedOrder.endDate}</p>
+                 </div>
+                 <div className="p-6 bg-slate-50 border border-slate-100 rounded-none space-y-2">
+                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Current Yield</span>
+                    <div className="flex items-center gap-4">
+                       <span className="text-sm font-bold text-primary">{selectedOrder.progress || 0}% Complete</span>
+                       <div className="flex-1 h-1.5 bg-slate-200 rounded-none overflow-hidden">
+                          <div className="h-full bg-primary" style={{ width: `${selectedOrder.progress || 0}%` }} />
+                       </div>
+                    </div>
+                 </div>
+              </div>
+
+              {/* Visual Gantt Matrix for PDF */}
+              <div className="border-2 border-slate-900 overflow-hidden">
+                 <div className="bg-slate-50 border-b-2 border-slate-200 flex">
+                    <div className="w-[200px] p-3 border-r-2 border-slate-200 text-[9px] font-black uppercase text-slate-400">Operation Identity</div>
+                    <div className="flex-1 flex">
+                       {timelineInterval.map((day, idx) => (
+                         <div key={idx} className="flex-1 border-r border-slate-200 text-center py-2 flex flex-col items-center">
+                            <span className="text-[6px] font-bold uppercase text-slate-400">{format(day, 'EE')}</span>
+                            <span className="text-[9px] font-black text-slate-700">{format(day, 'd')}</span>
+                         </div>
+                       ))}
+                    </div>
+                 </div>
+                 
+                 <div className="divide-y divide-slate-100">
+                    {selectedOrder.routing?.map((op, idx) => {
+                      const opBar = getBarStyles(op.startDate, op.endDate);
+                      if (op.status === 'NA') return null;
+                      
+                      return (
+                        <div key={op.id} className="flex h-12">
+                           <div className="w-[200px] p-3 border-r-2 border-slate-200 flex flex-col justify-center">
+                              <span className="text-[9px] font-black uppercase text-[#001F3D] truncate">{idx + 1}. {op.name}</span>
+                              <span className="text-[7px] font-bold text-slate-400 uppercase">{op.status}</span>
+                           </div>
+                           <div className="flex-1 relative bg-white">
+                              {/* Background Grid */}
+                              <div className="absolute inset-0 flex pointer-events-none">
+                                {timelineInterval.map((_, i) => (
+                                  <div key={i} className="flex-1 border-r border-slate-50" />
+                                ))}
+                              </div>
+                              {/* Gantt Bar */}
+                              {opBar && (
+                                <div className="absolute top-1/2 -translate-y-1/2 flex items-center" style={opBar}>
+                                   <div className={cn("h-6 w-full shadow-sm rounded-none border border-black/5 flex items-center justify-center px-1", getStatusColor(op.status))}>
+                                      <span className="text-[6px] font-black text-white uppercase truncate">{op.startDate}</span>
+                                   </div>
+                                </div>
+                              )}
+                           </div>
+                        </div>
+                      );
+                    })}
+                 </div>
+              </div>
+
+              <div className="pt-20 flex justify-end">
+                 <div className="w-64 text-center space-y-6">
+                    {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
+                    <div className="border-t-2 border-slate-900 pt-2">
+                       <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                    </div>
+                 </div>
+              </div>
+           </div>
+         )}
       </div>
     </div>
   );

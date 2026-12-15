@@ -87,7 +87,9 @@ import {
   MessageCircleMore,
   Star,
   Archive,
-  MousePointer2
+  MousePointer2,
+  LayoutDashboard,
+  Briefcase
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout, ActionPermissions } from '@/lib/types';
@@ -115,44 +117,92 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 
 const IMAGE_SIZE_LIMIT = 200000;
 
-const ACCESS_NODES: { id: ViewType | string; label: string; category: string; icon: any }[] = [
+const PERMISSION_ORDER: PermissionLevel[] = ['none', 'read', 'edit', 'full'];
+
+function getEffectiveLevel(parent: PermissionLevel, child: PermissionLevel): PermissionLevel {
+  const pIdx = PERMISSION_ORDER.indexOf(parent);
+  const cIdx = PERMISSION_ORDER.indexOf(child);
+  return PERMISSION_ORDER[Math.min(pIdx, cIdx)];
+}
+
+const ACCESS_NODES: { id: string; label: string; category: string; icon: any }[] = [
   // COMMAND CENTER
-  { id: 'overview', label: 'Command Matrix', category: 'COMMAND CENTER', icon: LayoutGrid },
-  { id: 'analytics', label: 'Analytics Dashboard', category: 'COMMAND CENTER', icon: LineChart },
-  { id: 'activity', label: 'Performance Center', category: 'COMMAND CENTER', icon: Activity },
+  { id: 'overview', label: 'Dashboard', category: 'COMMAND CENTER', icon: LayoutDashboard },
+  { id: 'analytics', label: 'Analytics', category: 'COMMAND CENTER', icon: LineChart },
+  { id: 'activity', label: 'Performance Hub', category: 'COMMAND CENTER', icon: Activity },
+  { id: 'sqcdp', label: 'Quality Metrics', category: 'COMMAND CENTER', icon: Target },
   
   // FINANCIAL HUB
-  { id: 'customer-master', label: 'Customer Master', category: 'FINANCIAL HUB', icon: Building2 },
-  { id: 'vendor-master', label: 'Vendor Master', category: 'FINANCIAL HUB', icon: Truck },
-  { id: 'product-master', label: 'Product Registry', category: 'FINANCIAL HUB', icon: Box },
-  { id: 'quotation', label: 'Quotation Ledger', category: 'FINANCIAL HUB', icon: FileText },
-  { id: 'sale-invoice', label: 'Sales Invoice Ledger', category: 'FINANCIAL HUB', icon: Receipt },
-  { id: 'purchase-invoice', label: 'Purchase Invoice Ledger', category: 'FINANCIAL HUB', icon: ShoppingCart },
-  { id: 'purchase-order', label: 'Purchase Order', category: 'FINANCIAL HUB', icon: PackageCheck },
-  { id: 'proforma', label: 'Proforma Invoice', category: 'FINANCIAL HUB', icon: FileCheck },
-  { id: 'delivery-challan', label: 'Delivery Challan', category: 'FINANCIAL HUB', icon: Truck },
+  { id: 'institutional-intelligence', label: 'Institutional Intelligence', category: 'FINANCIAL HUB', icon: Landmark },
+  { id: 'operational-quick-links', label: 'Operational Quick Links', category: 'FINANCIAL HUB', icon: Zap },
+  { id: 'customer-master', label: 'Customers', category: 'FINANCIAL HUB', icon: Building2 },
+  { id: 'vendor-master', label: 'Vendors', category: 'FINANCIAL HUB', icon: Truck },
+  { id: 'product-master', label: 'Products', category: 'FINANCIAL HUB', icon: Box },
+  { id: 'payments', label: 'Payments', category: 'FINANCIAL HUB', icon: Landmark },
+
+  // MESSAGING
+  { id: 'messages', label: 'Inbox', category: 'MESSAGING', icon: MessageCircleMore },
+  { id: 'messages-important', label: 'Important', category: 'MESSAGING', icon: Star },
+  { id: 'messages-archived', label: 'Archived', category: 'MESSAGING', icon: Archive },
 
   // PRODUCTION HUB
   { id: 'orders', label: 'Work Orders', category: 'PRODUCTION HUB', icon: ShoppingCart },
   { id: 'operations', label: 'Work Order Planner', category: 'PRODUCTION HUB', icon: Layers },
   { id: 'production-planner', label: 'Production Planner', category: 'PRODUCTION HUB', icon: Factory },
-  { id: 'gantt', label: 'Production Timeline', category: 'PRODUCTION HUB', icon: Calendar },
-  { id: 'quality', label: 'Quality Control', category: 'PRODUCTION HUB', icon: ShieldCheck },
+  { id: 'gantt', label: 'Timeline', category: 'PRODUCTION HUB', icon: Calendar },
+  { id: 'quality', label: 'Quality', category: 'PRODUCTION HUB', icon: ShieldCheck },
   { id: 'inventory', label: 'Inventory', category: 'PRODUCTION HUB', icon: Boxes },
   { id: 'work-log', label: 'Work Logs', category: 'PRODUCTION HUB', icon: ClipboardList },
+
+  // RESOURCE HUB
+  { id: 'machine-utilization', label: 'Assets', category: 'RESOURCE HUB', icon: Cpu },
+  { id: 'my-portal', label: 'Self Service', category: 'RESOURCE HUB', icon: Contact },
+  { id: 'hr', label: 'HR Admin', category: 'RESOURCE HUB', icon: Briefcase },
 
   // ADMINISTRATION
   { id: 'experience-studio', label: 'Experience Studio', category: 'ADMINISTRATION', icon: MousePointer2 },
   { id: 'users', label: 'User Ledger', category: 'ADMINISTRATION', icon: Users },
   { id: 'print-templates', label: 'Designer', category: 'ADMINISTRATION', icon: Printer },
   { id: 'settings', label: 'Configuration', category: 'ADMINISTRATION', icon: Settings },
-  { id: 'access-matrix', label: 'Access Matrix Hub', category: 'ADMINISTRATION', icon: ShieldCheck },
 
-  // MESSAGING
-  { id: 'messages', label: 'Inbox', category: 'MESSAGING', icon: MessageCircleMore },
-  { id: 'messages-important', label: 'Important', category: 'MESSAGING', icon: Star },
-  { id: 'messages-archived', label: 'Archived', category: 'MESSAGING', icon: Archive },
+  // STRATEGIC HUB
+  { id: 'smart-quote', label: 'AI Quoting', category: 'STRATEGIC HUB', icon: BrainCircuit },
+  { id: 'strategy-hub', label: 'Strategy Hub', category: 'STRATEGIC HUB', icon: Target },
 ];
+
+const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
+  'orders': [
+    { id: 'orders-ledger', label: 'Master Ledger' },
+    { id: 'orders-initialize', label: 'Initialize Order' },
+    { id: 'orders-view', label: 'View Work Order' },
+    { id: 'orders-edit', label: 'Edit Work Order' },
+  ],
+  'operations': [
+    { id: 'operations-status', label: 'Operations Status' },
+    { id: 'operations-matrix', label: 'Execution Control Matrix' },
+    { id: 'operations-routing', label: 'Routing & Sequential Planning' },
+  ],
+  'quality': [
+    { id: 'quality-assigned', label: 'Assigned QC Tasks' },
+    { id: 'quality-inspection', label: 'Inspection Views' },
+    { id: 'quality-review', label: 'Review Sections' },
+  ],
+  'operational-quick-links': [
+    { id: 'quick-quotation', label: 'Quotation Workspace' },
+    { id: 'quick-jobwork', label: 'Matrix Node / Job Work' },
+    { id: 'quick-docs', label: 'Commercial Documents' },
+  ],
+  'settings': [
+    { id: 'settings-profile', label: 'My Identity' },
+    { id: 'settings-users', label: 'Identity Ledger' },
+    { id: 'settings-matrix', label: 'Access Matrix Hub' },
+    { id: 'settings-numbering', label: 'Sequence Matrix' },
+    { id: 'settings-dropdowns', label: 'Dropdown Master' },
+    { id: 'settings-branding', label: 'Institutional Branding' },
+    { id: 'settings-templates', label: 'Commercial Templates' },
+    { id: 'settings-designer', label: 'Print Layout Designer' },
+  ],
+};
 
 const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'view', label: 'VIEW' },
@@ -249,6 +299,7 @@ export function ProfileSettings({
 
   const [localUI, setLocalUI] = useState<UISettings>(uiSettings);
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string | null>(null);
+  const [selectedMatrixModuleId, setSelectedMatrixModuleId] = useState<string | null>(null);
   const [matrixPermissions, setMatrixPermissions] = useState<Record<string, PermissionLevel>>({});
   const [matrixActionPermissions, setMatrixActionPermissions] = useState<Record<string, ActionPermissions>>({});
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -316,7 +367,6 @@ export function ProfileSettings({
     }
   }, [selectedMatrixUserId, users]);
 
-  // FIDELITY FIX: Hardened validation for institutional email identity
   const validateEmail = (email: string) => {
     return String(email)
       .toLowerCase()
@@ -333,8 +383,6 @@ export function ProfileSettings({
 
     let updated: Partial<SystemUser>;
     
-    // STRATEGIC FIX: Correctly identify the record to update.
-    // If current session is Master Admin, we target 'admin-master-node' specifically.
     if (isMasterAdmin) {
       const existingAdmin = masterAdminRecord || currentUserData;
       updated = {
@@ -347,7 +395,6 @@ export function ProfileSettings({
         status: 'active',
         uiSettings: { ...localUI }
       };
-      // Propagate UI settings immediately
       onUpdateUISettings(localUI);
     } else if (currentUserData) {
       updated = {
@@ -631,8 +678,8 @@ export function ProfileSettings({
             <TabsContent value="users" className="m-0"><UserManagement users={users} onSaveUser={onSaveUser} onDeleteUser={onDeleteUser} onNavigateToDetail={onNavigateToDetail!} /></TabsContent>
             
             <TabsContent value="access-matrix" className="m-0 space-y-10">
-              <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
-                 <div className="flex items-center gap-4"><div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><ShieldCheck className="h-6 w-6" /></div><div><h3 className="text-xl font-display font-bold text-[#001F3D] uppercase tracking-tight">Access Matrix Hub</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p></div></div>
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2rem] flex flex-col md:flex-row items-center justify-between gap-6">
+                 <div className="flex items-center gap-4"><div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><ShieldCheck className="h-6 w-6" /></div><div><h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p></div></div>
                  <div className="flex items-center gap-4 w-full md:w-auto">
                     <Select value={selectedMatrixUserId || ''} onValueChange={setSelectedMatrixUserId}>
                        <SelectTrigger className="w-full md:w-64 h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold uppercase text-[10px] tracking-widest shadow-inner"><SelectValue placeholder="Identify Personnel..." /></SelectTrigger>
@@ -645,68 +692,171 @@ export function ProfileSettings({
               </Card>
               
               {selectedMatrixUserId ? (
-                <div className="space-y-10 animate-in fade-in duration-500">
-                  <div className="grid grid-cols-1 gap-10">
-                    {matrixCategories.map((cat) => (
-                      <Card key={cat} className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-[2rem]">
-                        <div className="bg-slate-50/50 p-6 border-b border-slate-100 flex items-center justify-between">
-                          <h3 className="text-[11px] font-bold text-[#001F3D] uppercase tracking-[0.2em]">{cat}</h3>
-                          <Badge variant="outline" className="bg-white border-slate-200 text-slate-400 text-[8px] font-bold px-3 uppercase tracking-tighter">GATED_NODES</Badge>
-                        </div>
-                        <Table>
-                          <TableHeader>
-                            <TableRow className="hover:bg-transparent bg-white">
-                              <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-5 px-10">Functional Node</TableHead>
-                              <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
-                              <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
-                              <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
-                              <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {ACCESS_NODES.filter(n => n.category === cat).map((node) => (
-                              <TableRow key={node.id} className="hover:bg-slate-50/30 h-20 border-b border-slate-50 transition-colors">
-                                <TableCell className="px-10">
-                                  <div className="flex items-center gap-4">
-                                    <div className="p-2 bg-slate-50 rounded-lg text-slate-400"><node.icon className="h-4 w-4" /></div>
-                                    <span className="text-[12px] font-bold text-slate-700 uppercase tracking-tight">{node.label}</span>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-center">
-                                  <div className="flex justify-center">
-                                    <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                      <RadioGroupItem value="none" className="h-5 w-5 border-slate-200 text-slate-400" />
-                                    </RadioGroup>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-center">
-                                  <div className="flex justify-center">
-                                    <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                      <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
-                                    </RadioGroup>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-center">
-                                  <div className="flex justify-center">
-                                    <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                      <RadioGroupItem value="edit" className="h-5 w-5 border-slate-200 text-primary" />
-                                    </RadioGroup>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-center">
-                                  <div className="flex justify-center">
-                                    <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
-                                      <RadioGroupItem value="full" className="h-5 w-5 border-slate-200 text-emerald-500" />
-                                    </RadioGroup>
-                                  </div>
-                                </TableCell>
+                <div className="space-y-10 animate-in fade-in slide-in-from-bottom-2 duration-500">
+                  <Tabs defaultValue="stage1" className="w-full">
+                    <TabsList className="bg-slate-100 p-1.5 rounded-full mb-8 h-12 inline-flex border border-slate-200">
+                       <TabsTrigger value="stage1" className="rounded-full px-8 h-9 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white">STAGE 1: MAIN MODULE ACCESS</TabsTrigger>
+                       <TabsTrigger value="stage2" className="rounded-full px-8 h-9 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white">STAGE 2: INTERNAL TAB ACCESS</TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="stage1" className="m-0 space-y-10">
+                      {matrixCategories.map((cat) => (
+                        <Card key={cat} className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-xl rounded-[2rem]">
+                          <div className="bg-slate-50/50 dark:bg-slate-900/10 p-6 border-b border-slate-100 dark:border-border flex items-center justify-between">
+                            <h3 className="text-[11px] font-bold text-[#001F3D] dark:text-white uppercase tracking-[0.2em]">{cat}</h3>
+                            <Badge variant="outline" className="bg-white dark:bg-slate-900 border-slate-200 dark:border-border text-slate-400 text-[8px] font-bold px-3 uppercase tracking-tighter">GATED_NODES</Badge>
+                          </div>
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent bg-white">
+                                <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-5 px-10">Functional Node</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
                               </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
+                            </TableHeader>
+                            <TableBody>
+                              {ACCESS_NODES.filter(n => n.category === cat).map((node) => (
+                                <TableRow key={node.id} className="hover:bg-slate-50/30 h-20 border-b border-slate-50 transition-colors">
+                                  <TableCell className="px-10">
+                                    <div className="flex items-center gap-4">
+                                      <div className="p-2 bg-slate-50 rounded-lg text-slate-400"><node.icon className="h-4 w-4" /></div>
+                                      <span className="text-[12px] font-bold text-slate-700 uppercase tracking-tight">{node.label}</span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    <div className="flex justify-center">
+                                      <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                        <RadioGroupItem value="none" className="h-5 w-5 border-slate-200 text-slate-400" />
+                                      </RadioGroup>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    <div className="flex justify-center">
+                                      <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                        <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
+                                      </RadioGroup>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    <div className="flex justify-center">
+                                      <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                        <RadioGroupItem value="edit" className="h-5 w-5 border-slate-200 text-primary" />
+                                      </RadioGroup>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    <div className="flex justify-center">
+                                      <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                        <RadioGroupItem value="full" className="h-5 w-5 border-slate-200 text-emerald-500" />
+                                      </RadioGroup>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </Card>
+                      ))}
+                    </TabsContent>
+
+                    <TabsContent value="stage2" className="m-0 space-y-10">
+                      <Card className="p-8 bg-slate-50 dark:bg-slate-900 border-none rounded-[2rem] flex items-center gap-6">
+                        <Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Select Main Module</Label>
+                        <Select value={selectedMatrixModuleId || ''} onValueChange={setSelectedMatrixModuleId}>
+                          <SelectTrigger className="w-64 h-11 bg-white dark:bg-card border-slate-200 rounded-xl font-bold uppercase text-[10px]">
+                            <SelectValue placeholder="Identify Module..." />
+                          </SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                            {ACCESS_NODES.map(n => <SelectItem key={n.id} value={n.id} className="text-[10px] font-bold uppercase">{n.label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
                       </Card>
-                    ))}
-                  </div>
+
+                      {selectedMatrixModuleId ? (
+                        <Card className="overflow-hidden border-slate-200 dark:border-border bg-white dark:bg-card shadow-xl rounded-[2rem]">
+                          <div className="bg-slate-50/50 p-6 border-b border-slate-100 flex items-center justify-between">
+                            <h3 className="text-[11px] font-bold text-[#001F3D] uppercase tracking-[0.2em]">Internal Tabs: {ACCESS_NODES.find(n => n.id === selectedMatrixModuleId)?.label}</h3>
+                          </div>
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent bg-white">
+                                <TableHead className="font-bold text-[10px] uppercase text-slate-400 py-5 px-10">Internal Tab / Page</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
+                                <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
+                                <TableHead className="text-right px-10">Effective</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {STAGE2_TABS[selectedMatrixModuleId] ? STAGE2_TABS[selectedMatrixModuleId].map((tab) => {
+                                const parentLevel = matrixPermissions[selectedMatrixModuleId!] || 'none';
+                                const childLevel = matrixPermissions[tab.id] || 'none';
+                                const effectiveLevel = getEffectiveLevel(parentLevel, childLevel);
+                                const isCapped = childLevel !== 'none' && PERMISSION_ORDER.indexOf(childLevel) > PERMISSION_ORDER.indexOf(parentLevel);
+
+                                return (
+                                  <TableRow key={tab.id} className="h-20 border-b border-slate-50 transition-colors">
+                                    <TableCell className="px-10">
+                                      <span className="text-[12px] font-bold text-slate-700 uppercase">{tab.label}</span>
+                                    </TableCell>
+                                    <TableCell className="text-center">
+                                      <div className="flex justify-center">
+                                        <RadioGroup value={childLevel} onValueChange={(val) => handleMatrixPermissionUpdate(tab.id, val as any)}>
+                                          <RadioGroupItem value="none" className="h-5 w-5 border-slate-200 text-slate-400" />
+                                        </RadioGroup>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-center">
+                                      <div className="flex justify-center">
+                                        <RadioGroup value={childLevel} onValueChange={(val) => handleMatrixPermissionUpdate(tab.id, val as any)}>
+                                          <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
+                                        </RadioGroup>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-center">
+                                      <div className="flex justify-center">
+                                        <RadioGroup value={childLevel} onValueChange={(val) => handleMatrixPermissionUpdate(tab.id, val as any)}>
+                                          <RadioGroupItem value="edit" className="h-5 w-5 border-slate-200 text-primary" />
+                                        </RadioGroup>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-center">
+                                      <div className="flex justify-center">
+                                        <RadioGroup value={childLevel} onValueChange={(val) => handleMatrixPermissionUpdate(tab.id, val as any)}>
+                                          <RadioGroupItem value="full" className="h-5 w-5 border-slate-200 text-emerald-500" />
+                                        </RadioGroup>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-right px-10">
+                                      <div className="flex flex-col items-end gap-1">
+                                        <Badge className={cn("text-[8px] uppercase font-black", 
+                                          effectiveLevel === 'none' ? "bg-slate-100 text-slate-400" :
+                                          effectiveLevel === 'read' ? "bg-blue-50 text-blue-700" :
+                                          effectiveLevel === 'edit' ? "bg-primary/10 text-primary" : "bg-emerald-50 text-emerald-700"
+                                        )}>
+                                          {effectiveLevel}
+                                        </Badge>
+                                        {isCapped && <span className="text-[7px] text-red-500 font-black uppercase tracking-tighter">Capped by parent</span>}
+                                      </div>
+                                    </TableCell>
+                                  </TableRow>
+                                );
+                              }) : (
+                                <TableRow>
+                                  <TableCell colSpan={6} className="h-40 text-center text-[10px] font-bold uppercase text-slate-300">No additional internal tabs available.</TableCell>
+                                </TableRow>
+                              )}
+                            </TableBody>
+                          </Table>
+                        </Card>
+                      ) : (
+                        <div className="py-32 text-center opacity-30 uppercase font-black text-xs tracking-[0.4em] border-2 border-dashed rounded-[3rem]">Identify a parent node to configure internal tabs</div>
+                      )}
+                    </TabsContent>
+                  </Tabs>
 
                   <Collapsible className="space-y-4">
                     <CollapsibleTrigger asChild>
@@ -767,21 +917,28 @@ export function ProfileSettings({
                       </div>
                       <div className="space-y-6">
                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-2">Active Delta Summary</h4>
-                         {ACCESS_NODES.map(node => {
-                            const prev = users.find(u => u.id === selectedMatrixUserId)?.permissions?.[node.id] || 'none';
-                            const next = matrixPermissions[node.id] || 'none';
-                            if (prev === next) return null;
-                            return (
-                              <div key={node.id} className="flex justify-between items-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
-                                 <div className="flex items-center gap-3"><node.icon className="h-4 w-4 text-[#001F3D]" /><span className="text-11px font-black uppercase text-slate-700">{node.label}</span></div>
-                                 <div className="flex items-center gap-4">
-                                    <Badge variant="outline" className="text-[8px] uppercase">{prev}</Badge>
-                                    <ChevronRight className="h-3 w-3 text-slate-300" />
-                                    <Badge className="bg-primary text-white border-none text-[8px] uppercase">{next}</Badge>
-                                 </div>
-                              </div>
-                            );
-                         })}
+                         {(() => {
+                           const user = users.find(u => u.id === selectedMatrixUserId);
+                           const nodesToReview = [...ACCESS_NODES, ...Object.values(STAGE2_TABS).flat()];
+                           return nodesToReview.map(node => {
+                             const prev = user?.permissions?.[node.id] || 'none';
+                             const next = matrixPermissions[node.id] || 'none';
+                             if (prev === next) return null;
+                             return (
+                               <div key={node.id} className="flex justify-between items-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
+                                  <div className="flex flex-col">
+                                    <span className="text-11px font-black uppercase text-slate-700">{node.label}</span>
+                                    {node.id.includes('-') && <span className="text-[7px] font-bold text-slate-400 uppercase">INTERNAL TAB</span>}
+                                  </div>
+                                  <div className="flex items-center gap-4">
+                                     <Badge variant="outline" className="text-[8px] uppercase">{prev}</Badge>
+                                     <ChevronRight className="h-3 w-3 text-slate-300" />
+                                     <Badge className="bg-primary text-white border-none text-[8px] uppercase">{next}</Badge>
+                                  </div>
+                               </div>
+                             );
+                           });
+                         })()}
                       </div>
                     </div>
                   </ScrollArea>
@@ -794,7 +951,7 @@ export function ProfileSettings({
             </TabsContent>
 
             <TabsContent value="numbering" className="m-0 space-y-8"><Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2.5rem]"><div className="p-8 border-b bg-slate-50/50 flex justify-between items-center"><div className="flex items-center gap-4"><div className="p-3 bg-primary rounded-xl text-white shadow-lg shadow-primary/20"><Hash className="h-6 w-6" /></div><div><h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Document Serial Management</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Current Governance Period: {currentFY}</p></div></div></div><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Document Type</TableHead><TableHead className="text-[9px] font-black uppercase text-slate-400">Prefix</TableHead><TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Serial Range</TableHead><TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Preview (Next)</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{DOCUMENT_NUMBERING_TYPES.map(type => { const seriesKey = `${type.id}_${currentFY}`; const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix }; return (<TableRow key={type.id} className="h-20 border-b border-slate-50 hover:bg-slate-50"><TableCell className="px-8 font-bold text-slate-700 uppercase">{type.label}</TableCell><TableCell><Badge variant="outline" className="font-code font-bold bg-slate-50 border-slate-100 text-primary">{series.prefix}</Badge></TableCell><TableCell className="text-center font-code text-xs font-bold text-slate-400">{series.startingNumber} &rarr; {(series.currentNumber + 1)}</TableCell><TableCell className="text-center"><Badge className="bg-[#001F3D] text-white border-none font-code font-bold uppercase px-3 py-1">{formatDocNumber(series.prefix, series.currentNumber + 1, series.length, currentFY)}</Badge></TableCell><TableCell className="text-right px-8"><button onClick={() => handleSeriesEditOpen(type.id, type.prefix)} className="h-9 w-9 text-slate-300 hover:text-primary transition-all flex items-center justify-center"><Edit3 className="h-4 w-4" /></button></TableCell></TableRow>); })}</TableBody></Table></Card></TabsContent>
-            <TabsContent value="dropdowns" className="m-0 space-y-10"><Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2.5rem]"><div className="p-8 border-b bg-slate-50/50 flex justify-between items-center"><div className="flex items-center gap-4"><div className="p-3 bg-primary rounded-xl text-white shadow-lg shadow-primary/20"><AlignLeft className="h-6 w-6" /></div><div><h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Dropdown Master Registry</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Centralized term governance node.</p></div></div><Button className="rounded-xl bg-[#001F3D] text-white h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={() => handleOpenDropdown()}><Plus className="h-4 w-4" /> Add Option Node</Button></div><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Module / Field</TableHead><TableHead className="text-[9px] font-black uppercase text-slate-400">Option Label</TableHead><TableHead className="text-[9px] font-black uppercase text-slate-400">Stored Value</TableHead><TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Order</TableHead><TableHead className="text-center text-[9px] font-black uppercase text-slate-400">State</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{allDropdowns?.sort((a,b) => (a.module + a.field).localeCompare(b.module + b.field) || a.displayOrder - b.displayOrder).map(opt => (<TableRow key={opt.id} className="h-16 border-b border-slate-50 hover:bg-slate-50"><TableCell className="px-8"><div className="flex flex-col"><span className="text-[10px] font-bold text-slate-700 uppercase">{opt.module}</span><span className="text-[8px] font-black text-primary uppercase tracking-tighter">{opt.field}</span></div></TableCell><TableCell><span className="text-xs font-black text-[#001F3D] uppercase">{opt.label}</span></TableCell><TableCell><span className="text-[10px] font-code font-bold text-slate-500">{opt.value}</span></TableCell><TableCell className="text-center font-code text-xs font-bold text-slate-400">{opt.displayOrder}</TableCell><TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-3 py-1 rounded-full", opt.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400')}>{opt.status}</Badge></TableCell><TableCell className="text-right px-8"><div className="flex justify-end gap-1"><button className="h-8 w-8 text-slate-300 hover:text-primary flex items-center justify-center" onClick={() => handleOpenDropdown(opt)}><Edit2 className="h-4 w-4" /></button><button className="h-8 w-8 text-slate-300 hover:text-red-500 flex items-center justify-center" onClick={() => deleteDocumentNonBlocking(doc(db, 'dropdown_options', opt.id))}><Trash2 className="h-4 w-4" /></button></div></TableCell></TableRow>))}</TableBody></Table></Card></TabsContent>
+            <TabsContent value="dropdowns" className="m-0 space-y-10"><Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2.5rem]"><div className="p-8 border-b bg-slate-50/50 flex justify-between items-center"><div className="flex items-center gap-4"><div className="p-3 bg-primary rounded-xl text-white shadow-lg shadow-primary/20"><AlignLeft className="h-6 w-6" /></div><div><h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Dropdown Master Registry</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Centralized term governance node.</p></div></div><Button className="rounded-xl bg-[#001F3D] text-white h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={() => handleOpenDropdown()}><Plus className="h-4 w-4" /> Add Option Node</Button></div><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-8 py-5 text-[9px] font-black uppercase text-slate-400">Module / Field</TableHead><TableHead className="text-[9px] font-black uppercase text-slate-400">Option Label</TableHead><TableHead className="text-[9px] font-black uppercase text-slate-400">Stored Value</TableHead><TableHead className="text-center text-[9px] font-black uppercase text-slate-400">Order</TableHead><TableHead className="text-center text-[9px] font-black uppercase text-slate-400">State</TableHead><TableHead className="text-right px-8 w-24"></TableHead></TableRow></TableHeader><TableBody>{allDropdowns?.sort((a,b) => (a.module + a.field).localeCompare(b.module + b.field) || a.displayOrder - b.displayOrder).map(opt => (<TableRow key={opt.id} className="h-16 border-b border-slate-50 hover:bg-slate-50"><TableCell className="px-8"><div className="flex flex-col"><span className="text-[10px] font-bold text-slate-700 uppercase">{opt.module}</span><span className="text-[8px] font-black text-primary uppercase tracking-tighter">{opt.field}</span></div></TableCell><TableCell><span className="text-xs font-black text-[#001F3D] uppercase">{opt.label}</span></TableCell><TableCell><span className="text-[10px] font-code font-bold text-slate-500">{opt.value}</span></TableCell><TableCell className="text-center font-code text-xs font-bold text-slate-400">{opt.displayOrder}</TableCell><TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-3 py-1 rounded-full", opt.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400')}>{opt.status}</Badge></TableCell><TableCell className="text-right px-10"><div className="flex justify-end gap-1"><button className="h-8 w-8 text-slate-300 hover:text-primary flex items-center justify-center" onClick={() => handleOpenDropdown(opt)}><Edit2 className="h-4 w-4" /></button><button className="h-8 w-8 text-slate-300 hover:text-red-500 flex items-center justify-center" onClick={() => deleteDocumentNonBlocking(doc(db, 'dropdown_options', opt.id))}><Trash2 className="h-4 w-4" /></button></div></TableCell></TableRow>))}</TableBody></Table></Card></TabsContent>
             <TabsContent value="designer" className="m-0 space-y-10"><DocumentTemplateManager uiSettings={localUI} onSaveLayout={handleSaveLayout} onDeleteLayout={handleDeleteLayout} onPublishLayout={handlePublishLayout} /></TabsContent>
             <TabsContent value="templates" className="m-0 space-y-10"><Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-8"><div className="flex justify-between items-center"><div className="flex items-center gap-4"><div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><FileText className="h-6 w-6" /></div><h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Commercial Templates</h3></div><div className="flex gap-3"><Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px]" onClick={() => handleOpenTemplate('note')}><Plus className="h-4 w-4 mr-2" /> NEW NOTE</Button><Button variant="outline" className="rounded-none h-10 px-6 font-bold uppercase text-[9px]" onClick={() => handleOpenTemplate('terms')}><Plus className="h-4 w-4 mr-2" /> NEW TERM</Button></div></div><Table><TableBody>{allTemplates?.map(template => (<TableRow key={template.id} className="h-16 border-b border-slate-50 group hover:bg-slate-50"><TableCell className="px-8"><span className="text-sm font-black uppercase text-[#001F3D]">{template.name}</span></TableCell><TableCell><Badge variant="outline" className="text-[8px] font-bold uppercase">{template.type}</Badge></TableCell><TableCell className="text-right px-8"><div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all"><button className="h-8 w-8 text-slate-300 hover:text-primary flex items-center justify-center" onClick={() => handleOpenTemplate(template.type as any, template)}><Edit2 className="h-4 w-4" /></button><button className="h-8 w-8 text-slate-300 hover:text-red-500 flex items-center justify-center" onClick={() => handleDeleteTemplate(template.id)}><Trash2 className="h-4 w-4" /></button></div></TableCell></TableRow>))}</TableBody></Table></Card></TabsContent>
             <TabsContent value="audit" className="m-0 space-y-10"><Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-[2rem]"><div className="p-8 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between"><div className="flex items-center gap-4"><div className="p-3 bg-[#001F3D] rounded-xl text-white shadow-lg"><History className="h-6 w-6" /></div><h3 className="text-xl font-display font-black text-[#001F3D] uppercase tracking-tight">Institutional Audit Ledger</h3></div></div><Table><TableBody>{auditLogs?.map(log => (<TableRow key={log.id} className="h-16 border-b border-slate-50 hover:bg-slate-50/30"><TableCell className="px-8 font-code text-[10px] font-bold text-slate-400">{new Date(log.timestamp).toLocaleString()}</TableCell><TableCell><span className="text-[11px] font-bold text-slate-700 uppercase">{log.user}</span></TableCell><TableCell><Badge variant="outline" className="text-[8px] font-black uppercase border-primary/20 text-primary bg-primary/5">{log.action}</Badge></TableCell><TableCell><span className="text-[11px] font-medium text-slate-500 italic">"{log.details}"</span></TableCell></TableRow>))}</TableBody></Table></Card></TabsContent>

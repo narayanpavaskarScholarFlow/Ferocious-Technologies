@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo } from 'react';
@@ -16,7 +15,8 @@ import {
   FileDown,
   X,
   Eye,
-  Check
+  Check,
+  Palette
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Order, UISettings, PrintLayout } from '@/lib/types';
@@ -498,7 +498,7 @@ export function ProductionGantt({ orders, uiSettings, onNavigateToOperations }: 
                 >
                   <div className="flex items-center gap-4">
                     <div className={cn("p-2 rounded-xl", previewLayoutId === layout.id ? "bg-primary text-white" : "bg-slate-50 text-slate-400")}>
-                      <Layout className="h-5 w-5" />
+                      <LayoutGrid className="h-5 w-5" />
                     </div>
                     <div className="text-left">
                        <span className="text-sm font-black uppercase text-slate-900">{layout.name}</span>

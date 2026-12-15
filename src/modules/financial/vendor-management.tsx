@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -281,7 +282,7 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700 font-body">
-      <header className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 px-2">
+      <header className="flex flex-col lg:flex-row justify-between items-center gap-6 px-2">
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-3 text-primary font-bold text-xs uppercase tracking-[0.2em]">
             <Truck className="h-4 w-4" />
@@ -385,7 +386,7 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                            <TableCell>
                              <Badge className={cn(
                                "text-[9px] font-bold uppercase px-3 py-1 rounded-full border",
-                               vendor.status === 'Active' ? 'bg-green-50 text-green-700 border-green-100' :
+                               vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
                                vendor.status === 'Under Review' || vendor.status === 'On Hold' ? 'bg-amber-50 text-amber-700 border-amber-100' :
                                'bg-slate-50 text-slate-500 border-slate-200'
                              )}>
@@ -414,7 +415,7 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                                   {vendor.status === 'On Hold' ? (
                                     <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-emerald-600"><CheckCircle2 className="h-4 w-4" /> Release Hold</DropdownMenuItem>
                                   ) : (
-                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Under Review')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-amber-600"><Timer className="h-4 w-4" /> Hold Vendor</DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'On Hold')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-amber-600"><Timer className="h-4 w-4" /> Hold Vendor</DropdownMenuItem>
                                   )}
                                   {vendor.status === 'Inactive' ? (
                                     <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-blue-600"><Zap className="h-4 w-4" /> Reactivate Vendor</DropdownMenuItem>
@@ -678,4 +679,3 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
     </div>
   );
 }
-

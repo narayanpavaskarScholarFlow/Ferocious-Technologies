@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SidebarNav } from '@/components/sidebar-nav';
-import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster, AuditLog, JobWork } from '@/lib/types';
+import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster, AuditLog, JobWork, ACCESS_NODES, STAGE2_TABS } from '@/lib/types';
 
 // COMMAND CENTER MODULES
 import { ShopFloorOverview } from '@/modules/command-center/shop-floor-overview';
@@ -191,14 +191,16 @@ function IndustrialERPInternal() {
   const currentUserData = useMemo(() => {
     if (!currentUser || !usersData) return null;
     
-    if (currentUser.toLowerCase() === 'master admin') {
+    // MASTER IDENTITY RESOLUTION
+    if (currentUser.toLowerCase() === 'master admin' || currentUser.toLowerCase() === 'super master admin') {
       const masterNode = usersData.find(u => u.id === 'admin-master-node');
       if (masterNode) return masterNode;
     }
 
     const found = usersData.find(u => u.name === currentUser || u.email === currentUser);
     
-    if (!found && currentUser.toLowerCase() === 'master admin') {
+    // FALLBACK NODE
+    if (!found && (currentUser.toLowerCase() === 'master admin' || currentUser.toLowerCase() === 'super master admin')) {
       return {
         id: 'admin-master-node',
         name: 'Master Admin',
@@ -224,23 +226,34 @@ function IndustrialERPInternal() {
     setDocumentNonBlocking(doc(db, 'audit_logs', entryId), entry, { merge: true });
   }, [db, currentUser]);
 
-  const isMasterAdmin = useMemo(() => currentUser?.toLowerCase() === 'master admin', [currentUser]);
+  const isSuperAdmin = useMemo(() => {
+    return currentUserData?.role === 'Super Master Admin' || currentUser?.toLowerCase() === 'super master admin';
+  }, [currentUserData, currentUser]);
+
+  const isMasterAdmin = useMemo(() => {
+    return isSuperAdmin || currentUser?.toLowerCase() === 'master admin' || currentUserData?.role === 'Master Admin';
+  }, [isSuperAdmin, currentUser, currentUserData]);
 
   const permissions = useMemo(() => {
-    if (isMasterAdmin) {
+    if (isMasterAdmin || isSuperAdmin) {
       const p: Record<string, PermissionLevel> = {};
+      // Stage 1 Modules
+      ACCESS_NODES.forEach(n => p[n.id] = 'full');
+      // Stage 2 Tabs
+      Object.values(STAGE2_TABS).flat().forEach(t => p[t.id] = 'full');
+      // Root overrides
       Object.keys(VIEW_CONFIG).forEach(k => p[k] = 'full');
       return p;
     }
     return currentUserData?.permissions || {};
-  }, [isMasterAdmin, currentUserData]);
+  }, [isMasterAdmin, isSuperAdmin, currentUserData]);
 
   const isAuthorizedToView = useMemo(() => {
-    if (isMasterAdmin) return true;
+    if (isMasterAdmin || isSuperAdmin) return true;
     if (['overview', 'settings', 'my-portal', 'messages', 'messages-important', 'messages-archived'].includes(currentView)) return true;
     const level = permissions[currentView];
     return level && level !== 'none';
-  }, [permissions, currentView, isMasterAdmin]);
+  }, [permissions, currentView, isMasterAdmin, isSuperAdmin]);
 
   const handleLogout = useCallback(() => {
     localStorage.removeItem('jayasimha_user');

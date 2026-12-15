@@ -854,3 +854,72 @@ export interface ExperienceStudioConfig {
   updatedAt: string;
   isLocked: boolean;
 }
+
+// ACCESS NODES MASTER REGISTRY
+import { LayoutDashboard, LineChart, Activity, Target, Landmark, Zap, Building2, Truck, Box, MessageCircleMore, Star, Archive, ShoppingCart, Layers, Factory, Calendar, ShieldCheck, Boxes, ClipboardList, Cpu, Contact, Briefcase, MousePointer2, Users, Printer, Settings, BrainCircuit } from 'lucide-react';
+
+export const ACCESS_NODES: { id: string; label: string; category: string; icon: any }[] = [
+  { id: 'overview', label: 'Dashboard', category: 'COMMAND CENTER', icon: LayoutDashboard },
+  { id: 'analytics', label: 'Analytics', category: 'COMMAND CENTER', icon: LineChart },
+  { id: 'activity', label: 'Performance Hub', category: 'COMMAND CENTER', icon: Activity },
+  { id: 'sqcdp', label: 'Quality Metrics', category: 'COMMAND CENTER', icon: Target },
+  { id: 'institutional-intelligence', label: 'Institutional Intelligence', category: 'FINANCIAL HUB', icon: Landmark },
+  { id: 'operational-quick-links', label: 'Operational Quick Links', category: 'FINANCIAL HUB', icon: Zap },
+  { id: 'customer-master', label: 'Customers', category: 'FINANCIAL HUB', icon: Building2 },
+  { id: 'vendor-master', label: 'Vendors', category: 'FINANCIAL HUB', icon: Truck },
+  { id: 'product-master', label: 'Products', category: 'FINANCIAL HUB', icon: Box },
+  { id: 'payments', label: 'Payments', category: 'FINANCIAL HUB', icon: Landmark },
+  { id: 'messages', label: 'Inbox', category: 'MESSAGING', icon: MessageCircleMore },
+  { id: 'messages-important', label: 'Important', category: 'MESSAGING', icon: Star },
+  { id: 'messages-archived', label: 'Archived', category: 'MESSAGING', icon: Archive },
+  { id: 'orders', label: 'Work Orders', category: 'PRODUCTION HUB', icon: ShoppingCart },
+  { id: 'operations', label: 'Work Order Planner', category: 'PRODUCTION HUB', icon: Layers },
+  { id: 'production-planner', label: 'Production Planner', category: 'PRODUCTION HUB', icon: Factory },
+  { id: 'gantt', label: 'Timeline', category: 'PRODUCTION HUB', icon: Calendar },
+  { id: 'quality', label: 'Quality', category: 'PRODUCTION HUB', icon: ShieldCheck },
+  { id: 'inventory', label: 'Inventory', category: 'PRODUCTION HUB', icon: Boxes },
+  { id: 'work-log', label: 'Work Logs', category: 'PRODUCTION HUB', icon: ClipboardList },
+  { id: 'machine-utilization', label: 'Assets', category: 'RESOURCE HUB', icon: Cpu },
+  { id: 'my-portal', label: 'Self Service', category: 'RESOURCE HUB', icon: Contact },
+  { id: 'hr', label: 'HR Admin', category: 'RESOURCE HUB', icon: Briefcase },
+  { id: 'experience-studio', label: 'Experience Studio', category: 'ADMINISTRATION', icon: MousePointer2 },
+  { id: 'users', label: 'User Ledger', category: 'ADMINISTRATION', icon: Users },
+  { id: 'print-templates', label: 'Designer', category: 'ADMINISTRATION', icon: Printer },
+  { id: 'settings', label: 'Configuration', category: 'ADMINISTRATION', icon: Settings },
+  { id: 'smart-quote', label: 'AI Quoting', category: 'STRATEGIC HUB', icon: BrainCircuit },
+  { id: 'strategy-hub', label: 'Strategy Hub', category: 'STRATEGIC HUB', icon: Target },
+];
+
+export const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
+  'orders': [
+    { id: 'orders-ledger', label: 'Master Ledger' },
+    { id: 'orders-initialize', label: 'Initialize Order' },
+    { id: 'orders-view', label: 'View Work Order' },
+    { id: 'orders-edit', label: 'Edit Work Order' },
+  ],
+  'operations': [
+    { id: 'operations-status', label: 'Operations Status' },
+    { id: 'operations-matrix', label: 'Execution Control Matrix' },
+    { id: 'operations-routing', label: 'Routing & Sequential Planning' },
+  ],
+  'quality': [
+    { id: 'quality-assigned', label: 'Assigned QC Tasks' },
+    { id: 'quality-inspection', label: 'Inspection Views' },
+    { id: 'quality-review', label: 'Review Sections' },
+  ],
+  'operational-quick-links': [
+    { id: 'quick-quotation', label: 'Quotation Workspace' },
+    { id: 'quick-jobwork', label: 'Matrix Node / Job Work' },
+    { id: 'quick-docs', label: 'Commercial Documents' },
+  ],
+  'settings': [
+    { id: 'settings-profile', label: 'My Identity' },
+    { id: 'settings-users', label: 'Identity Ledger' },
+    { id: 'settings-matrix', label: 'Access Matrix Hub' },
+    { id: 'settings-numbering', label: 'Sequence Matrix' },
+    { id: 'settings-dropdowns', label: 'Dropdown Master' },
+    { id: 'settings-branding', label: 'Institutional Branding' },
+    { id: 'settings-templates', label: 'Commercial Templates' },
+    { id: 'settings-designer', label: 'Print Layout Designer' },
+  ],
+};

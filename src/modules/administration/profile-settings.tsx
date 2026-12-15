@@ -92,7 +92,7 @@ import {
   Briefcase
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout, ActionPermissions } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout, ActionPermissions, ACCESS_NODES, STAGE2_TABS } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -124,85 +124,6 @@ function getEffectiveLevel(parent: PermissionLevel, child: PermissionLevel): Per
   const cIdx = PERMISSION_ORDER.indexOf(child);
   return PERMISSION_ORDER[Math.min(pIdx, cIdx)];
 }
-
-const ACCESS_NODES: { id: string; label: string; category: string; icon: any }[] = [
-  // COMMAND CENTER
-  { id: 'overview', label: 'Dashboard', category: 'COMMAND CENTER', icon: LayoutDashboard },
-  { id: 'analytics', label: 'Analytics', category: 'COMMAND CENTER', icon: LineChart },
-  { id: 'activity', label: 'Performance Hub', category: 'COMMAND CENTER', icon: Activity },
-  { id: 'sqcdp', label: 'Quality Metrics', category: 'COMMAND CENTER', icon: Target },
-  
-  // FINANCIAL HUB
-  { id: 'institutional-intelligence', label: 'Institutional Intelligence', category: 'FINANCIAL HUB', icon: Landmark },
-  { id: 'operational-quick-links', label: 'Operational Quick Links', category: 'FINANCIAL HUB', icon: Zap },
-  { id: 'customer-master', label: 'Customers', category: 'FINANCIAL HUB', icon: Building2 },
-  { id: 'vendor-master', label: 'Vendors', category: 'FINANCIAL HUB', icon: Truck },
-  { id: 'product-master', label: 'Products', category: 'FINANCIAL HUB', icon: Box },
-  { id: 'payments', label: 'Payments', category: 'FINANCIAL HUB', icon: Landmark },
-
-  // MESSAGING
-  { id: 'messages', label: 'Inbox', category: 'MESSAGING', icon: MessageCircleMore },
-  { id: 'messages-important', label: 'Important', category: 'MESSAGING', icon: Star },
-  { id: 'messages-archived', label: 'Archived', category: 'MESSAGING', icon: Archive },
-
-  // PRODUCTION HUB
-  { id: 'orders', label: 'Work Orders', category: 'PRODUCTION HUB', icon: ShoppingCart },
-  { id: 'operations', label: 'Work Order Planner', category: 'PRODUCTION HUB', icon: Layers },
-  { id: 'production-planner', label: 'Production Planner', category: 'PRODUCTION HUB', icon: Factory },
-  { id: 'gantt', label: 'Timeline', category: 'PRODUCTION HUB', icon: Calendar },
-  { id: 'quality', label: 'Quality', category: 'PRODUCTION HUB', icon: ShieldCheck },
-  { id: 'inventory', label: 'Inventory', category: 'PRODUCTION HUB', icon: Boxes },
-  { id: 'work-log', label: 'Work Logs', category: 'PRODUCTION HUB', icon: ClipboardList },
-
-  // RESOURCE HUB
-  { id: 'machine-utilization', label: 'Assets', category: 'RESOURCE HUB', icon: Cpu },
-  { id: 'my-portal', label: 'Self Service', category: 'RESOURCE HUB', icon: Contact },
-  { id: 'hr', label: 'HR Admin', category: 'RESOURCE HUB', icon: Briefcase },
-
-  // ADMINISTRATION
-  { id: 'experience-studio', label: 'Experience Studio', category: 'ADMINISTRATION', icon: MousePointer2 },
-  { id: 'users', label: 'User Ledger', category: 'ADMINISTRATION', icon: Users },
-  { id: 'print-templates', label: 'Designer', category: 'ADMINISTRATION', icon: Printer },
-  { id: 'settings', label: 'Configuration', category: 'ADMINISTRATION', icon: Settings },
-
-  // STRATEGIC HUB
-  { id: 'smart-quote', label: 'AI Quoting', category: 'STRATEGIC HUB', icon: BrainCircuit },
-  { id: 'strategy-hub', label: 'Strategy Hub', category: 'STRATEGIC HUB', icon: Target },
-];
-
-const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
-  'orders': [
-    { id: 'orders-ledger', label: 'Master Ledger' },
-    { id: 'orders-initialize', label: 'Initialize Order' },
-    { id: 'orders-view', label: 'View Work Order' },
-    { id: 'orders-edit', label: 'Edit Work Order' },
-  ],
-  'operations': [
-    { id: 'operations-status', label: 'Operations Status' },
-    { id: 'operations-matrix', label: 'Execution Control Matrix' },
-    { id: 'operations-routing', label: 'Routing & Sequential Planning' },
-  ],
-  'quality': [
-    { id: 'quality-assigned', label: 'Assigned QC Tasks' },
-    { id: 'quality-inspection', label: 'Inspection Views' },
-    { id: 'quality-review', label: 'Review Sections' },
-  ],
-  'operational-quick-links': [
-    { id: 'quick-quotation', label: 'Quotation Workspace' },
-    { id: 'quick-jobwork', label: 'Matrix Node / Job Work' },
-    { id: 'quick-docs', label: 'Commercial Documents' },
-  ],
-  'settings': [
-    { id: 'settings-profile', label: 'My Identity' },
-    { id: 'settings-users', label: 'Identity Ledger' },
-    { id: 'settings-matrix', label: 'Access Matrix Hub' },
-    { id: 'settings-numbering', label: 'Sequence Matrix' },
-    { id: 'settings-dropdowns', label: 'Dropdown Master' },
-    { id: 'settings-branding', label: 'Institutional Branding' },
-    { id: 'settings-templates', label: 'Commercial Templates' },
-    { id: 'settings-designer', label: 'Print Layout Designer' },
-  ],
-};
 
 const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'view', label: 'VIEW' },
@@ -321,6 +242,7 @@ export function ProfileSettings({
   const { data: allDropdowns } = useCollection<DropdownOption>(dropdownsQuery);
 
   const isMasterAdmin = currentUser?.toLowerCase() === 'master admin';
+  const isSuperAdmin = currentUser?.toLowerCase() === 'super master admin' || currentUserData?.role === 'Super Master Admin';
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin' || u.username === 'admin'), [users]);
   
   const currentFY = useMemo(() => getFinancialYear(), []);
@@ -383,7 +305,7 @@ export function ProfileSettings({
 
     let updated: Partial<SystemUser>;
     
-    if (isMasterAdmin) {
+    if (isMasterAdmin || isSuperAdmin) {
       const existingAdmin = masterAdminRecord || currentUserData;
       updated = {
         ...existingAdmin,
@@ -391,7 +313,7 @@ export function ProfileSettings({
         id: 'admin-master-node',
         username: existingAdmin?.username || 'admin',
         name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim() || existingAdmin?.name || 'Master Admin',
-        role: 'Master Admin',
+        role: isSuperAdmin ? 'Super Master Admin' : 'Master Admin',
         status: 'active',
         uiSettings: { ...localUI }
       };
@@ -587,7 +509,7 @@ export function ProfileSettings({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="bg-slate-100 p-1.5 rounded-full mb-10 h-14 inline-flex border border-slate-200 shadow-sm gap-2">
           <TabsTrigger value="profile" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">MY IDENTITY</TabsTrigger>
-          {isMasterAdmin && (
+          {(isMasterAdmin || isSuperAdmin) && (
             <>
               <TabsTrigger value="governance" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-red-600 data-[state=active]:text-white shadow-sm transition-all">GOVERNANCE</TabsTrigger>
               <TabsTrigger value="users" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">IDENTITY LEDGER</TabsTrigger>
@@ -638,7 +560,7 @@ export function ProfileSettings({
           </Card>
         </TabsContent>
 
-        {isMasterAdmin && (
+        {(isMasterAdmin || isSuperAdmin) && (
           <>
             <TabsContent value="governance" className="m-0 space-y-8 animate-in slide-in-from-top-4">
               <Card className="p-8 bg-red-600 text-white border-none shadow-2xl rounded-[2.5rem] relative overflow-hidden flex flex-col md:flex-row justify-between items-center gap-8">
@@ -647,7 +569,7 @@ export function ProfileSettings({
                    <div className="p-4 bg-white/20 rounded-2xl backdrop-blur-md border border-white/30"><ShieldAlert className="h-10 w-10 text-white" /></div>
                    <div>
                       <h3 className="text-3xl font-display font-black uppercase tracking-tight">Development Protection Hub</h3>
-                      <p className="text-[11px] font-bold uppercase text-white/60 tracking-[0.2em] mt-1">Master Admin Control Gateway</p>
+                      <p className="text-[11px] font-bold uppercase text-white/60 tracking-[0.2em] mt-1">Institutional Change Control Gateway</p>
                    </div>
                 </div>
                 <div className="relative z-10 flex flex-col items-end">

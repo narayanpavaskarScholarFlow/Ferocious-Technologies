@@ -3,25 +3,24 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings, Customer, JobWork } from '@/lib/types';
+import { Order, BillingRecord, WorkLogEntry, Machine, SystemUser, UISettings, Customer, JobWork, PermissionLevel } from '@/lib/types';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { 
   Search, 
   Plus, 
+  Archive, 
   Edit2, 
   TrendingUp, 
   Filter, 
+  User, 
   Receipt, 
   Cpu, 
   DollarSign, 
   ChevronRight, 
   Info, 
   Link2, 
-  Archive, 
-  CalendarDays, 
-  User,
   MoreVertical,
   Eye,
   Printer,
@@ -73,6 +72,7 @@ interface ShopFloorOrdersProps {
   uiSettings?: UISettings;
   customers?: Customer[];
   jobWorks?: JobWork[];
+  permissions: Record<string, PermissionLevel>;
 }
 
 export function ShopFloorOrders({ 
@@ -86,7 +86,8 @@ export function ShopFloorOrders({
   users = [],
   uiSettings,
   customers = [],
-  jobWorks = []
+  jobWorks = [],
+  permissions
 }: ShopFloorOrdersProps) {
   const db = useFirestore();
   const { toast } = useToast();
@@ -102,6 +103,9 @@ export function ShopFloorOrders({
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<Order | null>(null);
   const [printOrderId, setPrintOrderId] = useState<string | null>(null);
+
+  const canInitialize = useMemo(() => permissions['orders-initialize'] === 'full' || permissions['orders-initialize'] === 'edit', [permissions]);
+  const isLedgerReadOnly = permissions['orders-ledger'] === 'read';
 
   useEffect(() => {
     setSearchTerm(initialSearch);
@@ -155,7 +159,6 @@ export function ShopFloorOrders({
   };
 
   const handleVerifyPassword = () => {
-    // Basic verification for demo - in production this would use Firebase Auth re-auth
     if (passwordAttempt === 'admin123') {
       setDeleteStep(3);
     } else {
@@ -170,7 +173,6 @@ export function ShopFloorOrders({
   const handleFinalDelete = () => {
     if (!recordToDelete) return;
 
-    // FIDELITY CHECK: Block deletion if production has started
     if (recordToDelete.progress && recordToDelete.progress > 0) {
       toast({
         variant: "destructive",
@@ -181,10 +183,8 @@ export function ShopFloorOrders({
       return;
     }
 
-    // 1. Purge Order Node
     deleteDocumentNonBlocking(doc(db, 'orders', recordToDelete.id));
 
-    // 2. Synchronize Relationship: Find and unlock the source Job Work node
     const linkedJW = (jobWorks || []).find(jw => jw.orderId === recordToDelete.id || jw.quotationNumber === recordToDelete.quotationId);
     if (linkedJW) {
       updateDocumentNonBlocking(doc(db, 'job_work', linkedJW.id), {
@@ -227,11 +227,7 @@ export function ShopFloorOrders({
     <Card className="p-6 bg-white border-slate-200 rounded-3xl shadow-sm space-y-6">
       <div className="flex justify-between items-start">
         <div className="flex flex-col">
-          <span 
-            className="text-lg font-display font-black text-primary"
-          >
-            #{order.id}
-          </span>
+          <span className="text-lg font-display font-black text-primary">#{order.id}</span>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{order.typeOfWork || 'GENERAL'}</span>
         </div>
         <Badge className={cn("px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest border", getStatusStyles(order.status))}>
@@ -270,103 +266,16 @@ export function ShopFloorOrders({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
               <DropdownMenuItem onSelect={() => handleViewClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Work Order</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => handleEditClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>
+              {!isLedgerReadOnly && <DropdownMenuItem onSelect={() => handleEditClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => handlePrintClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-3.5 w-3.5" /> Print Work Order</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => handleDeleteClick(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>
+              {!isLedgerReadOnly && <DropdownMenuItem onSelect={() => handleDeleteClick(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
     </Card>
   );
-
-  const WorkOrderPrintTemplate = ({ order }: { order: Order }) => {
-    if (!uiSettings) return null;
-    return (
-      <div id={`print-wo-${order.id}`} className="bg-white text-black p-10 space-y-10 font-sans print-matrix" style={{ width: '210mm', minHeight: '297mm' }}>
-        <div className="flex justify-between items-start border-b-2 border-slate-900 pb-8">
-           <div className="flex gap-8">
-              {uiSettings.brandLogo && <img src={uiSettings.brandLogo} alt="" className="w-24 h-24 object-contain" />}
-              <div className="space-y-1">
-                 <h1 className="text-xl font-black uppercase leading-none">{uiSettings.erpCompanyName}</h1>
-                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{uiSettings.erpTagline}</p>
-                 <p className="text-[10px] text-slate-600 uppercase max-w-sm mt-2">{uiSettings.erpAddress}</p>
-              </div>
-           </div>
-           <div className="text-right space-y-2">
-              <h2 className="text-2xl font-black uppercase text-[#001F3D]">Work Order</h2>
-              <div className="text-[11px] font-bold uppercase">
-                 <p><span className="text-slate-400">Node ID:</span> {order.id}</p>
-                 <p><span className="text-slate-400">Sync Date:</span> {new Date().toLocaleDateString('en-GB')}</p>
-              </div>
-           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-10">
-           <div className="space-y-4">
-              <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Customer / Account Details</h3>
-              <p className="text-sm font-black uppercase text-[#001F3D]">{order.customer}</p>
-              <p className="text-[10px] font-bold text-slate-500 uppercase">PO Ref: {order.poNumber || 'NA'}</p>
-           </div>
-           <div className="space-y-4">
-              <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Operational Timeline</h3>
-              <div className="grid grid-cols-2 gap-4 text-[10px] font-bold uppercase">
-                 <div><span className="text-slate-400 block text-[7px] mb-0.5">Start Date</span>{order.startDate}</div>
-                 <div><span className="text-slate-400 block text-[7px] mb-0.5">Promise Date</span>{order.endDate}</div>
-              </div>
-           </div>
-        </div>
-
-        <div className="space-y-4">
-           <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Technical Yield Matrix</h3>
-           <div className="border border-slate-200">
-              <Table>
-                 <TableHeader className="bg-slate-50">
-                    <TableRow>
-                       <TableHead className="py-3 px-4 text-[8px] font-black text-[#001F3D]">Identity Protocol</TableHead>
-                       <TableHead className="text-center text-[8px] font-black text-[#001F3D]">Qty</TableHead>
-                       <TableHead className="text-center text-[8px] font-black text-[#001F3D]">UOM</TableHead>
-                    </TableRow>
-                 </TableHeader>
-                 <TableBody>
-                    {order.items?.map((item, idx) => (
-                      <TableRow key={idx}>
-                         <TableCell className="py-4 px-6 text-[10px] font-bold uppercase text-[#001F3D]">{item.description}</TableCell>
-                         <TableCell className="text-center font-black text-[11px]">{item.qty}</TableCell>
-                         <TableCell className="text-center font-bold text-slate-400 uppercase text-[9px]">{item.unit}</TableCell>
-                      </TableRow>
-                    ))}
-                 </TableBody>
-              </Table>
-           </div>
-        </div>
-
-        {order.routing && order.routing.length > 0 && (
-          <div className="space-y-4">
-             <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Routing & Sequence Planning</h3>
-             <div className="grid grid-cols-1 gap-2">
-                {order.routing.map((op, idx) => (
-                  <div key={idx} className="flex justify-between items-center py-2 px-4 bg-slate-50 border border-slate-100">
-                     <span className="text-[10px] font-black uppercase text-[#001F3D]">{idx + 1}. {op.name}</span>
-                     <span className="text-[9px] font-bold text-slate-400 uppercase">{op.responsiblePersonName || 'Unassigned'}</span>
-                  </div>
-                ))}
-             </div>
-          </div>
-        )}
-
-        <div className="mt-auto pt-20 flex justify-end">
-           <div className="w-48 text-center space-y-8">
-              {uiSettings.signatorySignature && <img src={uiSettings.signatorySignature} className="h-12 mx-auto" alt="" />}
-              <div className="border-t border-slate-900 pt-1">
-                 <p className="text-[9px] font-black uppercase">Authorized Signatory</p>
-              </div>
-           </div>
-        </div>
-      </div>
-    );
-  };
 
   return (
     <div className="flex flex-col gap-6 md:gap-10 animate-in fade-in duration-1000">
@@ -381,13 +290,15 @@ export function ShopFloorOrders({
           />
         </div>
         
-        <Button 
-          className="w-full sm:w-auto h-12 px-8 gap-3 bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[10px] tracking-widest shadow-2xl shadow-primary/20 rounded-2xl transition-all"
-          onClick={() => onNavigateToOrderDetails?.(null)}
-        >
-          <Plus className="h-4 w-4" />
-          Initialize Order
-        </Button>
+        {canInitialize && (
+          <Button 
+            className="w-full sm:w-auto h-12 px-8 gap-3 bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[10px] tracking-widest shadow-2xl shadow-primary/20 rounded-2xl transition-all"
+            onClick={() => onNavigateToOrderDetails?.(null)}
+          >
+            <Plus className="h-4 w-4" />
+            Initialize Order
+          </Button>
+        )}
       </div>
 
       {isMobile ? (
@@ -470,10 +381,10 @@ export function ShopFloorOrders({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                           <DropdownMenuItem onSelect={() => handleViewClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-3.5 w-3.5" /> View Work Order</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleEditClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>
+                          {!isLedgerReadOnly && <DropdownMenuItem onSelect={() => handleEditClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-3.5 w-3.5" /> Edit Work Order</DropdownMenuItem>}
                           <DropdownMenuItem onSelect={() => handlePrintClick(order.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-3.5 w-3.5" /> Print Work Order</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => handleDeleteClick(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>
+                          {!isLedgerReadOnly && <DropdownMenuItem onSelect={() => handleDeleteClick(order)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /> Delete Work Order</DropdownMenuItem>}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -505,25 +416,6 @@ export function ShopFloorOrders({
                 onSave={() => {}} 
               />
            </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* PRINT DIALOG */}
-      <Dialog open={!!printOrderId} onOpenChange={(open) => !open && setPrintOrderId(null)}>
-        <DialogContent className="max-w-4xl bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden flex flex-col max-h-[90vh]">
-          <DialogHeader className="p-8 bg-slate-900 text-white flex flex-row items-center justify-between shrink-0 no-print rounded-none">
-            <div className="flex items-center gap-4">
-              <Printer className="h-6 w-6 text-primary" />
-              <DialogTitle className="text-xl font-display font-black uppercase">Work Order Print Preview</DialogTitle>
-            </div>
-            <div className="flex gap-4">
-              <Button onClick={() => window.print()} className="bg-primary text-slate-900 rounded-none h-10 px-8 font-black uppercase text-[10px]">Print Matrix</Button>
-              <Button variant="ghost" onClick={() => setPrintOrderId(null)} className="text-white rounded-none"><X className="h-4 w-4" /></Button>
-            </div>
-          </DialogHeader>
-          <ScrollArea className="flex-1 bg-slate-100 p-10 flex justify-center">
-            {printOrderId && <WorkOrderPrintTemplate order={orders.find(o => o.id === printOrderId)!} />}
-          </ScrollArea>
         </DialogContent>
       </Dialog>
 

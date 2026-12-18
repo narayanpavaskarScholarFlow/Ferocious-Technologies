@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { PermissionLevel } from "./types"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -24,3 +25,5 @@ export function formatDocNumber(prefix: string, serial: number, length: number, 
   const serialStr = serial.toString().padStart(length, '0');
   return `${fy}-${prefix}-${serialStr}`;
 }
+
+export const PERMISSION_ORDER: PermissionLevel[] = ['none', 'read', 'edit', 'full'];

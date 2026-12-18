@@ -374,8 +374,13 @@ export function ProfileSettings({
 
   const matrixCategories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
 
+  const filteredNodes = ACCESS_NODES.filter(n => 
+    n.label.toLowerCase().includes(pageSearch.toLowerCase()) || 
+    n.id.toLowerCase().includes(pageSearch.toLowerCase())
+  );
+
   return (
-    <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body">
+    <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body overflow-x-hidden">
       <header className="flex flex-col md:flex-row justify-between items-center gap-6">
         <div>
           <div className="flex items-center gap-3 text-primary font-bold text-[9px] uppercase tracking-[0.3em]">
@@ -581,7 +586,7 @@ export function ProfileSettings({
                  <div className="flex items-center gap-4">
                     <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
                     <div className="overflow-hidden">
-                       <h3 className="text-xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
+                       <h3 className="text-xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p>
                     </div>
                  </div>

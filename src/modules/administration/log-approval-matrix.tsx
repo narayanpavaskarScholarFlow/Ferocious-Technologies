@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo } from 'react';
@@ -36,12 +37,13 @@ export function LogApprovalMatrix({ logs, users, currentUser }: LogApprovalMatri
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
 
+  // Stable Identity Resolution
   const currentUserData = useMemo(() => {
-    return users.find(u => u.name === currentUser || u.email === currentUser);
+    return users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser);
   }, [users, currentUser]);
 
   const isHRAdmin = useMemo(() => {
-    return currentUser === 'Master Admin' || currentUserData?.role === 'HR' || currentUserData?.role === 'HR Manager';
+    return currentUser === 'admin-master-node' || currentUser === 'Master Admin' || currentUserData?.role === 'HR' || currentUserData?.role === 'HR Manager';
   }, [currentUser, currentUserData]);
 
   const submittedLogs = useMemo(() => {
@@ -58,14 +60,14 @@ export function LogApprovalMatrix({ logs, users, currentUser }: LogApprovalMatri
 
       // Reporting managers see only their subordinates' logs
       const operatorUser = users.find(u => u.id === l.operatorId || u.name === l.operator);
-      return operatorUser?.reportingManager === currentUser;
+      return operatorUser?.reportingManager === currentUserData?.name || operatorUser?.reportingManager === currentUser;
     });
-  }, [logs, searchTerm, currentUser, users, isHRAdmin]);
+  }, [logs, searchTerm, currentUser, currentUserData, users, isHRAdmin]);
 
   const handleApprove = (log: WorkLogEntry) => {
     updateDocumentNonBlocking(doc(db, 'work_logs', log.id), {
       status: 'Approved',
-      approvedBy: currentUser || 'Manager',
+      approvedBy: currentUserData?.name || currentUser || 'Manager',
       approvedAt: new Date().toISOString()
     });
 
@@ -138,7 +140,7 @@ export function LogApprovalMatrix({ logs, users, currentUser }: LogApprovalMatri
                   </div>
                 </TableCell>
                 <TableCell>
-                  <span className="text-xl font-display font-bold text-[#001F3D]">{log.duration}</span>
+                  <span className="text-xl font-display font-black text-[#001F3D]">{log.duration}</span>
                 </TableCell>
                 <TableCell>
                    {log.isOT ? (

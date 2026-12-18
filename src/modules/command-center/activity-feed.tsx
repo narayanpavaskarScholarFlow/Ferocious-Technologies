@@ -75,9 +75,12 @@ interface ActivityFeedProps {
 type RangeType = 'Today' | 'Week' | 'Month' | 'Quarter' | 'Year';
 
 export function ActivityFeed({ orders, reports, assignments, users, logs, leaves, currentUser }: ActivityFeedProps) {
-  const [selectedUserId, setSelectedUserId] = useState<string>(
-    users.find(u => u.name === currentUser || u.email === currentUser)?.id || users[0]?.id || ''
-  );
+  // Robust identity resolution for simulation sessions and real Auth UIDs
+  const initialUserId = useMemo(() => {
+    return users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser)?.id || users[0]?.id || '';
+  }, [users, currentUser]);
+
+  const [selectedUserId, setSelectedUserId] = useState<string>(initialUserId);
   const [dateRange, setDateRange] = useState<RangeType>('Month');
 
   const selectedUser = useMemo(() => users.find(u => u.id === selectedUserId), [users, selectedUserId]);
@@ -135,7 +138,7 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                   <SelectValue placeholder="Select Employee..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl shadow-2xl">
-                  {users.map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase py-3">{u.name} ({u.role})</SelectItem>)}
+                  {users.filter(u => u.name).map(u => <SelectItem key={u.id} value={u.id} className="text-[10px] font-bold uppercase py-3">{u.name} ({u.role})</SelectItem>)}
                 </SelectContent>
               </Select>
            </div>
@@ -201,7 +204,7 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                         const userLogs = logs.filter(l => l.workOrderId === order.id && l.operatorId === selectedUserId);
                         const userHours = userLogs.reduce((acc, l) => acc + (parseFloat(l.duration) || 0), 0);
                         return (
-                          <TableRow key={order.id} className="h-20 border-slate-50 hover:bg-slate-50/50 group">
+                          <TableRow key={order.id} className="h-20 border-slate-50 hover:bg-slate-50/30 group">
                             <TableCell className="px-8"><span className="font-display font-bold text-primary">#{order.id}</span></TableCell>
                             <TableCell><span className="text-xs font-bold text-slate-700 uppercase tracking-tight">{order.customer}</span></TableCell>
                             <TableCell className="text-center"><span className="text-sm font-display font-bold text-[#001F3D]">{userHours.toFixed(1)}h</span></TableCell>
@@ -232,7 +235,7 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                     </TableHeader>
                     <TableBody>
                       {filteredData.logs.map(log => (
-                        <TableRow key={log.id} className="h-20 border-slate-50 hover:bg-slate-50/50">
+                        <TableRow key={log.id} className="h-20 border-slate-50 hover:bg-slate-50/30">
                           <TableCell className="px-8 font-code text-[10px] font-bold text-slate-400">{log.date}</TableCell>
                           <TableCell><Badge variant="outline" className="border-primary/20 text-primary font-bold">#{log.workOrderId}</Badge></TableCell>
                           <TableCell><span className="text-[10px] font-bold text-slate-600 uppercase">{log.resourceName}</span></TableCell>

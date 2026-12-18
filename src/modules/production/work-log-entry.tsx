@@ -68,19 +68,30 @@ export function WorkLogEntry({ logs, onAddLog, onDeleteLog, machines, users, ord
   const [activityType, setActivityType] = useState('Production');
   const [duration, setDuration] = useState('');
   const [description, setDescription] = useState('');
-  const [operator, setOperator] = useState(currentUser || '');
   const [editingLogId, setEditingLogId] = useState<string | null>(null);
 
-  const currentUserData = useMemo(() => users.find(u => u.name === currentUser || u.email === currentUser), [users, currentUser]);
+  // Stable Identity Resolution
+  const currentUserData = useMemo(() => {
+    return users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser);
+  }, [users, currentUser]);
+
+  const [operator, setOperator] = useState(currentUserData?.name || currentUser || '');
+
+  useEffect(() => {
+    if (currentUserData?.name && !operator) {
+      setOperator(currentUserData.name);
+    }
+  }, [currentUserData, operator]);
+
   const isReportingManager = useMemo(() => currentUser ? users.some(u => u.reportingManager === currentUser) : false, [users, currentUser]);
-  const isAuthorizedToApprove = currentUser === 'Master Admin' || isReportingManager;
+  const isAuthorizedToApprove = currentUser === 'Master Admin' || currentUser === 'admin-master-node' || isReportingManager;
 
   const dailyStats = useMemo(() => {
     const formattedTargetDate = new Date(selectedDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const dayLogs = logs.filter(l => l.date === formattedTargetDate && l.operator === operator);
+    const dayLogs = logs.filter(l => l.date === formattedTargetDate && (l.operatorId === currentUser || l.operator === operator));
     const totalHours = dayLogs.reduce((acc, curr) => acc + (parseFloat(curr.duration) || 0), 0);
     return { totalHours, dayLogs, isSubmitted: dayLogs.some(l => l.status === 'Submitted') };
-  }, [logs, selectedDate, operator]);
+  }, [logs, selectedDate, operator, currentUser]);
 
   const handleSaveLog = () => {
     if (!selectedResourceId || !selectedOrderId || !duration) { toast({ variant: "destructive", title: "Protocol Interrupted" }); return; }
@@ -90,7 +101,7 @@ export function WorkLogEntry({ logs, onAddLog, onDeleteLog, machines, users, ord
       resourceId: selectedResourceId,
       resourceName: resource ? resource.name : `Resource ${selectedResourceId}`,
       operator: operator || 'System User',
-      operatorId: currentUserData?.id || '',
+      operatorId: currentUserData?.id || currentUser || '',
       date: new Date(selectedDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
       shift: 'Morning', type: activityType as any, duration: `${duration}h`, activity: description || 'Routine operation', workOrderId: selectedOrderId, status: 'Draft'
     };
@@ -150,14 +161,14 @@ export function WorkLogEntry({ logs, onAddLog, onDeleteLog, machines, users, ord
                    <Label className="text-[10px] font-bold uppercase text-slate-500">Work Order Thread</Label>
                    <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
                       <SelectTrigger className="h-14 bg-slate-50 border-none rounded-xl font-bold uppercase shadow-inner"><SelectValue placeholder="Identify WO..." /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{orders.map(o => <SelectItem key={o.id} value={o.id} className="text-[10px] font-bold uppercase">WO #{o.id} - {o.customer}</SelectItem>)}</SelectContent>
+                      <SelectContent className="rounded-xl">{orders.filter(o => o.id).map(o => <SelectItem key={o.id} value={o.id} className="text-[10px] font-bold uppercase py-4">WO #{o.id} - {o.customer}</SelectItem>)}</SelectContent>
                    </Select>
                 </div>
                 <div className="space-y-2">
                    <Label className="text-[10px] font-bold uppercase text-slate-500">Resource Node</Label>
                    <Select value={selectedResourceId} onValueChange={setSelectedResource}>
                       <SelectTrigger className="h-14 bg-slate-50 border-none rounded-xl font-bold uppercase shadow-inner"><SelectValue placeholder="Identify Asset..." /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{machines.map(m => <SelectItem key={m.id} value={m.id} className="text-[10px] font-bold uppercase">{m.name}</SelectItem>)}</SelectContent>
+                      <SelectContent className="rounded-xl">{machines.filter(m => m.id).map(m => <SelectItem key={m.id} value={m.id} className="text-[10px] font-bold uppercase py-4">{m.name}</SelectItem>)}</SelectContent>
                    </Select>
                 </div>
                 <div className="space-y-2"><Label className="text-[10px] font-bold uppercase text-slate-500">Duration (h)</Label><Input placeholder="0.0" className="h-14 bg-slate-50 border-none text-center font-display font-bold text-xl rounded-xl shadow-inner" value={duration} onChange={(e)=>setDuration(e.target.value)} /></div>
@@ -169,7 +180,7 @@ export function WorkLogEntry({ logs, onAddLog, onDeleteLog, machines, users, ord
         <TabsContent value="ledger" className="m-0 px-4 space-y-6">
            {isMobile ? (
              <div className="grid grid-cols-1 gap-6">
-                {logs.filter(l => l.operator === operator).map(log => <LogCard key={log.id} log={log} />)}
+                {logs.filter(l => l.operatorId === currentUser || l.operator === operator).map(log => <LogCard key={log.id} log={log} />)}
              </div>
            ) : (
              <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-2xl">
@@ -177,7 +188,7 @@ export function WorkLogEntry({ logs, onAddLog, onDeleteLog, machines, users, ord
                    <TableHeader className="bg-slate-50/50">
                       <TableRow><TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Date</TableHead><TableHead className="text-[10px] font-bold uppercase">WO</TableHead><TableHead className="text-[10px] font-bold uppercase">Resource</TableHead><TableHead className="text-center text-[10px] font-bold uppercase">Hours</TableHead></TableRow>
                    </TableHeader>
-                   <TableBody>{logs.map(l => (
+                   <TableBody>{logs.filter(l => l.operatorId === currentUser || l.operator === operator).map(l => (
                      <TableRow key={l.id} className="h-20 border-slate-50 hover:bg-slate-50/30">
                         <TableCell className="px-8 font-bold text-[10px] text-slate-400">{l.date}</TableCell>
                         <TableCell className="font-bold text-primary uppercase">#{l.workOrderId}</TableCell>

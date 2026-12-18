@@ -38,7 +38,6 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [resetEmail, setResetEmail] = useState('');
 
   const handleLogin = () => {
     if (!username.trim() || !password.trim()) {
@@ -59,12 +58,12 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
       const isUserMatch = foundUser && (foundUser.password === password || (!foundUser.password && password === 'user123'));
 
       if (isMasterAdmin || isSuperMasterAdmin || isUserMatch) {
-        // Resolve Identity Name
-        let identityName = 'Master Admin';
-        if (isSuperMasterAdmin) identityName = 'Super Master Admin';
-        if (foundUser) identityName = foundUser.name;
+        // Resolve Identity Identifier (Stable ID preferred over Display Name)
+        let identityToken = 'admin-master-node';
+        if (isSuperMasterAdmin) identityToken = 'admin-master-node';
+        if (foundUser) identityToken = foundUser.id;
         
-        onLogin(identityName);
+        onLogin(identityToken);
       } else {
         toast({ variant: "destructive", title: "Authentication Failed", description: "Identity check rejected." });
       }

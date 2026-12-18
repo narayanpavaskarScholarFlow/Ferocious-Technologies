@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -164,7 +165,7 @@ const DOCUMENT_NUMBERING_TYPES = [
   { id: 'proforma', label: 'Proforma Invoice', prefix: 'PFI' },
   { id: 'delivery_challan', label: 'Delivery Challan', prefix: 'DC' },
   { id: 'purchase_order', label: 'Purchase Order', prefix: 'PO' },
-  { id: 'sale_order', label: 'Sales Order', prefix: 'SO' },
+  { id: 'sale_order', label: 'Sale Order', prefix: 'SO' },
   { id: 'order', label: 'Work Order', prefix: 'WO' },
   { id: 'purchase_invoice', label: 'Purchase Invoice', prefix: 'PI' },
   { id: 'credit_note', label: 'Credit Note', prefix: 'CN' },
@@ -217,6 +218,8 @@ export function ProfileSettings({
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('profile');
   const [showPassword, setShowPassword] = useState(false);
+  const [pageSearch, setPageSearch] = useState('');
+
   const [localUI, setLocalUI] = useState<UISettings>(uiSettings);
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string | null>(null);
   const [selectedMatrixModuleId, setSelectedMatrixModuleId] = useState<string | null>(null);
@@ -241,9 +244,15 @@ export function ProfileSettings({
   const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
   const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
 
-  const isMasterAdmin = currentUser?.toLowerCase() === 'master admin';
-  const isSuperAdmin = currentUser?.toLowerCase() === 'super master admin' || currentUserData?.role === 'Super Master Admin';
-  const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.name?.toLowerCase() === 'master admin' || u.username === 'admin'), [users]);
+  const isMasterAdmin = useMemo(() => {
+    return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin';
+  }, [currentUser, currentUserData]);
+
+  const isSuperAdmin = useMemo(() => {
+     return currentUser?.toLowerCase() === 'super master admin' || currentUserData?.role === 'Super Master Admin';
+  }, [currentUser, currentUserData]);
+
+  const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
   const currentFY = useMemo(() => getFinancialYear(), []);
 
   useEffect(() => {
@@ -393,13 +402,13 @@ export function ProfileSettings({
             onClick={() => updateLocalUIField('theme', 'light')}
             className={cn("flex-1 md:flex-none h-10 px-4 rounded-xl font-bold uppercase text-[8px] tracking-widest flex items-center justify-center gap-2 transition-all", localUI.theme === 'light' ? "bg-white text-primary shadow-md" : "text-slate-400")}
           >
-            <Sun className="h-3 w-3" /> LIGHT
+            <Sun className="h-3 3" /> LIGHT
           </button>
           <button 
             onClick={() => updateLocalUIField('theme', 'dark')}
             className={cn("flex-1 md:flex-none h-10 px-4 rounded-xl font-bold uppercase text-[8px] tracking-widest flex items-center justify-center gap-2 transition-all", localUI.theme === 'dark' ? "bg-primary text-card shadow-md" : "text-slate-400")}
           >
-            <Moon className="h-3 w-3" /> DARK
+            <Moon className="h-3 3" /> DARK
           </button>
         </div>
       </header>
@@ -449,8 +458,8 @@ export function ProfileSettings({
                      </label>
                    </div>
                    <div>
-                     <h3 className="text-xl md:text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase">{personalInfo.firstName ? `${personalInfo.firstName} ${personalInfo.lastName}` : 'Master Admin'}</h3>
-                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">{currentUserData?.role || 'Master Admin'} • {currentUserData?.dept || 'Admin'} • ID: {currentUserData?.id || 'admin-master-node'}</p>
+                     <h3 className="text-xl md:text-2xl font-display font-bold text-[#001F3D] dark:text-white uppercase">{personalInfo.firstName ? `${personalInfo.firstName} ${personalInfo.lastName}` : (currentUserData?.name || 'Identity Node')}</h3>
+                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">{currentUserData?.role || 'User'} • {currentUserData?.dept || 'General'} • ID: {currentUserData?.id || currentUser}</p>
                    </div>
                  </div>
 
@@ -888,51 +897,6 @@ export function ProfileSettings({
           </>
         )}
       </Tabs>
-
-      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
-        <DialogContent className="max-w-3xl bg-white border-none shadow-2xl rounded-[2.5rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
-          <DialogHeader className="p-8 bg-[#001F3D] text-white flex flex-row items-center gap-6 shrink-0 rounded-none">
-            <ShieldCheck className="h-12 w-12 text-primary" />
-            <div>
-              <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Access Change Review</DialogTitle>
-              <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Verification Required for Institutional Commit</DialogDescription>
-            </div>
-          </DialogHeader>
-          <ScrollArea className="flex-1">
-            <div className="p-10 space-y-10">
-              <div className="flex items-center gap-4 bg-slate-50 p-6 rounded-2xl border border-slate-100">
-                <User className="h-10 w-10 text-slate-400" />
-                <div>
-                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Target Identity</p>
-                  <h4 className="text-xl font-display font-black text-[#001F3D] uppercase">{users.find(u => u.id === selectedMatrixUserId)?.name}</h4>
-                </div>
-              </div>
-              <div className="space-y-6">
-                 <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-2">Active Delta Summary</h4>
-                 {[...ACCESS_NODES, ...Object.values(STAGE2_TABS).flat()].map(node => {
-                    const prev = users.find(u => u.id === selectedMatrixUserId)?.permissions?.[node.id] || 'none';
-                    const next = matrixPermissions[node.id] || 'none';
-                    if (prev === next) return null;
-                    return (
-                      <div key={node.id} className="flex justify-between items-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
-                         <span className="text-[11px] font-black uppercase text-slate-700">{node.label}</span>
-                         <div className="flex items-center gap-4">
-                            <Badge variant="outline" className="text-[8px] uppercase">{prev}</Badge>
-                            <ChevronRight className="h-3 w-3 text-slate-300" />
-                            <Badge className="bg-primary text-white border-none text-[8px] uppercase">{next}</Badge>
-                         </div>
-                      </div>
-                    );
-                 })}
-              </div>
-            </div>
-          </ScrollArea>
-          <DialogFooter className="p-8 bg-slate-50 border-t flex justify-end gap-4 rounded-none">
-            <Button variant="ghost" className="rounded-xl h-12 px-8 font-black uppercase text-[10px]" onClick={() => setIsConfirmOpen(false)}>Abort Protocol</Button>
-            <Button className="bg-[#001F3D] text-white rounded-xl h-12 px-12 font-black uppercase text-[10px] shadow-xl" onClick={handleSaveMatrix}>Authorize & Commit</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

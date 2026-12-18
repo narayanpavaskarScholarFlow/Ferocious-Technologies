@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -72,6 +73,7 @@ import {
   useFirestore, 
   useCollection, 
   useMemoFirebase,
+  useUser,
   setDocumentNonBlocking,
   deleteDocumentNonBlocking,
   FirebaseClientProvider
@@ -143,6 +145,7 @@ const VIEW_CONFIG: Record<ViewType | string, ViewMetadata> = {
 
 function IndustrialERPInternal() {
   const db = useFirestore();
+  const { user } = useUser();
   const isMobile = useIsMobile();
   const [mounted, setMounted] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -190,18 +193,35 @@ function IndustrialERPInternal() {
   const { data: jobWorks } = useCollection<JobWork>(jobWorksQuery);
 
   const currentUserData = useMemo(() => {
-    if (!currentUser || !usersData) return null;
+    if (!currentUser && !user) return null;
+    const allUsers = usersData || [];
     
-    // MASTER IDENTITY RESOLUTION
-    if (currentUser.toLowerCase() === 'master admin' || currentUser.toLowerCase() === 'super master admin') {
-      const masterNode = usersData.find(u => u.id === 'admin-master-node');
+    // 1. PRIMARY IDENTITY RESOLUTION (Auth UID)
+    if (user?.uid) {
+      const match = allUsers.find(u => u.id === user.uid);
+      if (match) return match;
+    }
+
+    // 2. STABLE ID RESOLUTION (Simulation Token)
+    if (currentUser) {
+      const match = allUsers.find(u => u.id === currentUser);
+      if (match) return match;
+    }
+
+    // 3. MASTER IDENTITY RESOLUTION
+    if (currentUser?.toLowerCase() === 'master admin' || currentUser?.toLowerCase() === 'super master admin' || currentUser === 'admin-master-node') {
+      const masterNode = allUsers.find(u => u.id === 'admin-master-node');
       if (masterNode) return masterNode;
     }
 
-    const found = usersData.find(u => u.name === currentUser || u.email === currentUser);
-    
-    // FALLBACK NODE
-    if (!found && (currentUser.toLowerCase() === 'master admin' || currentUser.toLowerCase() === 'super master admin')) {
+    // 4. LEGACY MAPPING (Backward Compatibility for name/email based sessions)
+    if (currentUser) {
+      const match = allUsers.find(u => u.name === currentUser || u.email === currentUser || u.username === currentUser);
+      if (match) return match;
+    }
+
+    // FALLBACK FOR MASTER ADMIN
+    if (currentUser?.toLowerCase() === 'master admin' || currentUser?.toLowerCase() === 'super master admin') {
       return {
         id: 'admin-master-node',
         name: 'Master Admin',
@@ -212,20 +232,20 @@ function IndustrialERPInternal() {
       } as SystemUser;
     }
     
-    return found || null;
-  }, [currentUser, usersData]);
+    return null;
+  }, [user, currentUser, usersData]);
 
   const addAuditEntry = useCallback((action: string, details: string) => {
     const entryId = `AUDIT-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
     const entry: AuditLog = {
       id: entryId,
       timestamp: new Date().toISOString(),
-      user: currentUser || 'System',
+      user: currentUserData?.name || currentUser || 'System',
       action,
       details
     };
     setDocumentNonBlocking(doc(db, 'audit_logs', entryId), entry, { merge: true });
-  }, [db, currentUser]);
+  }, [db, currentUserData, currentUser]);
 
   const isSuperAdmin = useMemo(() => {
     return currentUserData?.role === 'Super Master Admin' || currentUser?.toLowerCase() === 'super master admin';
@@ -418,7 +438,7 @@ function IndustrialERPInternal() {
 
           <div className="flex items-center gap-3 md:gap-6">
              <div className="text-right hidden sm:block">
-                <p className="text-[11px] font-bold text-slate-900 dark:text-white leading-none">{currentUser}</p>
+                <p className="text-[11px] font-bold text-slate-900 dark:text-white leading-none">{currentUserData?.name || currentUser}</p>
                 <p className="text-[9px] text-slate-400 font-bold uppercase mt-1">{currentUserData?.role || 'Personnel'}</p>
              </div>
              <DropdownMenu>
@@ -444,15 +464,15 @@ function IndustrialERPInternal() {
                 {currentView === 'overview' && <ShopFloorOverview orders={orders || []} reports={reports || []} logs={logs || []} machines={machines || []} inventory={inventory || []} billing={billing || []} permissions={effectivePermissions} isMasterAdmin={isMasterAdmin} />}
                 {currentView === 'analytics' && <AnalyticsDashboard orders={orders || []} billing={billing || []} reports={reports || []} logs={logs || []} machines={machines || []} users={usersData || []} />}
                 {currentView === 'sqcdp' && <ShopFloorSQCDP orders={orders || []} reports={reports || []} logs={logs || []} users={usersData || []} assignments={assignments || []} />}
-                {currentView === 'activity' && <ActivityFeed orders={orders || []} billing={billing || []} reports={reports || []} assignments={assignments || []} users={usersData || []} logs={logs || []} leaves={leaves || []} currentUser={currentUser} />}
+                {currentView === 'activity' && <ActivityFeed orders={orders || []} billing={billing || []} reports={reports || []} assignments={assignments || []} users={usersData || []} logs={logs || []} leaves={leaves || []} currentUser={currentUserData?.id || currentUser} />}
                 {currentView === 'institutional-intelligence' && <InstitutionalIntelligence records={billing || []} customers={customers || []} orders={orders || []} logs={logs || []} />}
-                {currentView === 'operational-quick-links' && <OperationalQuickLinks currentUser={currentUser} customers={customers || []} vendors={vendors || []} records={billing || []} orders={orders || []} users={usersData || []} inventory={inventory || []} products={products || []} permissions={effectivePermissions} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} onNavigateToWorkOrder={handleNavigateToWorkOrder} jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} />}
-                {currentView === 'customer-master' && <CustomerOrders customers={customers || []} vendors={vendors || []} billing={billing || []} orders={orders || []} users={usersData || []} currentUser={currentUser} onSaveCustomer={handleSaveCustomer} onSaveVendor={handleSaveVendor} />}
-                {currentView === 'vendor-master' && <VendorManagement vendors={vendors || []} billing={billing || []} orders={orders || []} machines={machines || []} onSaveVendor={handleSaveVendor} />}
+                {currentView === 'operational-quick-links' && <OperationalQuickLinks currentUser={currentUserData?.id || currentUser} customers={customers || []} vendors={vendors || []} records={billing || []} orders={orders || []} users={usersData || []} inventory={inventory || []} products={products || []} permissions={effectivePermissions} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} onNavigateToWorkOrder={handleNavigateToWorkOrder} jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} />}
+                {currentView === 'customer-master' && <CustomerOrders customers={customers || []} vendors={vendors || []} billing={billing || []} orders={orders || []} users={usersData || []} currentUser={currentUserData?.id || currentUser} onSaveCustomer={handleSaveCustomer} onSaveVendor={handleSaveVendor} />}
+                {currentView === 'vendor-master' && <VendorManagement vendors={vendors || []} billing={billing || []} orders={orders || []} machines={machines || []} onSaveVendor={handleSaveVendor} currentUser={currentUserData?.id || currentUser} />}
                 {currentView === 'product-master' && <ProductRegistry products={products || []} vendors={vendors || []} machines={machines || []} users={usersData || []} onSaveProduct={(p)=>setDocumentNonBlocking(doc(db,'products',p.id),p,{merge:true})} />}
-                {currentView === 'quotation' && <BillingManagement jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="quotation" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
-                {currentView === 'sale-invoice' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="invoice" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
-                {currentView === 'purchase-order' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="purchase_order" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
+                {currentView === 'quotation' && <BillingManagement jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} currentUser={currentUserData?.id || currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="quotation" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
+                {currentView === 'sale-invoice' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUserData?.id || currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="invoice" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
+                {currentView === 'purchase-order' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUserData?.id || currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="purchase_order" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
                 {currentView === 'orders' && <ShopFloorOrders orders={orders || []} billing={billing || []} logs={logs || []} machines={machines || []} initialSearch={orderSearchTerm} onNavigateToOrderDetails={(id) => { setSelectedOrderId(id); handleViewChange('order-details'); }} onNavigateToOperations={(id) => { handleViewChange('operations'); }} users={usersData || []} uiSettings={uiSettings} customers={customers || []} jobWorks={jobWorks || []} permissions={effectivePermissions} />}
                 {currentView === 'order-details' && <OrderDetails readOnly={effectivePermissions['order-details'] === 'read'} orderId={selectedOrderId} prefilledData={prefilledWorkOrder} orders={orders || []} customers={customers || []} staff={usersData || []} billing={billing || []} onBack={() => { handleViewChange('orders'); setPrefilledWorkOrder(null); }} onSave={(o) => { handleSaveOrder(o); setPrefilledWorkOrder(null); }} uiSettings={uiSettings} />}
                 {currentView === 'operations' && <OperationsStatus readOnly={effectivePermissions['operations-status'] === 'read'} uiSettings={uiSettings} initialOrderId={selectedOrderId} orders={orders || []} users={usersData || []} machines={machines || []} currentUserData={currentUserData} />}
@@ -461,14 +481,14 @@ function IndustrialERPInternal() {
                 {currentView === 'quality' && <QualityManagement orders={orders || []} users={usersData || []} vendors={vendors || []} permissions={effectivePermissions} currentUserData={currentUserData} />}
                 {currentView === 'delivery' && <DispatchLedger orders={orders || []} reports={reports || []} billing={billing || []} onSaveOrder={handleSaveOrder} />}
                 {currentView === 'inventory' && <InventoryManagement items={inventory || []} onSaveItem={handleSaveItem} />}
-                {currentView === 'work-log' && <WorkLogEntry logs={logs || []} machines={machines || []} users={usersData || []} orders={orders || []} currentUser={currentUser} onAddLog={(l)=>setDocumentNonBlocking(doc(db, 'work_logs', l.id), l, { merge: true })} onDeleteLog={(id)=>deleteDocumentNonBlocking(doc(db, 'work_logs', id))} />}
+                {currentView === 'work-log' && <WorkLogEntry logs={logs || []} machines={machines || []} users={usersData || []} orders={orders || []} currentUser={currentUserData?.id || currentUser} onAddLog={(l)=>setDocumentNonBlocking(doc(db, 'work_logs', l.id), l, { merge: true })} onDeleteLog={(id)=>deleteDocumentNonBlocking(doc(db, 'work_logs', id))} />}
                 {currentView === 'machine-utilization' && <MachineUtilization machines={machines || []} orders={orders || []} onSaveMachine={(m)=>setDocumentNonBlocking(doc(db, 'machines', m.id), m, { merge: true })} />}
                 {currentView === 'my-portal' && <PersonnelPortal currentUser={currentUserData} assignments={assignments || []} leaves={leaves || []} slips={slips || []} holidays={[]} users={usersData || []} onNavigateToLogs={() => handleViewChange('work-log')} />}
-                {currentView === 'hr' && <HRManagement users={usersData || []} trainings={[]} assignments={assignments || []} onSaveUser={handleSaveUser} onSaveTraining={(t)=>setDocumentNonBlocking(doc(db, 'trainings', t.id), t, { merge: true })} onDeleteTraining={(id)=>deleteDocumentNonBlocking(doc(db, 'trainings', id))} onSaveAssignment={(a)=>setDocumentNonBlocking(doc(db, 'training_assignments', a.id), a, { merge: true })} onDeleteAssignment={(id)=>deleteDocumentNonBlocking(doc(db, 'training_assignments', id))} currentUser={currentUser} />}
+                {currentView === 'hr' && <HRManagement users={usersData || []} trainings={[]} assignments={assignments || []} onSaveUser={handleSaveUser} onSaveTraining={(t)=>setDocumentNonBlocking(doc(db, 'trainings', t.id), t, { merge: true })} onDeleteTraining={(id)=>deleteDocumentNonBlocking(doc(db, 'trainings', id))} onSaveAssignment={(a)=>setDocumentNonBlocking(doc(db, 'training_assignments', a.id), a, { merge: true })} onDeleteAssignment={(id)=>deleteDocumentNonBlocking(doc(db, 'training_assignments', id))} currentUser={currentUserData?.id || currentUser} />}
                 {currentView === 'users' && <UserManagement users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); handleViewChange('user-detail');}} />}
                 {currentView === 'user-detail' && <UserDetailView userId={selectedDetailUserId} users={usersData || []} onBack={() => handleViewChange('users')} onSaveUser={handleSaveUser} onVerifyPortal={(n)=>{ setCurrentUser(n); handleViewChange('my-portal'); }} />}
                 {currentView === 'experience-studio' && <ExperienceStudio currentUser={currentUserData} />}
-                {currentView === 'settings' && <ProfileSettings currentUser={currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); handleViewChange('user-detail');}} auditLogs={auditLogs || []} />}
+                {currentView === 'settings' && <ProfileSettings currentUser={currentUserData?.id || currentUser} users={usersData || []} onSaveUser={handleSaveUser} onDeleteUser={handleDeleteUser} uiSettings={uiSettings} onUpdateUISettings={setUISettings} currentUserData={currentUserData} onNavigateToDetail={(id)=>{setSelectedDetailUserId(id); handleViewChange('user-detail');}} auditLogs={auditLogs || []} />}
                 {currentView === 'smart-quote' && <SmartQuotingAssistant machines={machines || []} />}
                 {currentView === 'strategy-hub' && <LoanProjectHub />}
                 {currentView === 'job-work' && <JobWorkHub jobWorks={jobWorks || []} orders={orders || []} onNavigateToOrder={handleNavigateToWorkOrder} onBack={() => handleViewChange('overview')} initialSelectedId={selectedJobWorkId} />}

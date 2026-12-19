@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -115,6 +116,7 @@ export function ShopFloorOrders({
     return orders.filter(order => {
       const matchesSearch = (order.id || '').includes(searchTerm) || 
                            (order.customer || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           (order.customerCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
                            (order.poNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
       const isTerminal = order.status === 'Delivered';
       return matchesSearch && !isTerminal;
@@ -236,7 +238,7 @@ export function ShopFloorOrders({
       </div>
       
       <div className="space-y-1">
-        <p className="text-[11px] font-bold text-slate-900 uppercase tracking-tight">{order.customer}</p>
+        <p className="text-[11px] font-bold text-slate-900 uppercase tracking-tight">{order.customerCode || order.customer}</p>
         <div className="flex items-center gap-2 text-[9px] text-slate-400 font-bold uppercase">
           <User className="h-3 w-3" /> {order.owner || 'UNSET'}
         </div>
@@ -292,7 +294,7 @@ export function ShopFloorOrders({
         
         {canInitialize && (
           <Button 
-            className="w-full sm:w-auto h-12 px-8 gap-3 bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[10px] tracking-widest shadow-2xl shadow-primary/20 rounded-2xl transition-all"
+            className="w-full sm:w-auto h-12 px-8 gap-3 bg-[#001F3D] hover:bg-black text-white font-bold uppercase text-[10px] tracking-widest shadow-xl shadow-primary/20 rounded-2xl transition-all"
             onClick={() => onNavigateToOrderDetails?.(null)}
           >
             <Plus className="h-4 w-4" />
@@ -342,7 +344,7 @@ export function ShopFloorOrders({
               <TableBody>
                 {filteredOrders.map((order) => (
                   <TableRow key={order.id} className="hover:bg-slate-50/50 h-24 border-slate-50 group transition-colors">
-                    <TableCell className="px-10 font-display font-bold text-lg text-primary">#{order.id}</TableCell>
+                    <TableCell className="px-10 font-display font-bold text-sm text-primary">{order.id}</TableCell>
                     <TableCell className="text-[9px] font-code font-bold text-slate-500 uppercase">{order.startDate}</TableCell>
                     <TableCell className="text-[9px] font-code font-bold text-primary uppercase">{order.endDate}</TableCell>
                     <TableCell className="text-center">
@@ -350,7 +352,7 @@ export function ShopFloorOrders({
                         {order.amountSpent || "₹ 0.00"}
                       </button>
                     </TableCell>
-                    <TableCell className="text-sm font-bold text-[#001F3D] uppercase tracking-tight">{order.customer}</TableCell>
+                    <TableCell className="text-sm font-bold text-[#001F3D] uppercase tracking-tight">{order.customerCode || order.customer}</TableCell>
                     <TableCell className="text-[10px] font-bold text-slate-700 uppercase">{order.projectOwner || 'Not Assigned'}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-[9px] font-bold uppercase px-3 py-1 bg-white border-slate-200 text-slate-500 whitespace-nowrap">

@@ -180,6 +180,8 @@ export interface Order {
   id: string;
   customer: string;
   customerId?: string;
+  customerCode?: string;
+  workTypeCode?: string;
   poNumber?: string;
   poId?: string;
   quotationNumber?: string;
@@ -458,6 +460,7 @@ export interface SQCDPData {
 export interface Customer {
   id: string;
   name: string;
+  shortCode?: string;
   address: string;
   addressLine2?: string;
   landmark?: string;

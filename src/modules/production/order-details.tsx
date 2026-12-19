@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -30,14 +31,15 @@ import {
   BrainCircuit,
   Eye,
   UserCheck,
-  Loader2
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useFirestore, updateDocumentNonBlocking, useFirebase } from '@/firebase';
-import { doc, increment, runTransaction } from 'firebase/firestore';
+import { doc, increment, runTransaction, getDoc } from 'firebase/firestore';
 
 interface OrderDetailsProps {
   orderId: string | null;
@@ -53,17 +55,22 @@ interface OrderDetailsProps {
 }
 
 const WORK_TYPES = [
-  "Mould Manufacturing",
-  "Press Tooling",
-  "Fixture Fabrication",
-  "Precision Component",
-  "Mould Design",
-  "Product Design",
-  "Engineering Consultancy",
-  "DFM Analysis",
-  "Reverse Engineering",
-  "Maintenance & Rework"
+  "MOULD",
+  "PRESS TOOL",
+  "SPARE INSERT",
+  "FIXTURE",
+  "GAUGES",
+  "REWORK"
 ];
+
+const WORK_TYPE_CODES: Record<string, string> = {
+  "MOULD": "MLD",
+  "PRESS TOOL": "PT",
+  "SPARE INSERT": "SPI",
+  "FIXTURE": "FX",
+  "GAUGES": "GS",
+  "REWORK": "RW"
+};
 
 const ORDER_STATUS_WORKFLOW = [
   "Draft",
@@ -81,6 +88,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const isNew = !orderId;
   const [displayId, setDisplayId] = useState("");
   const [customer, setCustomer] = useState("");
+  const [customerCode, setCustomerCode] = useState("");
   const [lead, setLead] = useState("");
   const [projectOwner, setProjectOwner] = useState("");
   const [priority, setPriority] = useState<Order['priority']>('Medium');
@@ -108,6 +116,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       if (existing) {
         setDisplayId(existing.id);
         setCustomer(existing.customer);
+        setCustomerCode(existing.customerCode || "");
         setLead(existing.owner || "");
         setProjectOwner(existing.projectOwner || "");
         setPriority(existing.priority);
@@ -133,10 +142,11 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         setEndDateStr(parseToISO(existing.endDate));
       }
     } else {
-      // For NEW orders, we use a simulation ID until transaction commit
       setDisplayId("PENDING_ALLOCATION");
       if (prefilledData) {
         setCustomer(prefilledData.customer || "");
+        const custRecord = customers.find(c => c.name === prefilledData.customer);
+        setCustomerCode(custRecord?.shortCode || "");
         setQuotationId(prefilledData.quotationNumber || "");
         setJobWorkId(prefilledData.jobWorkId || "");
         const sourceAmount = parseFloat(prefilledData.targetBudget || "0");
@@ -144,21 +154,31 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         setOrderItems(prefilledData.items || []);
         setStartDateStr(new Date().toISOString().split('T')[0]);
       } else {
-        setCustomer(""); setLead(""); setProjectOwner(""); setPriority("Medium"); setStatus("Planning");
+        setCustomer(""); setCustomerCode(""); setLead(""); setProjectOwner(""); setPriority("Medium"); setStatus("Planning");
         setStartDateStr(""); setEndDateStr(""); setPoNumber(""); setPoId(""); setQuotationId("");
         setJobWorkId(""); setTypeOfWork(""); setTargetBudget(""); setOrderItems([]);
       }
     }
-  }, [orderId, prefilledData, orders]);
+  }, [orderId, prefilledData, orders, customers]);
+
+  // Sync Customer Code when Customer changes
+  useEffect(() => {
+    if (!orderId && customer) {
+      const custRecord = customers.find(c => c.name === customer);
+      if (custRecord?.shortCode) {
+        setCustomerCode(custRecord.shortCode);
+      }
+    }
+  }, [customer, customers, orderId]);
 
   const handleCommitOrder = async () => {
     if (readOnly) return;
     if (!isOnline) {
-      toast({ variant: "destructive", title: "Protocol Restricted", description: "You are currently offline. Live backend connection required for Master Order initialization." });
+      toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation is unavailable while offline. Live connection required for sequence matrix allocation." });
       return;
     }
-    if (!customer || !startDateStr || !endDateStr) {
-      toast({ variant: "destructive", title: "Validation Failure", description: "Customer Identity and Timeline Windows are mandatory." });
+    if (!customer || !customerCode || !typeOfWork || !startDateStr || !endDateStr) {
+      toast({ variant: "destructive", title: "Validation Failure", description: "Identity Node (Customer + Code), Type of Work, and Timeline are mandatory." });
       return;
     }
 
@@ -171,29 +191,23 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       };
 
       await runTransaction(db, async (transaction) => {
-        const fy = getFinancialYear();
-        const seriesKey = `order_${fy}`;
-        const masterAdmin = staff.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node');
+        const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
+        const sequencePath = `production_sequences/${customerCode}_${typeCode}`;
+        const counterRef = doc(db, 'counters', sequencePath);
+        const counterDoc = await transaction.get(counterRef);
         
-        if (!masterAdmin) throw new Error("Administrative node for numbering allocation not identified.");
-        
-        const adminRef = doc(db, 'users', masterAdmin.id);
-        const adminDoc = await transaction.get(adminRef);
-        
-        if (!adminDoc.exists()) throw new Error("Governance configuration node offline.");
-        
-        const currentSeries = adminDoc.data().uiSettings?.numberSeries?.[seriesKey] || { prefix: 'WO', length: 3, currentNumber: 0 };
-        const nextNumber = currentSeries.currentNumber + 1;
-        const finalId = formatDocNumber(currentSeries.prefix, nextNumber, currentSeries.length, fy);
+        const nextSerial = (counterDoc.exists() ? counterDoc.data().current : 0) + 1;
+        const finalId = `${customerCode}-${typeCode}-${nextSerial.toString().padStart(3, '0')}`;
 
-        // Verification: Check if ID already exists in the ledger (Safety lock)
+        // Integrity Verification: Collision check
         const existingRef = doc(db, 'orders', finalId);
         const existingDoc = await transaction.get(existingRef);
-        if (existingDoc.exists()) throw new Error(`Document identifier collision detected: ${finalId}. Retrying...`);
+        if (existingDoc.exists()) throw new Error(`Document identifier conflict: ${finalId}. Re-executing sequence allocation.`);
 
         const orderToSave: Order = {
           id: finalId,
-          customer, poNumber, poId, quotationId, jobWorkId, typeOfWork,
+          customer, customerCode, workTypeCode: typeCode,
+          poNumber, poId, quotationId, jobWorkId, typeOfWork,
           startDate: formatDate(startDateStr), endDate: formatDate(endDateStr),
           priority, status, owner: lead || 'Unassigned', projectOwner: projectOwner || 'Not Assigned',
           targetBudget, items: orderItems,
@@ -203,11 +217,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         };
 
         transaction.set(existingRef, orderToSave, { merge: true });
-        
-        // Atomically increment the sequence matrix
-        transaction.update(adminRef, {
-          [`uiSettings.numberSeries.${seriesKey}.currentNumber`]: nextNumber
-        });
+        transaction.set(counterRef, { current: nextSerial }, { merge: true });
 
         if (jobWorkId) {
           transaction.update(doc(db, 'job_work', jobWorkId), {
@@ -216,15 +226,21 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         }
       });
 
-      toast({ title: "Protocol Synchronized", description: "Master Work Order committed to ledger." });
+      toast({ title: "Work Order Committed", description: "Sequential matrix identity node synchronized successfully." });
       onBack();
     } catch (err: any) {
       console.error(err);
-      toast({ variant: "destructive", title: "Persistence Failure", description: err.message || "An atomic conflict occurred. Please retry." });
+      toast({ variant: "destructive", title: "Persistence Failure", description: err.message || "An atomic conflict occurred." });
     } finally {
       setIsCommitting(false);
     }
   };
+
+  const previewId = useMemo(() => {
+    if (!isNew) return displayId;
+    if (!customerCode || !typeOfWork) return "CCC-TYPE-NNN";
+    return `${customerCode}-${WORK_TYPE_CODES[typeOfWork] || '???'}-001`;
+  }, [isNew, displayId, customerCode, typeOfWork]);
 
   return (
     <div className="space-y-8 max-w-[1300px] mx-auto pb-20 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -269,9 +285,15 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <Card className="lg:col-span-8 p-10 bg-white border-slate-200/60 shadow-2xl rounded-[2.5rem] relative overflow-hidden">
           <div className="space-y-12 relative z-10">
-            <div className="flex items-center gap-3">
-              <div className="h-1 w-10 bg-primary rounded-full" />
-              <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.25em]">Traceability Protocol</h3>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-1 w-10 bg-primary rounded-full" />
+                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.25em]">Traceability Protocol</h3>
+              </div>
+              <div className="bg-slate-900 text-white px-6 py-2 rounded-xl flex items-center gap-4 shadow-xl">
+                 <span className="text-[8px] font-black text-white/40 uppercase tracking-widest">Number Preview:</span>
+                 <span className="text-xs font-code font-black text-primary uppercase">{previewId}</span>
+              </div>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">
@@ -290,14 +312,19 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   </SelectContent>
                 </Select>
               </div>
-              
+
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
-                  <Hash className="h-3 w-3" /> Document Identifier
+                  <Hash className="h-3 w-3" /> Customer Short Code
                 </Label>
-                <div className="h-12 bg-slate-50 rounded-xl flex items-center px-4 text-xs font-bold font-code text-slate-400">
-                  {displayId}
-                </div>
+                <Input 
+                  disabled={readOnly || isCommitting}
+                  maxLength={3}
+                  placeholder="CCC" 
+                  className="h-12 bg-white border-2 border-primary/10 rounded-xl text-center font-code font-black text-lg uppercase focus-visible:ring-primary/20" 
+                  value={customerCode}
+                  onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
+                />
               </div>
 
               <div className="space-y-3">
@@ -309,8 +336,8 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                     <SelectValue placeholder="Identify work type..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                    {WORK_TYPES.filter(t => t).map(type => (
-                      <SelectItem key={type} value={type} className="text-xs font-bold uppercase">{type}</SelectItem>
+                    {WORK_TYPES.map(type => (
+                      <SelectItem key={type} value={type} className="text-xs font-bold uppercase">{type} ({WORK_TYPE_CODES[type]})</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -406,6 +433,35 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 </div>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-12 pt-6">
+              <div className="space-y-3">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Priority Protocol</Label>
+                <Select disabled={readOnly || isCommitting} value={priority} onValueChange={(val: any) => setPriority(val)}>
+                  <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-slate-100">
+                    <SelectItem value="High" className="text-xs font-bold uppercase text-red-600">Flash_Priority (Critical)</SelectItem>
+                    <SelectItem value="Medium" className="text-xs font-bold uppercase">Standard_Protocol</SelectItem>
+                    <SelectItem value="Low" className="text-xs font-bold uppercase">Backlog_Queue</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-3">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Operational State</Label>
+                <Select disabled={readOnly || isCommitting} value={status} onValueChange={(val: any) => setStatus(val)}>
+                  <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-slate-100">
+                    {ORDER_STATUS_WORKFLOW.map(s => (
+                      <SelectItem key={s} value={s} className="text-xs font-bold uppercase">{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </div>
         </Card>
 
@@ -417,6 +473,14 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Badge className="bg-primary/20 text-primary border-none text-[8px] font-bold uppercase px-2">ORDER_SYNC</Badge>
               </div>
               <div className="space-y-8">
+                <div className="space-y-2">
+                   <p className="text-[8px] font-black text-white/20 uppercase tracking-widest">Source Protocol</p>
+                   <div className="flex items-center gap-3">
+                      <div className="p-2 bg-white/5 rounded-lg text-primary"><FileText className="h-4 w-4" /></div>
+                      <span className="text-xs font-bold font-code">{quotationId || 'MANUAL_ENTRY'}</span>
+                   </div>
+                </div>
+
                 <div className="space-y-4">
                   <p className="text-[9px] font-bold uppercase text-white/30 tracking-widest">Linked Items ({orderItems.length})</p>
                   <div className="space-y-2">
@@ -439,7 +503,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                <ShieldAlert className="h-5 w-5 text-red-600" />
                <div>
                   <p className="text-[9px] font-bold text-red-600 uppercase tracking-[0.2em]">Offline Matrix Lock</p>
-                  <p className="text-[11px] font-bold text-slate-700 leading-tight mt-1">Establishing connection matrix... Please reconnect to authorized server.</p>
+                  <p className="text-[11px] font-bold text-slate-700 leading-tight mt-1">Work Order creation is unavailable while offline. Sequence matrix locked.</p>
                </div>
             </div>
           )}

@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -20,39 +21,30 @@ import {
   X, 
   ClipboardList, 
   Info, 
-  Receipt, 
   Archive, 
   TrendingUp, 
   DollarSign, 
-  BarChart3, 
   ShieldCheck, 
   Activity, 
   Cpu, 
   Landmark, 
   Timer, 
-  Hammer, 
   Zap,
   ChevronRight,
   Search,
   ShoppingCart,
-  LayoutGrid,
-  FileCheck,
-  AlertTriangle,
   Users,
   CheckCircle2,
-  User,
   Phone,
   Mail,
   Target,
-  FileText,
   MoreVertical,
   Eye,
   Lock,
   EyeOff,
-  ShieldAlert,
-  Fingerprint
+  ShieldAlert
 } from 'lucide-react';
-import { Vendor, BillingRecord, Order, Machine, PermissionLevel } from '@/lib/types';
+import { Vendor, BillingRecord, Order, Machine, SystemUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { 
   Dialog, 
@@ -79,7 +71,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PieChart as ReChartsPieChart, Pie, Cell, ResponsiveContainer, Tooltip as ChartTooltip } from 'recharts';
-import { useFirestore, deleteDocumentNonBlocking, setDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useFirestore, updateDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Switch } from '@/components/ui/switch';
 
@@ -88,11 +80,13 @@ interface VendorManagementProps {
   billing: BillingRecord[];
   orders: Order[];
   machines: Machine[];
+  users: SystemUser[];
   onSaveVendor: (vendor: Vendor) => void;
-  currentUser?: string | null;
+  onDeleteVendor: (id: string) => void;
+  currentUser: string | null;
 }
 
-export function VendorManagement({ vendors, billing, orders, machines, onSaveVendor, currentUser }: VendorManagementProps) {
+export function VendorManagement({ vendors, billing, orders, machines, users, onSaveVendor, onDeleteVendor, currentUser }: VendorManagementProps) {
   const db = useFirestore();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('intelligence');
@@ -207,7 +201,6 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
   };
 
   const handleOpenDelete = (vendor: Vendor) => {
-    // Dependency Check
     const hasTransactions = (billing || []).some(r => (r.customerId === vendor.id || r.customerName === vendor.name) && (r.type === 'purchase_order' || r.type === 'purchase_invoice'));
     if (hasTransactions) {
       toast({
@@ -219,13 +212,32 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
     }
     setVendorToDelete(vendor);
     setDeleteStep(1);
+    setPasswordAttempt('');
+    setShowDeletePassword(false);
     setIsDeleteDialogOpen(true);
+  };
+
+  const handleVerifyPassword = () => {
+    const isMasterAdmin = currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node';
+    const currentUserRecord = users.find(u => u.id === currentUser || u.name === currentUser);
+    
+    let isMatch = false;
+    if (isMasterAdmin) {
+      isMatch = passwordAttempt === 'admin123';
+    } else if (currentUserRecord) {
+      isMatch = currentUserRecord.password === passwordAttempt;
+    }
+
+    if (isMatch) {
+      setDeleteStep(3);
+    } else {
+      toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect Identity Security Key." });
+    }
   };
 
   const handleFinalDelete = () => {
     if (vendorToDelete) {
-      deleteDocumentNonBlocking(doc(db, 'vendors', vendorToDelete.id));
-      toast({ title: "Identity Purged", description: `${vendorToDelete.name} destroyed from directory.`, variant: "destructive" });
+      onDeleteVendor(vendorToDelete.id);
       setIsDeleteDialogOpen(false);
       setVendorToDelete(null);
     }
@@ -360,86 +372,88 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                     <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase tracking-tight">Performance Ledger</h3>
                  </div>
               </div>
-              <Table>
-                 <TableHeader className="bg-white border-b border-slate-100">
-                    <TableRow>
-                       <TableHead className="font-bold text-[9px] uppercase text-slate-400 py-6 px-8">Partner Identity</TableHead>
-                       <TableHead className="font-bold text-[9px] uppercase text-slate-400">Classification</TableHead>
-                       <TableHead className="font-bold text-[9px] uppercase text-slate-400">Status</TableHead>
-                       <TableHead className="font-bold text-[9px] uppercase text-slate-400">Performance</TableHead>
-                       <TableHead className="text-right px-10">Actions</TableHead>
-                    </TableRow>
-                 </TableHeader>
-                 <TableBody>
-                    {filteredVendors.map((vendor) => {
-                      const score = Math.round(90 - (Math.random() * 20));
-                      const grade = score > 85 ? 'A+' : score > 75 ? 'A' : score > 60 ? 'B' : 'C';
-                      return (
-                        <TableRow key={vendor.id} className="hover:bg-slate-50/50 border-slate-50 h-20 transition-all group">
-                           <TableCell className="px-8 cursor-pointer" onClick={() => setTimeout(() => setSelectedVendorId(vendor.id), 0)}>
-                              <div className="flex flex-col">
-                                 <span className="text-sm font-black text-[#001F3D] uppercase tracking-tight group-hover:text-primary transition-colors">{vendor.name}</span>
-                                 <span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">ID: {vendor.id}</span>
-                              </div>
-                           </TableCell>
-                           <TableCell><Badge variant="outline" className="text-[9px] font-bold uppercase px-3 py-1 bg-white border-slate-100">{vendor.type}</Badge></TableCell>
-                           <TableCell>
-                             <Badge className={cn(
-                               "text-[9px] font-bold uppercase px-3 py-1 rounded-full border",
-                               vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                               vendor.status === 'Under Review' || vendor.status === 'On Hold' ? 'bg-amber-50 text-amber-700 border-amber-100' :
-                               'bg-slate-50 text-slate-500 border-slate-200'
-                             )}>
-                               {vendor.status || 'Active'}
-                             </Badge>
-                           </TableCell>
-                           <TableCell>
-                              <div className="flex items-center gap-3">
-                                 <Badge className={cn("text-[9px] font-bold uppercase px-2 py-0.5", grade.startsWith('A') ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>{grade}</Badge>
-                                 <div className="flex-1 min-w-[100px] h-1 bg-slate-100 rounded-full overflow-hidden">
-                                    <div className="h-full bg-primary" style={{ width: `${score}%` }} />
-                                 </div>
-                              </div>
-                           </TableCell>
-                           <TableCell className="text-right px-10">
-                              <DropdownMenu onOpenChange={(open) => !open && recoveryProtocol()}>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl opacity-0 group-hover:opacity-100 transition-all">
-                                    <MoreVertical className="h-5 w-5 text-slate-400" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                                  <DropdownMenuItem onSelect={() => setSelectedVendorId(vendor.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> View Vendor</DropdownMenuItem>
-                                  <DropdownMenuItem onSelect={() => handleEdit(vendor)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit Vendor</DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                  {vendor.status === 'On Hold' ? (
-                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-emerald-600"><CheckCircle2 className="h-4 w-4" /> Release Hold</DropdownMenuItem>
-                                  ) : (
-                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'On Hold')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-amber-600"><Timer className="h-4 w-4" /> Hold Vendor</DropdownMenuItem>
-                                  )}
-                                  {vendor.status === 'Inactive' ? (
-                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-blue-600"><Zap className="h-4 w-4" /> Reactivate Vendor</DropdownMenuItem>
-                                  ) : (
-                                    <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Inactive')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-slate-500"><Archive className="h-4 w-4" /> Mark Inactive</DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem onSelect={() => handleOpenDelete(vendor)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete Vendor</DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                           </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                    {filteredVendors.length === 0 && (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-white border-b border-slate-100">
                       <TableRow>
-                        <TableCell colSpan={5} className="h-64 text-center opacity-30">
-                          <Archive className="h-12 w-12 mx-auto mb-4" />
-                          <p className="text-xs font-bold uppercase">No Partners Discovered</p>
-                        </TableCell>
+                        <TableHead className="font-bold text-[9px] uppercase text-slate-400 py-6 px-8">Partner Identity</TableHead>
+                        <TableHead className="font-bold text-[9px] uppercase text-slate-400">Classification</TableHead>
+                        <TableHead className="font-bold text-[9px] uppercase text-slate-400">Status</TableHead>
+                        <TableHead className="font-bold text-[9px] uppercase text-slate-400">Performance</TableHead>
+                        <TableHead className="text-right px-10">Actions</TableHead>
                       </TableRow>
-                    )}
-                 </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                      {filteredVendors.map((vendor) => {
+                        const score = Math.round(90 - (Math.random() * 20));
+                        const grade = score > 85 ? 'A+' : score > 75 ? 'A' : score > 60 ? 'B' : 'C';
+                        return (
+                          <TableRow key={vendor.id} className="hover:bg-slate-50/50 border-slate-50 h-20 transition-all group">
+                            <TableCell className="px-8 cursor-pointer" onClick={() => setTimeout(() => setSelectedVendorId(vendor.id), 0)}>
+                                <div className="flex flex-col">
+                                  <span className="text-sm font-black text-[#001F3D] uppercase tracking-tight group-hover:text-primary transition-colors">{vendor.name}</span>
+                                  <span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">ID: {vendor.id}</span>
+                                </div>
+                            </TableCell>
+                            <TableCell><Badge variant="outline" className="text-[9px] font-bold uppercase px-3 py-1 bg-white border-slate-100">{vendor.type}</Badge></TableCell>
+                            <TableCell>
+                              <Badge className={cn(
+                                "text-[9px] font-bold uppercase px-3 py-1 rounded-full border",
+                                vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                                vendor.status === 'Under Review' || vendor.status === 'On Hold' ? 'bg-amber-50 text-amber-700 border-amber-100' :
+                                'bg-slate-50 text-slate-500 border-slate-200'
+                              )}>
+                                {vendor.status || 'Active'}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                                <div className="flex items-center gap-3">
+                                  <Badge className={cn("text-[9px] font-bold uppercase px-2 py-0.5", grade.startsWith('A') ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>{grade}</Badge>
+                                  <div className="flex-1 min-w-[100px] h-1 bg-slate-100 rounded-full overflow-hidden">
+                                      <div className="h-full bg-primary" style={{ width: `${score}%` }} />
+                                  </div>
+                                </div>
+                            </TableCell>
+                            <TableCell className="text-right px-10">
+                                <DropdownMenu onOpenChange={(open) => !open && recoveryProtocol()}>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl opacity-0 group-hover:opacity-100 transition-all">
+                                      <MoreVertical className="h-5 w-5 text-slate-400" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                                    <DropdownMenuItem onSelect={() => setSelectedVendorId(vendor.id)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> View Vendor</DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => handleEdit(vendor)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit Vendor</DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    {vendor.status === 'On Hold' ? (
+                                      <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-emerald-600"><CheckCircle2 className="h-4 w-4" /> Release Hold</DropdownMenuItem>
+                                    ) : (
+                                      <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'On Hold')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-amber-600"><Timer className="h-4 w-4" /> Hold Vendor</DropdownMenuItem>
+                                    )}
+                                    {vendor.status === 'Inactive' ? (
+                                      <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Active')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-blue-600"><Zap className="h-4 w-4" /> Reactivate Vendor</DropdownMenuItem>
+                                    ) : (
+                                      <DropdownMenuItem onSelect={() => handleStatusChange(vendor, 'Inactive')} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer text-slate-500"><Archive className="h-4 w-4" /> Mark Inactive</DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onSelect={() => handleOpenDelete(vendor)} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete Vendor</DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                      {filteredVendors.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={5} className="h-64 text-center opacity-30">
+                            <Archive className="h-12 w-12 mx-auto mb-4" />
+                            <p className="text-xs font-bold uppercase">No Partners Discovered</p>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                  </TableBody>
+                </Table>
+              </div>
            </Card>
         </TabsContent>
 
@@ -660,7 +674,7 @@ export function VendorManagement({ vendors, billing, orders, machines, onSaveVen
                    </div>
                    <div className="flex gap-4">
                       <Button variant="ghost" className="flex-1 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button>
-                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => { if (passwordAttempt === 'admin123') setDeleteStep(3); else toast({ variant: "destructive", title: "Auth Fail" }); }}>Authenticate Node</Button>
+                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>Authenticate Node</Button>
                    </div>
                 </div>
               )}

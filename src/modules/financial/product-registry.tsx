@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,39 +15,22 @@ import {
   Building2, 
   Ruler, 
   Factory, 
-  DollarSign, 
-  Target, 
-  Truck, 
-  Layers, 
-  ShieldCheck, 
   ChevronRight, 
   X, 
   Check,
-  TrendingUp,
-  Settings2,
   ImageIcon,
   ChevronLeft,
   Trash2,
   ShieldAlert,
   Info,
-  Upload,
-  Cpu,
-  Monitor,
-  Hammer,
-  ClipboardCheck,
-  FileText,
-  Zap,
-  AlertCircle,
-  Award,
-  CalendarDays,
   MoreVertical,
   Eye,
   Edit2,
-  ExternalLink,
-  ClipboardList
+  Lock,
+  EyeOff,
+  AlertTriangle
 } from 'lucide-react';
-import Image from 'next/image';
-import { ProductMaster, Vendor, Machine, SystemUser, PermissionLevel } from '@/lib/types';
+import { ProductMaster, Vendor, Machine, SystemUser, BillingRecord, Order } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { 
   Dialog, 
@@ -67,7 +51,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   DropdownMenu, 
@@ -76,8 +59,6 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu';
-import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
-import { doc } from 'firebase/firestore';
 
 const ONBOARDING_STEPS = [
   { id: 1, label: 'Business Unit', icon: Building2, desc: 'Identify Entity' },
@@ -85,20 +66,29 @@ const ONBOARDING_STEPS = [
   { id: 3, label: 'Engineering', icon: Ruler, desc: 'Technical Specs' },
 ];
 
+interface ProductRegistryProps {
+  products: ProductMaster[];
+  vendors: Vendor[];
+  machines: Machine[];
+  users: SystemUser[];
+  billing: BillingRecord[];
+  orders: Order[];
+  currentUser: string | null;
+  onSaveProduct: (p: ProductMaster) => void;
+  onDeleteProduct: (id: string) => void;
+}
+
 export function ProductRegistry({ 
   products, 
   vendors, 
   machines, 
   users, 
-  onSaveProduct 
-}: { 
-  products: ProductMaster[], 
-  vendors: Vendor[], 
-  machines: Machine[], 
-  users: SystemUser[],
-  onSaveProduct: (p: ProductMaster) => void 
-}) {
-  const db = useFirestore();
+  billing,
+  orders,
+  currentUser,
+  onSaveProduct,
+  onDeleteProduct
+}: ProductRegistryProps) {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [isWizardOpen, setIsWizardOpen] = useState(false);
@@ -107,6 +97,9 @@ export function ProductRegistry({
 
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [deleteStep, setDeleteStep] = useState(1);
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [productToDelete, setProductToDelete] = useState<ProductMaster | null>(null);
 
   const [formData, setFormData] = useState<Partial<ProductMaster>>({
@@ -121,13 +114,23 @@ export function ProductRegistry({
   });
 
   const filteredProducts = useMemo(() => {
-    return (products || []).filter(p => (p.name?.toLowerCase().includes(searchTerm.toLowerCase()) || p.code?.toLowerCase().includes(searchTerm.toLowerCase())));
+    return (products || []).filter(p => (
+      (p.name?.toLowerCase().includes(searchTerm.toLowerCase())) || 
+      (p.code?.toLowerCase().includes(searchTerm.toLowerCase()))
+    ));
   }, [products, searchTerm]);
 
   const selectedProductData = useMemo(() => {
     if (!selectedProductId) return null;
     return products.find(p => p.id === selectedProductId) || null;
   }, [selectedProductId, products]);
+
+  const hasDependencies = useMemo(() => {
+    if (!productToDelete) return false;
+    const inBilling = (billing || []).some(r => r.items?.some(i => i.productId === productToDelete.id || i.description === productToDelete.name));
+    const inOrders = (orders || []).some(o => o.items?.some(i => i.productId === productToDelete.id));
+    return inBilling || inOrders;
+  }, [productToDelete, billing, orders]);
 
   const handleOpenWizard = () => {
     setEditingProductId(null);
@@ -155,16 +158,45 @@ export function ProductRegistry({
 
   const handleOpenDelete = (product: ProductMaster) => {
     setProductToDelete(product);
-    setTimeout(() => setIsDeleteDialogOpen(true), 10);
+    setDeleteStep(1);
+    setPasswordAttempt('');
+    setShowDeletePassword(false);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleVerifyPassword = () => {
+    const isMasterAdmin = currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node';
+    const currentUserRecord = users.find(u => u.id === currentUser || u.name === currentUser);
+    
+    let isMatch = false;
+    if (isMasterAdmin) {
+      isMatch = passwordAttempt === 'admin123';
+    } else if (currentUserRecord) {
+      isMatch = currentUserRecord.password === passwordAttempt;
+    }
+
+    if (isMatch) {
+      if (hasDependencies) {
+        toast({
+          variant: "destructive",
+          title: "Protocol Blocked",
+          description: "This product node is linked to active business records. Integrity rules prevent deletion."
+        });
+        setIsDeleteDialogOpen(false);
+      } else {
+        setDeleteStep(3);
+      }
+    } else {
+      toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect Identity Security Key." });
+    }
   };
 
   const handleFinalDelete = () => {
     if (productToDelete) {
-      deleteDocumentNonBlocking(doc(db, 'products', productToDelete.id));
-      toast({ title: "Product Purged", variant: "destructive" });
+      onDeleteProduct(productToDelete.id);
+      setIsDeleteDialogOpen(false);
+      setProductToDelete(null);
     }
-    setIsDeleteDialogOpen(false);
-    setProductToDelete(null);
   };
 
   const handleUpdateField = (field: keyof ProductMaster, value: any) => {
@@ -172,7 +204,10 @@ export function ProductRegistry({
   };
 
   const handleFinishWizard = () => {
-    if (!formData.name || !formData.code) { toast({ variant: "destructive", title: "Protocol Refused" }); return; }
+    if (!formData.name || !formData.code) { 
+      toast({ variant: "destructive", title: "Protocol Refused", description: "Name and Code are mandatory." }); 
+      return; 
+    }
     const finalProduct = { ...formData, id: formData.id || `PROD-${Date.now()}`, updatedAt: new Date().toISOString() } as ProductMaster;
     onSaveProduct(finalProduct);
     setIsWizardOpen(false);
@@ -200,7 +235,7 @@ export function ProductRegistry({
       case 2:
         return (
           <div className="space-y-12 animate-in slide-in-from-right-4 duration-500 max-w-4xl mx-auto">
-            <Card className="p-10 border-slate-200/60 shadow-xl bg-white space-y-10">
+            <Card className="p-10 border-slate-200/60 shadow-xl bg-white rounded-none space-y-10">
                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                  <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Product Code *</Label><Input className="h-14 bg-slate-50 border-none rounded-none font-black font-code" value={formData.code ?? ''} onChange={(e) => handleUpdateField('code', e.target.value)} /></div>
                  <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Product Name *</Label><Input className="h-14 bg-slate-50 border-none rounded-none font-black uppercase" value={formData.name ?? ''} onChange={(e) => handleUpdateField('name', e.target.value)} /></div>
@@ -212,7 +247,7 @@ export function ProductRegistry({
       case 3:
         return (
           <div className="space-y-12 animate-in slide-in-from-right-4 duration-500 max-w-5xl mx-auto">
-            <Card className="p-10 border-slate-200 shadow-xl bg-white space-y-10">
+            <Card className="p-10 border-slate-200 shadow-xl bg-white rounded-none space-y-10">
                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                  <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Drawing Number</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.drawingNumber ?? ''} onChange={(e) => handleUpdateField('drawingNumber', e.target.value)} /></div>
                  <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Revision</Label><Input className="h-12 bg-slate-50 border-none rounded-none font-bold" value={formData.revisionNumber ?? '00'} onChange={(e) => handleUpdateField('revisionNumber', e.target.value)} /></div>
@@ -224,7 +259,7 @@ export function ProductRegistry({
             </Card>
           </div>
         );
-      default: return <div className="text-center py-20 opacity-20"><p className="text-sm font-bold uppercase">Matrix Section Under Review</p></div>;
+      default: return null;
     }
   };
 
@@ -241,46 +276,51 @@ export function ProductRegistry({
 
       <Card className="overflow-hidden border-none bg-white shadow-xl rounded-none">
         <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-center justify-between gap-6">
-          <Input placeholder="Search matrix identity..." className="h-12 w-96 bg-white border-slate-200 rounded-none text-[11px] font-black uppercase" value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} />
+          <div className="relative w-96">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+            <Input placeholder="Search matrix identity..." className="h-12 pl-12 bg-white border-slate-200 rounded-none text-[11px] font-black uppercase" value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} />
+          </div>
           <Badge variant="outline" className="bg-white border-slate-200 text-slate-400 font-bold text-[9px] h-11 px-8 uppercase rounded-none">{(products || []).length} Product Nodes Sync'd</Badge>
         </div>
-        <Table className="rounded-none">
-          <TableHeader className="bg-white border-b border-slate-100">
-            <TableRow>
-              <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Identity Code</TableHead>
-              <TableHead className="font-black text-[10px] uppercase text-slate-400">Product Identity</TableHead>
-              <TableHead className="text-right font-black text-[10px] uppercase text-slate-400">Sale Rate</TableHead>
-              <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">State</TableHead>
-              <TableHead className="text-right px-10 w-24"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredProducts.map(p => (
-              <TableRow key={p.id} className="h-28 border-b border-slate-50 hover:bg-slate-50 group">
-                <TableCell className="px-10 font-code font-black text-[13px] text-primary">{p.code}</TableCell>
-                <TableCell>
-                   <div className="flex flex-col gap-1.5">
-                      <span className="text-[15px] font-black text-[#001F3D] uppercase tracking-tight">{p.name}</span>
-                      <span className="text-[9px] font-bold text-slate-300 uppercase">{p.type} • {p.businessUnit}</span>
-                   </div>
-                </TableCell>
-                <TableCell className="text-right"><span className="font-display font-black text-xl text-[#001F3D]">₹ {p.saleRate?.toLocaleString()}</span></TableCell>
-                <TableCell className="text-center"><Badge className={cn("text-[9px] font-black uppercase px-6 py-2 rounded-none", p.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400')}>{p.status}</Badge></TableCell>
-                <TableCell className="text-right px-10">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => setSelectedProductId(p.id), 0); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-4 w-4" /> Profile</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditProduct(p); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit Node</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(p); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete Node</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
+        <div className="overflow-x-auto">
+          <Table className="rounded-none">
+            <TableHeader className="bg-white border-b border-slate-100">
+              <TableRow>
+                <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Identity Code</TableHead>
+                <TableHead className="font-black text-[10px] uppercase text-slate-400">Product Identity</TableHead>
+                <TableHead className="text-right font-black text-[10px] uppercase text-slate-400">Sale Rate</TableHead>
+                <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">State</TableHead>
+                <TableHead className="text-right px-10 w-24"></TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {filteredProducts.map(p => (
+                <TableRow key={p.id} className="h-28 border-b border-slate-50 hover:bg-slate-50 group">
+                  <TableCell className="px-10 font-code font-black text-[13px] text-primary">{p.code}</TableCell>
+                  <TableCell>
+                     <div className="flex flex-col gap-1.5">
+                        <span className="text-[15px] font-black text-[#001F3D] uppercase tracking-tight">{p.name}</span>
+                        <span className="text-[9px] font-bold text-slate-300 uppercase">{p.type} • {p.businessUnit}</span>
+                     </div>
+                  </TableCell>
+                  <TableCell className="text-right"><span className="font-display font-black text-xl text-[#001F3D]">₹ {p.saleRate?.toLocaleString()}</span></TableCell>
+                  <TableCell className="text-center"><Badge className={cn("text-[9px] font-black uppercase px-6 py-2 rounded-none", p.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400')}>{p.status}</Badge></TableCell>
+                  <TableCell className="text-right px-10">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                        <DropdownMenuItem onSelect={() => setSelectedProductId(p.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-4 w-4" /> Profile</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => handleEditProduct(p)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit Node</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => handleOpenDelete(p)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete Node</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
 
       <Sheet open={!!selectedProductId} onOpenChange={(open) => !open && setSelectedProductId(null)}>
@@ -331,22 +371,54 @@ export function ProductRegistry({
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => {
         setIsDeleteDialogOpen(open);
-        if (!open) setProductToDelete(null);
+        if (!open) { setProductToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); }
       }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
-           <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
-              <Trash2 className="h-8 w-8" />
-              <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
+           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
+              {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
+              <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription></div>
            </DialogHeader>
-           <div className="p-10 space-y-8 text-center">
-              <p className="text-sm font-bold text-slate-700">Confirm permanent destruction of this product node from the institutional registry?</p>
-              <div className="p-6 bg-slate-50 rounded-none border border-slate-100">
-                 <h4 className="text-xl font-black text-red-600 uppercase leading-tight">{productToDelete?.name}</h4>
-              </div>
-              <div className="flex gap-4">
-                 <Button variant="ghost" className="flex-1 rounded-none h-12 uppercase font-bold text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort</Button>
-                 <Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-black text-[10px]" onClick={handleFinalDelete}>Delete Permanently</Button>
-              </div>
+           <div className="p-10 space-y-10">
+              {deleteStep === 1 && (
+                <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                   <div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4">
+                      <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Product Identity</p>
+                      <div className="space-y-2">
+                        <h4 className="text-xl font-black text-[#001F3D] uppercase tracking-tight">{productToDelete?.name}</h4>
+                        <p className="text-xs font-bold text-slate-500 uppercase tracking-tighter">Code: {productToDelete?.code}</p>
+                      </div>
+                   </div>
+                   <p className="text-sm font-medium text-slate-600 leading-relaxed">You are attempting to purge a product node from the master registry. This action is irreversible. Please verify your identity.</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort Protocol</Button>
+                      <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => setDeleteStep(2)}>Execute Verification</Button>
+                   </div>
+                </div>
+              )}
+              {deleteStep === 2 && (
+                <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
+                   <div className="space-y-3">
+                      <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Security Key (Password)</Label>
+                      <div className="relative">
+                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                      </div>
+                   </div>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button>
+                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>Authenticate Node</Button>
+                   </div>
+                </div>
+              )}
+              {deleteStep === 3 && (
+                <div className="space-y-10 text-center animate-in zoom-in-95 duration-500">
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of this product node?</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteDialogOpen(false)}>Cancel Deletion</Button>
+                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>Destroy Node</Button>
+                   </div>
+                </div>
+              )}
            </div>
         </DialogContent>
       </Dialog>
@@ -364,7 +436,7 @@ export function ProductRegistry({
                 <div className="space-y-5">
                   {ONBOARDING_STEPS.map((s) => (
                     <div key={s.id} className="flex items-center gap-6 group cursor-pointer relative" onClick={() => setWizardStep(s.id)}>
-                      <div className={cn("h-9 w-9 rounded-none flex items-center justify-center text-[11px] font-black border-2 transition-all duration-700 z-10", wizardStep === s.id ? "bg-white border-white text-slate-900" : wizardStep > s.id ? "bg-emerald-50 border-emerald-50 text-white" : "bg-slate-800 border-slate-700 text-slate-500")}>{wizardStep > s.id ? <Check className="h-4 w-4" /> : s.id}</div>
+                      <div className={cn("h-9 w-9 rounded-none flex items-center justify-center text-[11px] font-black border-2 transition-all duration-700 z-10", wizardStep === s.id ? "bg-white border-white text-slate-900" : wizardStep > s.id ? "bg-emerald-50 border-emerald-200 text-white" : "bg-slate-800 border-slate-700 text-slate-500")}>{wizardStep > s.id ? <Check className="h-4 w-4" /> : s.id}</div>
                       <div className="flex flex-col"><span className={cn("text-[11px] font-black uppercase tracking-[0.2em] transition-all duration-700", wizardStep === s.id ? "text-white" : "text-slate-500")}>{s.label}</span></div>
                     </div>
                   ))}

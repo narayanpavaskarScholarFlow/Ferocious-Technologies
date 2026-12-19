@@ -316,6 +316,12 @@ function IndustrialERPInternal() {
     addAuditEntry('VENDOR_SYNC', `Updated supply chain node: ${v.name}`);
   }, [db, addAuditEntry]);
 
+  const handleDeleteVendor = useCallback((id: string) => {
+    const v = vendors?.find(x => x.id === id);
+    deleteDocumentNonBlocking(doc(db, 'vendors', id));
+    addAuditEntry('VENDOR_PURGE', `Permanently destroyed supply chain node: ${id} - ${v?.name || 'Unknown'}`);
+  }, [db, addAuditEntry, vendors]);
+
   const handleSaveRecord = useCallback((r: BillingRecord) => {
     setDocumentNonBlocking(doc(db, 'billing', r.id), r, { merge: true });
     addAuditEntry('FINANCIAL_SYNC', `Authorized ${r.type} node: ${r.number} for ${r.customerName}`);
@@ -345,6 +351,17 @@ function IndustrialERPInternal() {
     deleteDocumentNonBlocking(doc(db, 'users', id));
     addAuditEntry('IDENTITY_REVOKE', `Terminated access node for identity: ${id}`);
   }, [db, addAuditEntry]);
+
+  const handleSaveProduct = useCallback((p: ProductMaster) => {
+    setDocumentNonBlocking(doc(db, 'products', p.id), p, { merge: true });
+    addAuditEntry('PRODUCT_SYNC', `Synchronized product node: ${p.code} - ${p.name}`);
+  }, [db, addAuditEntry]);
+
+  const handleDeleteProduct = useCallback((id: string) => {
+    const p = products?.find(x => x.id === id);
+    deleteDocumentNonBlocking(doc(db, 'products', id));
+    addAuditEntry('PRODUCT_PURGE', `Permanently destroyed product node: ${id} - ${p?.name || 'Unknown'}`);
+  }, [db, addAuditEntry, products]);
 
   const handleNavigateToWorkOrder = useCallback((data: any) => {
     if (data.id && !data.items) {
@@ -468,8 +485,8 @@ function IndustrialERPInternal() {
                 {currentView === 'institutional-intelligence' && <InstitutionalIntelligence records={billing || []} customers={customers || []} orders={orders || []} logs={logs || []} />}
                 {currentView === 'operational-quick-links' && <OperationalQuickLinks currentUser={currentUserData?.id || currentUser} customers={customers || []} vendors={vendors || []} records={billing || []} orders={orders || []} users={usersData || []} inventory={inventory || []} products={products || []} permissions={effectivePermissions} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} onNavigateToWorkOrder={handleNavigateToWorkOrder} jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} />}
                 {currentView === 'customer-master' && <CustomerOrders customers={customers || []} vendors={vendors || []} billing={billing || []} orders={orders || []} users={usersData || []} currentUser={currentUserData?.id || currentUser} onSaveCustomer={handleSaveCustomer} onSaveVendor={handleSaveVendor} />}
-                {currentView === 'vendor-master' && <VendorManagement vendors={vendors || []} billing={billing || []} orders={orders || []} machines={machines || []} onSaveVendor={handleSaveVendor} currentUser={currentUserData?.id || currentUser} />}
-                {currentView === 'product-master' && <ProductRegistry products={products || []} vendors={vendors || []} machines={machines || []} users={usersData || []} onSaveProduct={(p)=>setDocumentNonBlocking(doc(db,'products',p.id),p,{merge:true})} />}
+                {currentView === 'vendor-master' && <VendorManagement vendors={vendors || []} billing={billing || []} orders={orders || []} machines={machines || []} onSaveVendor={handleSaveVendor} onDeleteVendor={handleDeleteVendor} currentUser={currentUserData?.id || currentUser} users={usersData || []} />}
+                {currentView === 'product-master' && <ProductRegistry products={products || []} vendors={vendors || []} machines={machines || []} users={usersData || []} billing={billing || []} orders={orders || []} currentUser={currentUserData?.id || currentUser} onSaveProduct={handleSaveProduct} onDeleteProduct={handleDeleteProduct} />}
                 {currentView === 'quotation' && <BillingManagement jobWorks={jobWorks || []} onNavigateToJobWork={(id) => { setSelectedJobWorkId(id); handleViewChange('job-work'); }} currentUser={currentUserData?.id || currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="quotation" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
                 {currentView === 'sale-invoice' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUserData?.id || currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="invoice" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}
                 {currentView === 'purchase-order' && <BillingManagement jobWorks={jobWorks || []} currentUser={currentUserData?.id || currentUser} customers={customers || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} vendors={vendors || []} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="purchase_order" onNavigateToWorkOrder={handleNavigateToWorkOrder} />}

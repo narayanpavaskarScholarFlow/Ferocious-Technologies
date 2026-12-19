@@ -340,8 +340,13 @@ export interface ProductMaster {
 export interface BillingTemplate {
   id: string;
   name: string;
+  code?: string;
   content: string;
   type: 'note' | 'terms';
+  documentGroup?: string;
+  isActive?: boolean;
+  isDefault?: boolean;
+  displayOrder?: number;
 }
 
 export interface BillingRecord {
@@ -661,6 +666,11 @@ export interface UISettings {
     };
     rowHeight: number;
   };
+  erpBankName?: string;
+  erpBankAccountHolder?: string;
+  erpBankAccountNumber?: string;
+  erpBankIFSC?: string;
+  erpBankBranch?: string;
 }
 
 export interface SystemUser {

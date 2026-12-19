@@ -75,7 +75,7 @@ import {
   Columns,
   QrCode
 } from 'lucide-react';
-import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
+import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork, BillingTemplate } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -288,11 +288,18 @@ export function BillingManagement({
       const nextNum = (series.currentNumber || 0) + 1;
       const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
 
+      // Identify default terms for this document group
+      const defaultTemplate = (uiSettings.commercialTemplates || [])
+        .find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
+
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         number: generatedNumber, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
-        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
+        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', 
+        terms: defaultTemplate?.content || '', 
+        termsTemplateId: defaultTemplate?.id || '', 
+        quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
         revisionNumber: '00', parentNumber: '', dueDate: '',
@@ -486,10 +493,10 @@ export function BillingManagement({
            </div>
            <div className="text-right space-y-6">
               <div className="space-y-1">
-                 <h2 className="text-3xl font-black uppercase text-[#001F3D] tracking-tighter">QUOTATION</h2>
+                 <h2 className="text-3xl font-black uppercase text-[#001F3D] tracking-tighter">{activeTab.replace('_', ' ').toUpperCase()}</h2>
                  <div className="text-[10px] font-bold uppercase text-slate-500 space-y-0.5 mt-4">
-                    <p>QUOTATION NO. : <span className="text-slate-900 font-code">{formData.number}</span></p>
-                    <p>QUOTATION DATE : <span className="text-slate-900">{formData.date}</span></p>
+                    <p>{activeTab.replace('_', ' ').toUpperCase()} NO. : <span className="text-slate-900 font-code">{formData.number}</span></p>
+                    <p>ISSUE DATE : <span className="text-slate-900">{formData.date}</span></p>
                     <p>VALID UP TO : <span className="text-slate-900">{formData.dueDate || '---'}</span></p>
                     {formData.revisionNumber !== '00' && <p>REVISION : <span className="text-blue-600">R{formData.revisionNumber}</span></p>}
                  </div>
@@ -1028,7 +1035,7 @@ export function BillingManagement({
                            </SelectTrigger>
                            <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
                               <SelectItem value="manual" className="text-[10px] font-bold uppercase py-3">Manual Override / Custom</SelectItem>
-                              {uiSettings.commercialTemplates?.filter(t => t.type === 'terms').map(t => (
+                              {uiSettings.commercialTemplates?.filter(t => t.type === 'terms' && (t.documentGroup === activeTab || !t.documentGroup) && t.isActive !== false).map(t => (
                                 <SelectItem key={t.id} value={t.id} className="text-[10px] font-bold uppercase py-3">{t.name}</SelectItem>
                               ))}
                            </SelectContent>

@@ -92,7 +92,8 @@ import {
   LayoutDashboard,
   Briefcase,
   Rocket,
-  Globe
+  Globe,
+  CircleDot
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout, ActionPermissions, ACCESS_NODES, STAGE2_TABS } from '@/lib/types';
@@ -104,7 +105,7 @@ import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { doc, increment } from 'firebase/firestore';
+import { doc, increment, runTransaction } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Dialog, 
@@ -167,6 +168,18 @@ const DOCUMENT_NUMBERING_TYPES = [
   { id: 'grn', label: 'Goods Receipt', prefix: 'GRN' },
 ];
 
+const DOCUMENT_GROUPS = [
+  { id: 'quotation', label: 'QUOTATION' },
+  { id: 'invoice', label: 'SALES INVOICE' },
+  { id: 'proforma', label: 'PROFORMA INVOICE' },
+  { id: 'delivery_challan', label: 'DELIVERY CHALLAN' },
+  { id: 'purchase_order', label: 'PURCHASE ORDER' },
+  { id: 'purchase_invoice', label: 'PURCHASE INVOICE' },
+  { id: 'order', label: 'WORK ORDER' },
+  { id: 'job_work', label: 'JOB WORK' },
+  { id: 'other', label: 'OTHER DOCUMENTS' },
+];
+
 const DEFAULT_NUMBER_SERIES: NumberSeries = {
   prefix: '',
   startingNumber: 1,
@@ -221,17 +234,10 @@ export function ProfileSettings({
   const [matrixActionPermissions, setMatrixActionPermissions] = useState<Record<string, ActionPermissions>>({});
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
-  const [personalInfo, setPersonalInfo] = useState({
-    firstName: currentUserData?.firstName || '',
-    lastName: currentUserData?.lastName || '',
-    email: currentUserData?.email || '',
-    phone: currentUserData?.phone || '',
-    password: currentUserData?.password || '',
-    image: currentUserData?.image || '',
-    dept: currentUserData?.dept || 'Admin',
-    machineAccess: currentUserData?.machineAccess || [],
-    approvalLimit: currentUserData?.approvalLimit || 0
-  });
+  // Terms & Conditions Master State
+  const [selectedGroup, setSelectedGroup] = useState<string>('quotation');
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<Partial<BillingTemplate> | null>(null);
 
   const isMasterAdmin = useMemo(() => {
     return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin';
@@ -273,6 +279,18 @@ export function ProfileSettings({
       }
     }
   }, [selectedMatrixUserId, users]);
+
+  const [personalInfo, setPersonalInfo] = useState({
+    firstName: currentUserData?.firstName || '',
+    lastName: currentUserData?.lastName || '',
+    email: currentUserData?.email || '',
+    phone: currentUserData?.phone || '',
+    password: currentUserData?.password || '',
+    image: currentUserData?.image || '',
+    dept: currentUserData?.dept || 'Admin',
+    machineAccess: currentUserData?.machineAccess || [],
+    approvalLimit: currentUserData?.approvalLimit || 0
+  });
 
   const handleUpdatePersonal = () => {
     let updated: Partial<SystemUser>;
@@ -382,6 +400,57 @@ export function ProfileSettings({
     return order[Math.min(pIdx, cIdx)];
   }
 
+  // Terms & Conditions Logic
+  const filteredTemplates = useMemo(() => {
+    return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
+  }, [localUI.commercialTemplates, selectedGroup]);
+
+  const handleOpenTemplateForm = (template?: BillingTemplate) => {
+    if (template) {
+      setEditingTemplate(template);
+    } else {
+      setEditingTemplate({
+        id: `TMP-${Date.now()}`,
+        name: '',
+        code: '',
+        content: '',
+        documentGroup: selectedGroup,
+        isActive: true,
+        isDefault: false,
+        displayOrder: 0,
+        type: 'terms'
+      });
+    }
+    setIsTemplateModalOpen(true);
+  };
+
+  const handleSaveTemplate = () => {
+    if (!editingTemplate?.name || !editingTemplate?.content) {
+      toast({ variant: "destructive", title: "Validation Error", description: "Name and Content are required." });
+      return;
+    }
+
+    let updatedTemplates = [...(localUI.commercialTemplates || [])];
+    
+    // If setting as default, clear others in the same group
+    if (editingTemplate.isDefault) {
+      updatedTemplates = updatedTemplates.map(t => 
+        t.documentGroup === editingTemplate.documentGroup ? { ...t, isDefault: false } : t
+      );
+    }
+
+    const existsIdx = updatedTemplates.findIndex(t => t.id === editingTemplate.id);
+    if (existsIdx > -1) {
+      updatedTemplates[existsIdx] = editingTemplate as BillingTemplate;
+    } else {
+      updatedTemplates.push(editingTemplate as BillingTemplate);
+    }
+
+    updateLocalUIField('commercialTemplates', updatedTemplates);
+    setIsTemplateModalOpen(false);
+    toast({ title: "Template Cached", description: "Template state updated locally. Click COMMIT ARCHITECTURE to save to server." });
+  };
+
   return (
     <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body overflow-x-hidden">
       <header className="flex flex-col md:flex-row justify-between items-center gap-6">
@@ -426,6 +495,9 @@ export function ProfileSettings({
                 </TabsTrigger>
                 <TabsTrigger value="numbering" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                   <Hash className="h-3.5 w-3.5 mr-2" /> SEQUENCES
+                </TabsTrigger>
+                <TabsTrigger value="terms-master" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
+                  <FileSignature className="h-3.5 w-3.5 mr-2" /> TERMS MASTER
                 </TabsTrigger>
                 <TabsTrigger value="ui" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                   <Palette className="h-3.5 w-3.5 mr-2" /> BRANDING
@@ -712,7 +784,7 @@ export function ProfileSettings({
                                     <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
                                     <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
                                     <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
-                                    <TableHead className="text-center font-bold text-[10px) uppercase text-slate-400">Full Control</TableHead>
+                                    <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
                                     <TableHead className="text-right px-10 font-bold text-[10px] uppercase text-slate-400">Effective Level</TableHead>
                                   </TableRow>
                                 </TableHeader>
@@ -859,6 +931,92 @@ export function ProfileSettings({
                </Card>
             </TabsContent>
 
+            <TabsContent value="terms-master" className="m-0 space-y-10 animate-in fade-in duration-500">
+              <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem]">
+                <div className="flex flex-col md:flex-row justify-between items-center gap-8 mb-10">
+                  <div className="flex items-center gap-6">
+                    <div className="p-4 bg-primary/10 rounded-2xl text-primary shadow-inner">
+                      <FileSignature className="h-8 w-8" />
+                    </div>
+                    <div>
+                      <h3 className="text-2xl font-display font-black text-[#001F3D] uppercase tracking-tight">Terms & Conditions Master</h3>
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.3em] mt-1">Industrial Template Governance Hub</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">
+                    <div className="space-y-1 w-full sm:w-64">
+                      <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Document Group</Label>
+                      <Select value={selectedGroup} onValueChange={setSelectedGroup}>
+                        <SelectTrigger className="h-11 bg-slate-50 border-none rounded-xl text-[10px] font-black uppercase shadow-inner">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl shadow-2xl border-slate-100">
+                          {DOCUMENT_GROUPS.map(g => (
+                            <SelectItem key={g.id} value={g.id} className="text-[10px] font-bold uppercase py-3">{g.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button onClick={() => handleOpenTemplateForm()} className="h-11 w-full sm:w-auto px-8 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 self-end">
+                      <Plus className="h-4 w-4" /> Add Template
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden border border-slate-100 rounded-3xl">
+                  <Table>
+                    <TableHeader className="bg-slate-50">
+                      <TableRow>
+                        <TableHead className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Template Details</TableHead>
+                        <TableHead className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Status</TableHead>
+                        <TableHead className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Default</TableHead>
+                        <TableHead className="text-right px-8"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredTemplates.length > 0 ? filteredTemplates.map(template => (
+                        <TableRow key={template.id} className="h-20 border-b border-slate-50 hover:bg-slate-50/50 transition-all group">
+                          <TableCell className="px-8">
+                             <div className="flex flex-col">
+                                <span className="text-sm font-black text-[#001F3D] uppercase tracking-tight">{template.name}</span>
+                                <span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">Code: {template.code || 'UNSET'} • Group: {template.documentGroup}</span>
+                             </div>
+                          </TableCell>
+                          <TableCell className="text-center">
+                             <Badge className={cn(
+                               "text-[8px] font-black uppercase px-4 py-1 rounded-none",
+                               template.isActive !== false ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-400"
+                             )}>
+                               {template.isActive !== false ? 'Active' : 'Inactive'}
+                             </Badge>
+                          </TableCell>
+                          <TableCell className="text-center">
+                             {template.isDefault ? (
+                               <div className="flex justify-center"><CheckCircle2 className="h-5 w-5 text-primary" /></div>
+                             ) : (
+                               <div className="flex justify-center"><CircleDot className="h-4 w-4 text-slate-100" /></div>
+                             )}
+                          </TableCell>
+                          <TableCell className="text-right px-8">
+                             <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                <Button variant="ghost" size="icon" onClick={() => handleOpenTemplateForm(template)}><Edit3 className="h-4 w-4 text-slate-400 hover:text-primary" /></Button>
+                             </div>
+                          </TableCell>
+                        </TableRow>
+                      )) : (
+                        <TableRow>
+                           <TableCell colSpan={4} className="h-48 text-center opacity-30">
+                              <Archive className="h-12 w-12 mx-auto mb-4" />
+                              <p className="text-[10px] font-black uppercase tracking-widest">No templates discovered for this group</p>
+                           </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </Card>
+            </TabsContent>
+
             <TabsContent value="ui" className="m-0 space-y-10 pb-32">
                <div className="max-w-6xl space-y-8">
                   <Card className="p-6 md:p-10 border-slate-200 shadow-xl rounded-[2.5rem] bg-white space-y-12">
@@ -907,6 +1065,17 @@ export function ProfileSettings({
                                 <Textarea className="min-h-[100px] bg-slate-50 border-none rounded-2xl text-xs font-medium resize-none shadow-inner" value={localUI.erpAdditionalInfo || ''} onChange={(e)=>updateLocalUIField('erpAdditionalInfo', e.target.value)} placeholder="Enter certification details, group company nodes, or special disclaimers..." />
                              </div>
                           </div>
+
+                          <div className="space-y-8 pt-6 border-t">
+                             <div className="flex items-center gap-3 mb-2"><Landmark className="h-4 w-4 text-emerald-600" /><h4 className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">Bank Settlement Matrix</h4></div>
+                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Bank Name</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankName || ''} onChange={(e)=>updateLocalUIField('erpBankName', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Account Holder</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankAccountHolder || ''} onChange={(e)=>updateLocalUIField('erpBankAccountHolder', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Account Number</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={localUI.erpBankAccountNumber || ''} onChange={(e)=>updateLocalUIField('erpBankAccountNumber', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">IFSC Code</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase" value={localUI.erpBankIFSC || ''} onChange={(e)=>updateLocalUIField('erpBankIFSC', e.target.value)} /></div>
+                             </div>
+                             <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Branch Name</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankBranch || ''} onChange={(e)=>updateLocalUIField('erpBankBranch', e.target.value)} /></div>
+                          </div>
                        </div>
 
                        {/* Preview & Logo Section */}
@@ -937,7 +1106,7 @@ export function ProfileSettings({
                                       <p className="text-[6px] font-bold text-primary uppercase tracking-widest leading-none">{localUI.erpTagline || 'TAGLINE_PROTOCOL'}</p>
                                       <div className="text-[5px] text-slate-400 font-bold uppercase leading-tight pt-1">
                                          <p className="truncate">{localUI.erpAddress || 'L1'}</p>
-                                         <p className="truncate">{localUI.erpAddress2 || 'L2'}</p>
+                                         {localUI.erpAddress2 && <p className="truncate">{localUI.erpAddress2}</p>}
                                          <p className="truncate">{localUI.erpCity}, {localUI.erpState} {localUI.erpPinCode}</p>
                                          <p className="text-slate-600 mt-1">GST: {localUI.erpGstNumber}</p>
                                       </div>
@@ -975,6 +1144,68 @@ export function ProfileSettings({
             <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setIsConfirmOpen(false)}>Abort</Button>
             <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-12 uppercase font-bold text-[10px] shadow-lg" onClick={handleSaveMatrix}>Commit Changes</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Terms & Conditions Template Editor Dialog */}
+      <Dialog open={isTemplateModalOpen} onOpenChange={setIsTemplateModalOpen}>
+        <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2.5rem] p-0 overflow-hidden flex flex-col">
+          <DialogHeader className="p-8 bg-slate-900 text-white flex flex-row items-center justify-between shrink-0">
+             <div className="flex items-center gap-6">
+                <div className="p-3 bg-primary rounded-xl text-slate-900 shadow-xl"><FileSignature className="h-8 w-8" /></div>
+                <div>
+                   <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Terms Matrix Editor</DialogTitle>
+                   <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Configuring template for: {selectedGroup}</DialogDescription>
+                </div>
+             </div>
+             <Button variant="ghost" size="icon" onClick={() => setIsTemplateModalOpen(false)} className="text-white hover:text-red-400"><X className="h-6 w-6" /></Button>
+          </DialogHeader>
+          
+          <ScrollArea className="flex-1 p-10">
+             <div className="max-w-3xl mx-auto space-y-10">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                   <div className="space-y-2">
+                      <Label className="text-[10px] font-bold uppercase text-slate-400">Template Name</Label>
+                      <Input placeholder="e.g. Standard Quotation Terms" className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingTemplate?.name || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, name: e.target.value }))} />
+                   </div>
+                   <div className="space-y-2">
+                      <Label className="text-[10px] font-bold uppercase text-slate-400">Unique Code</Label>
+                      <Input placeholder="T-QT-01" className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={editingTemplate?.code || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, code: e.target.value }))} />
+                   </div>
+                </div>
+
+                <div className="space-y-2">
+                   <Label className="text-[10px] font-bold uppercase text-slate-400">Terms & Conditions Content</Label>
+                   <Textarea 
+                      placeholder="Enter numbered clauses or multiple paragraphs..." 
+                      className="min-h-[300px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none focus-visible:ring-primary/20"
+                      value={editingTemplate?.content || ''}
+                      onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))}
+                   />
+                   <p className="text-[8px] text-slate-400 font-medium italic mt-2">* Use numbers (1., 2.) for clause alignment in professional PDF output.</p>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-8 pt-6 border-t">
+                   <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
+                      <span className="text-[10px] font-black uppercase text-slate-500">Active Node</span>
+                      <Switch checked={editingTemplate?.isActive !== false} onCheckedChange={(v) => setEditingTemplate(prev => ({ ...prev!, isActive: v }))} className="scale-75" />
+                   </div>
+                   <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
+                      <span className="text-[10px] font-black uppercase text-slate-500">Default Template</span>
+                      <Switch checked={editingTemplate?.isDefault || false} onCheckedChange={(v) => setEditingTemplate(prev => ({ ...prev!, isDefault: v }))} className="scale-75" />
+                   </div>
+                   <div className="space-y-1">
+                      <Label className="text-[9px] font-bold uppercase text-slate-400 ml-1">Display Order</Label>
+                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center font-bold" value={editingTemplate?.displayOrder || 0} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, displayOrder: parseInt(e.target.value) }))} />
+                   </div>
+                </div>
+             </div>
+          </ScrollArea>
+
+          <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-b-[2.5rem]">
+             <Button variant="ghost" className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
+             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-2xl" onClick={handleSaveTemplate}>Cache Template Node</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

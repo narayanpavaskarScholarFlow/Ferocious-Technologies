@@ -325,6 +325,22 @@ export function ProfileSettings({
     }
   };
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a logo under 200KB for institutional synchronization." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        updateLocalUIField('brandLogo', reader.result as string);
+        toast({ title: "Logo Metadata Cached", description: "Click SAVE DATA to synchronize branding." });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const updateLocalUIField = (key: keyof UISettings, value: any) => {
     setLocalUI(prev => ({ ...prev, [key]: value }));
   };
@@ -455,7 +471,7 @@ export function ProfileSettings({
                       <Input className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold" value={personalInfo.email} onChange={(e)=>setPersonalInfo({...personalInfo, email: e.target.value})} />
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Department</Label>
+                      <Label className="text-[10px) font-bold uppercase text-slate-500 tracking-widest">Department</Label>
                       <Select value={personalInfo.dept} onValueChange={(val)=>setPersonalInfo({...personalInfo, dept: val})}>
                         <SelectTrigger className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold uppercase">
                           <SelectValue />

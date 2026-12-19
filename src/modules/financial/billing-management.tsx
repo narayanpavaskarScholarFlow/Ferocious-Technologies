@@ -887,18 +887,38 @@ export function BillingManagement({
       const dateVal = formData.date || new Date().toISOString().split('T')[0];
       const fy = getFinancialYear(new Date(dateVal));
 
+      // Sanitize data for Firestore (no undefined values)
+      const cleanData = JSON.parse(JSON.stringify(formData));
+      delete cleanData.id;
+
       if (formData.status === 'REVISION CHANGE') {
         if (!isOnline) { toast({ variant: "destructive", title: "Offline" }); setIsSaving(false); return; }
+        
+        // Fetch snapshots OUTSIDE the transaction
+        const baseNumber = formData.parentNumber || formData.number!.split(' (PRO')[0];
+        const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
+        const snapshots = await getDocs(q);
+
         await runTransaction(db, async (transaction) => {
-          const baseNumber = formData.parentNumber || formData.number!.split(' (PRO')[0];
-          const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
-          const snapshots = await getDocs(q);
           let maxRev = parseInt(formData.revisionNumber || '0');
-          snapshots.forEach(doc => { const revNum = parseInt(doc.data().revisionNumber || '0'); if (revNum > maxRev) maxRev = revNum; });
+          snapshots.forEach(doc => { 
+            const revNum = parseInt(doc.data().revisionNumber || '0'); 
+            if (revNum > maxRev) maxRev = revNum; 
+          });
           const nextRev = (maxRev + 1).toString().padStart(2, '0');
           const newNumber = `${baseNumber}/R${nextRev}`;
           const newId = `REC-REV-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-          const newRecord = { ...formData, id: newId, number: newNumber, revisionNumber: nextRev, parentNumber: baseNumber, status: 'REVISION CHANGE', date: new Date().toISOString().split('T')[0], updatedAt: new Date().toISOString() };
+          
+          const newRecord = { 
+            ...cleanData, 
+            id: newId, 
+            number: newNumber, 
+            revisionNumber: nextRev, 
+            parentNumber: baseNumber, 
+            status: 'REVISION CHANGE', 
+            date: new Date().toISOString().split('T')[0], 
+            updatedAt: new Date().toISOString() 
+          };
           transaction.set(doc(db, 'billing', newId), newRecord);
         });
         toast({ title: "Revision Protocol Committed" });
@@ -913,7 +933,15 @@ export function BillingManagement({
           const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC' };
           const finalNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
           const finalId = `REC-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          transaction.set(doc(db, 'billing', finalId), { ...formData, id: finalId, number: finalNumber, date: dateVal, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+          
+          transaction.set(doc(db, 'billing', finalId), { 
+            ...cleanData, 
+            id: finalId, 
+            number: finalNumber, 
+            date: dateVal, 
+            createdAt: new Date().toISOString(), 
+            updatedAt: new Date().toISOString() 
+          });
           transaction.set(counterRef, { current: nextNum }, { merge: true });
         });
         toast({ title: "New Document Synchronized" });
@@ -923,7 +951,16 @@ export function BillingManagement({
       }
       setIsRecordFormOpen(false);
       setEditingRecordId(null);
-    } catch (error) { toast({ variant: "destructive", title: "Persistence Failure" }); } finally { setIsSaving(false); }
+    } catch (error: any) { 
+      console.error('Persistence Failure:', error);
+      toast({ 
+        variant: "destructive", 
+        title: "Persistence Failure", 
+        description: error.message || "Atomic matrix conflict detected." 
+      }); 
+    } finally { 
+      setIsSaving(false); 
+    }
   };
 
   const handleExportPDF = async () => {

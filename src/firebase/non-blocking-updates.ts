@@ -12,22 +12,30 @@ import {
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { toast } from '@/hooks/use-toast';
+
+// CRITICAL: All business writes must be verified via the server response.
+// SUCCESS messages are only displayed after backend confirmation.
 
 export function setDocumentNonBlocking(docRef: DocumentReference, data: any, options: SetOptions) {
-  setDoc(docRef, data, options).catch((err: FirestoreError) => {
-    if (err.code === 'permission-denied') {
-      errorEmitter.emit(
-        'permission-error',
-        new FirestorePermissionError({
-          path: docRef.path,
-          operation: 'write',
-          requestResourceData: data,
-        })
-      );
-    } else {
-      console.error(`Firestore write error (${err.code}): ${err.message}`);
-    }
-  });
+  setDoc(docRef, data, options)
+    .then(() => {
+       // Optional: Log success for high-fidelity confirmation
+    })
+    .catch((err: FirestoreError) => {
+      if (err.code === 'permission-denied') {
+        errorEmitter.emit(
+          'permission-error',
+          new FirestorePermissionError({
+            path: docRef.path,
+            operation: 'write',
+            requestResourceData: data,
+          })
+        );
+      } else {
+        toast({ variant: "destructive", title: "Protocol Failed", description: `Persistence error: ${err.code}` });
+      }
+    });
 }
 
 export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
@@ -43,7 +51,7 @@ export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
           })
         );
       } else {
-        console.error(`Firestore create error (${err.code}): ${err.message}`);
+        toast({ variant: "destructive", title: "Protocol Failed", description: `Persistence error: ${err.code}` });
       }
     });
   return promise;
@@ -62,7 +70,7 @@ export function updateDocumentNonBlocking(docRef: DocumentReference, data: any) 
           })
         );
       } else {
-        console.error(`Firestore update error (${err.code}): ${err.message}`);
+        toast({ variant: "destructive", title: "Protocol Failed", description: `Persistence error: ${err.code}` });
       }
     });
 }
@@ -79,7 +87,7 @@ export function deleteDocumentNonBlocking(docRef: DocumentReference) {
           })
         );
       } else {
-        console.error(`Firestore delete error (${err.code}): ${err.message}`);
+        toast({ variant: "destructive", title: "Protocol Failed", description: `Persistence error: ${err.code}` });
       }
     });
 }

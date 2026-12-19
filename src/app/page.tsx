@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -56,7 +55,7 @@ import { JobWorkHub } from '@/modules/strategic/job-work-hub';
 import { LoginScreen } from '@/components/login-screen';
 import { Toaster } from '@/components/ui/toaster';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { LogOut, User as UserIcon, ChevronRight, Menu, RefreshCw, ShieldAlert } from 'lucide-react';
+import { LogOut, User as UserIcon, ChevronRight, Menu, RefreshCw, ShieldAlert, WifiOff } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -68,6 +67,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useToast } from '@/hooks/use-toast';
 
 import { 
   useFirestore, 
@@ -78,7 +78,8 @@ import {
   setDocumentNonBlocking,
   deleteDocumentNonBlocking,
   FirebaseClientProvider,
-  initiateAnonymousSignIn
+  initiateAnonymousSignIn,
+  useFirebase
 } from '@/firebase';
 import { collection, doc, query, orderBy, limit } from 'firebase/firestore';
 
@@ -146,10 +147,9 @@ const VIEW_CONFIG: Record<ViewType | string, ViewMetadata> = {
 };
 
 function IndustrialERPInternal() {
-  const db = useFirestore();
-  const auth = useAuth();
-  const { user, isUserLoading } = useUser();
+  const { firestore: db, auth, user, isUserLoading, isOnline } = useFirebase();
   const isMobile = useIsMobile();
+  const { toast } = useToast();
   const [mounted, setMounted] = useState(false);
   
   const [currentView, setCurrentView] = useState<ViewType>('overview');
@@ -197,19 +197,12 @@ function IndustrialERPInternal() {
   const currentUserData = useMemo(() => {
     if (!user) return null;
     const allUsers = usersData || [];
-    
-    // Identity Proof is either the direct Auth UID mapping or a valid Session Handshake
-    const erpId = localStorage.getItem('jayasimha_user');
-    
-    // 1. PRIMARY IDENTITY RESOLUTION (Auth UID)
     const authMatch = allUsers.find(u => u.id === user.uid);
     if (authMatch) {
-       // SECURITY CHECK: Verify Account Status
        if (authMatch.status === 'suspended') return null;
        return authMatch;
     }
-
-    // 2. SESSION HANDSHAKE Falling back to erpId (Simulation Node)
+    const erpId = localStorage.getItem('jayasimha_user');
     if (erpId) {
       const match = allUsers.find(u => u.id === erpId);
       if (match) {
@@ -217,13 +210,10 @@ function IndustrialERPInternal() {
         return match;
       }
     }
-
-    // 3. MASTER IDENTITY RESOLUTION
     if (erpId === 'admin-master-node' || erpId === 'super-master-admin') {
       const masterNode = allUsers.find(u => u.id === 'admin-master-node');
       if (masterNode) return masterNode;
     }
-    
     return null;
   }, [user, usersData]);
 
@@ -258,30 +248,22 @@ function IndustrialERPInternal() {
 
     const raw = currentUserData?.permissions || {};
     const resolved: Record<string, PermissionLevel> = {};
-
-    // 1. Initialize Stage 1 Nodes
     ACCESS_NODES.forEach(node => {
       resolved[node.id] = raw[node.id] || 'none';
     });
-
-    // 2. Resolve Stage 2 Nodes with Parent-Child Constraints
     Object.entries(STAGE2_TABS).forEach(([parentId, children]) => {
       const parentLevel = resolved[parentId] || 'none';
       const pIdx = PERMISSION_ORDER.indexOf(parentLevel);
-
       children.forEach(child => {
         const childRaw = raw[child.id];
         if (!childRaw) {
-          // Default to Parent if not configured
           resolved[child.id] = parentLevel;
         } else {
-          // Hierarchical Clamp: Child cannot exceed Parent
           const cIdx = PERMISSION_ORDER.indexOf(childRaw);
           resolved[child.id] = PERMISSION_ORDER[Math.min(pIdx, cIdx)];
         }
       });
     });
-
     return resolved;
   }, [isMasterAdmin, isSuperAdmin, currentUserData]);
 
@@ -298,61 +280,72 @@ function IndustrialERPInternal() {
   }, [auth]);
 
   const handleSaveCustomer = useCallback((c: Customer) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Business writes disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'customers', c.id), c, { merge: true });
     addAuditEntry('CUSTOMER_SYNC', `Updated profile matrix for node: ${c.name}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleSaveVendor = useCallback((v: Vendor) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Business writes disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'vendors', v.id), v, { merge: true });
     addAuditEntry('VENDOR_SYNC', `Updated supply chain node: ${v.name}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleDeleteVendor = useCallback((id: string) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Destructive operations disabled." }); return; }
     const v = vendors?.find(x => x.id === id);
     deleteDocumentNonBlocking(doc(db, 'vendors', id));
     addAuditEntry('VENDOR_PURGE', `Permanently destroyed supply chain node: ${id} - ${v?.name || 'Unknown'}`);
-  }, [db, addAuditEntry, vendors]);
+  }, [db, addAuditEntry, vendors, isOnline, toast]);
 
   const handleSaveRecord = useCallback((r: BillingRecord) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Financial writes disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'billing', r.id), r, { merge: true });
     addAuditEntry('FINANCIAL_SYNC', `Authorized ${r.type} node: ${r.number} for ${r.customerName}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleDeleteRecord = useCallback((id: string) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Financial purge disabled." }); return; }
     deleteDocumentNonBlocking(doc(db, 'billing', id));
     addAuditEntry('FINANCIAL_PURGE', `Permanently destroyed record node: ${id}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleSaveOrder = useCallback((o: Order) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Production writes disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'orders', o.id), o, { merge: true });
     addAuditEntry('PRODUCTION_COMMIT', `Synchronized Work Order thread: #${o.id}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleSaveItem = useCallback((i: InventoryItem) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Inventory writes disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'inventory', i.id), i, { merge: true });
     addAuditEntry('INVENTORY_SYNC', `Updated stock node: ${i.name} (Qty: ${i.quantity})`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleSaveUser = useCallback((u: SystemUser) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Identity sync disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'users', u.id), u, { merge: true });
     addAuditEntry('IDENTITY_SYNC', `Modified personnel identity matrix: ${u.name}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleDeleteUser = useCallback((id: string) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Identity revocation disabled." }); return; }
     deleteDocumentNonBlocking(doc(db, 'users', id));
     addAuditEntry('IDENTITY_REVOKE', `Terminated access node for identity: ${id}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleSaveProduct = useCallback((p: ProductMaster) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Product registry sync disabled." }); return; }
     setDocumentNonBlocking(doc(db, 'products', p.id), p, { merge: true });
     addAuditEntry('PRODUCT_SYNC', `Synchronized product node: ${p.code} - ${p.name}`);
-  }, [db, addAuditEntry]);
+  }, [db, addAuditEntry, isOnline, toast]);
 
   const handleDeleteProduct = useCallback((id: string) => {
+    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Product purge disabled." }); return; }
     const p = products?.find(x => x.id === id);
     deleteDocumentNonBlocking(doc(db, 'products', id));
     addAuditEntry('PRODUCT_PURGE', `Permanently destroyed product node: ${id} - ${p?.name || 'Unknown'}`);
-  }, [db, addAuditEntry, products]);
+  }, [db, addAuditEntry, products, isOnline, toast]);
 
   const handleNavigateToWorkOrder = useCallback((data: any) => {
     if (data.id && !data.items) {
@@ -431,7 +424,14 @@ function IndustrialERPInternal() {
         />
       </div>
 
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">
+        {!isOnline && (
+          <div className="bg-red-600 text-white text-center py-1 flex items-center justify-center gap-3 animate-in slide-in-from-top duration-300 z-[100] shadow-xl">
+             <WifiOff className="h-4 w-4 animate-pulse" />
+             <span className="text-[10px] font-black uppercase tracking-[0.2em]">Offline Mode - Business Writes Temporarily Disabled</span>
+          </div>
+        )}
+
         <header className="h-16 bg-white dark:bg-card border-b border-slate-200 dark:border-border shrink-0 px-4 md:px-8 flex items-center justify-between z-50 no-print">
           <div className="flex items-center gap-4">
             <div className="lg:hidden">
@@ -489,7 +489,7 @@ function IndustrialERPInternal() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide print:p-0 print:overflow-visible">
+        <main className="flex-1 overflow-y-auto w-full p-4 md:p-8 scrollbar-hide print:p-0 print:overflow-visible relative">
           <div className="max-w-[1600px] mx-auto h-full print:max-w-none print:w-full">
             {!isAuthorizedToView ? (
               <div className="h-full flex flex-col items-center justify-center opacity-30 text-center py-20">

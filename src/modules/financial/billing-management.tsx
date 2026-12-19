@@ -192,7 +192,7 @@ export function BillingManagement({
     roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
-    revisionNumber: '00', parentNumber: ''
+    revisionNumber: '00', parentNumber: '', dueDate: ''
   });
 
   const biMetrics = useMemo(() => {
@@ -228,7 +228,7 @@ export function BillingManagement({
       if (!isTab) return false;
       const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                            (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesSearch;
+      return matchesSearch && matchesFilter;
     });
   }, [records, activeTab, searchTerm]);
 
@@ -245,15 +245,20 @@ export function BillingManagement({
       });
     } else {
       setEditingRecordId(null);
-      const prefix = DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
+      const fy = getFinancialYear();
+      const seriesKey = `${type}_${fy}`;
+      const series = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC' };
+      const nextNum = (series.currentNumber || 0) + 1;
+      const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
+
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
-        number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Draft', 
+        number: generatedNumber, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
-        revisionNumber: '00', parentNumber: '',
+        revisionNumber: '00', parentNumber: '', dueDate: '',
         erpBankName: uiSettings.erpBankName,
         erpBankAccountHolder: uiSettings.erpBankAccountHolder,
         erpBankAccountNumber: uiSettings.erpBankAccountNumber,
@@ -328,9 +333,9 @@ export function BillingManagement({
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
       pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`Quotation_${formData.number}_R${formData.revisionNumber || '00'}.pdf`);
+      pdf.save(`${activeTab.toUpperCase()}_${formData.number}_R${formData.revisionNumber || '00'}.pdf`);
       element.classList.add('hidden');
-      toast({ title: "Document Dispatched", description: "Quotation matrix converted to PDF and downloaded." });
+      toast({ title: "Document Dispatched", description: "Document matrix converted to PDF and downloaded." });
     } catch (error) {
       console.error(error);
       toast({ variant: "destructive", title: "PDF Engine Fault", description: "Could not generate technical document." });
@@ -396,66 +401,77 @@ export function BillingManagement({
     const items = formData.items || [];
     return (
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-[15mm] font-sans">
-        <header className="border-b-4 border-[#001F3D] pb-10 mb-10 flex justify-between items-start">
-           <div className="flex gap-8">
-              {uiSettings.brandLogo && <img src={uiSettings.brandLogo} alt="Company Logo" className="h-24 w-24 object-contain" />}
+        <header className="border-b-4 border-[#001F3D] pb-8 mb-8 flex justify-between items-start">
+           <div className="flex gap-8 items-start">
+              {uiSettings.brandLogo && <div className="h-28 w-28 flex items-center justify-center border border-slate-100 p-2"><img src={uiSettings.brandLogo} alt="Company Logo" className="max-h-full max-w-full object-contain" /></div>}
               <div className="space-y-1">
                  <h1 className="text-2xl font-black uppercase text-[#001F3D] leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">{uiSettings.erpTagline}</p>
-                 <p className="text-[9px] text-slate-600 uppercase max-w-sm mt-4 leading-relaxed">{uiSettings.erpAddress}</p>
+                 <div className="text-[9px] text-slate-600 uppercase max-w-sm mt-4 leading-relaxed space-y-0.5">
+                    <p>{uiSettings.erpAddress}</p>
+                    <p>{uiSettings.erpCity}, {uiSettings.erpState} {uiSettings.erpPinCode}</p>
+                    <p className="font-black text-[#001F3D] pt-2">GSTIN: {uiSettings.erpGstNumber}</p>
+                    <p className="pt-1">{uiSettings.erpContactNumber} • {uiSettings.erpEmail}</p>
+                    <p className="text-blue-600 font-bold">{uiSettings.erpWebsite}</p>
+                 </div>
               </div>
            </div>
-           <div className="text-right space-y-4">
+           <div className="text-right space-y-6">
               <div className="space-y-1">
-                 <h2 className="text-3xl font-black uppercase text-[#001F3D]">Quotation</h2>
-                 <p className="text-sm font-bold text-slate-400 font-code uppercase">#{formData.number} / R{formData.revisionNumber || '00'}</p>
-              </div>
-              <div className="text-[10px] font-bold uppercase text-slate-500">
-                 <p>Date: <span className="text-slate-900">{formData.date}</span></p>
-                 <p>Status: <span className="text-blue-600">{formData.status}</span></p>
+                 <h2 className="text-3xl font-black uppercase text-[#001F3D] tracking-tighter">QUOTATION</h2>
+                 <div className="text-[10px] font-bold uppercase text-slate-500 space-y-0.5 mt-4">
+                    <p>QUOTATION NO. : <span className="text-slate-900 font-code">{formData.number}</span></p>
+                    <p>QUOTATION DATE : <span className="text-slate-900">{formData.date}</span></p>
+                    <p>VALID UP TO : <span className="text-slate-900">{formData.dueDate || '---'}</span></p>
+                    {formData.revisionNumber !== '00' && <p>REVISION : <span className="text-blue-600">R{formData.revisionNumber}</span></p>}
+                 </div>
               </div>
            </div>
         </header>
 
-        <div className="grid grid-cols-2 gap-10 mb-10">
+        <div className="grid grid-cols-2 gap-10 mb-8 border-b border-slate-100 pb-8">
            <div className="space-y-4">
-              <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Billing Entity</h4>
+              <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">BILL TO / CUSTOMER DETAILS</h4>
               <div className="space-y-1">
                  <p className="text-sm font-black uppercase text-[#001F3D]">{formData.customerName}</p>
                  <p className="text-[10px] text-slate-600 uppercase leading-relaxed">{formData.address}</p>
                  <p className="text-[10px] font-bold text-slate-900 mt-2">GSTIN: {formData.gstNumber || '---'}</p>
+                 <p className="text-[10px] text-slate-500 uppercase">ATTN: {formData.contactPerson}</p>
               </div>
            </div>
            <div className="space-y-4">
-              <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Dispatch Node</h4>
+              <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">SHIP TO / SHIPPING ADDRESS</h4>
               <div className="space-y-1">
-                 <p className="text-[11px] font-bold text-slate-700 uppercase">{formData.contactPerson}</p>
-                 <p className="text-[10px] text-slate-600 uppercase leading-relaxed">{formData.shipTo}</p>
+                 <p className="text-[10px] text-slate-600 uppercase leading-relaxed">{formData.shipTo || formData.address}</p>
               </div>
            </div>
         </div>
 
-        <div className="border-2 border-[#001F3D] overflow-hidden mb-10">
+        <div className="border-2 border-[#001F3D] overflow-hidden mb-8">
            <table className="w-full border-collapse">
               <thead className="bg-[#001F3D] text-white">
                  <tr className="text-[8px] font-black uppercase tracking-widest text-center">
                     <th className="p-3 border-r border-white/10 w-10">SR.</th>
-                    <th className="p-3 border-r border-white/10 text-left">Identity</th>
-                    <th className="p-3 border-r border-white/10 w-24">HSN</th>
-                    <th className="p-3 border-r border-white/10 w-16">Qty</th>
-                    <th className="p-3 border-r border-white/10 w-32">Rate</th>
-                    <th className="p-3 border-r border-white/10 w-20">Disc.</th>
+                    <th className="p-3 border-r border-white/10 text-left">PRODUCT / SERVICE</th>
+                    <th className="p-3 border-r border-white/10 w-20">IMAGE</th>
+                    <th className="p-3 border-r border-white/10 w-24">HSN/SAC</th>
+                    <th className="p-3 border-r border-white/10 w-16">QTY</th>
+                    <th className="p-3 border-r border-white/10 w-32">RATE</th>
+                    <th className="p-3 border-r border-white/10 w-16">DISC</th>
                     <th className="p-3 border-r border-white/10 w-16">GST</th>
-                    <th className="p-3 text-right pr-4">Total</th>
+                    <th className="p-3 text-right pr-4">TOTAL</th>
                  </tr>
               </thead>
               <tbody>
                  {items.map((item, idx) => (
-                    <tr key={idx} className="border-b border-slate-200 text-[10px] font-bold uppercase align-top">
+                    <tr key={idx} className="border-b border-slate-200 text-[9px] font-bold uppercase align-top">
                        <td className="p-3 border-r border-slate-200 text-center text-slate-400">{(idx + 1).toString().padStart(2, '0')}</td>
                        <td className="p-3 border-r border-slate-200">
-                          <p className="text-[#001F3D] font-black mb-1">{item.description}</p>
-                          {item.imageUrl && <img src={item.imageUrl} className="h-20 w-20 object-contain mt-2 border border-slate-100 p-1" />}
+                          <p className="text-[#001F3D] font-black mb-1">{products.find(p=>p.id===item.productId)?.name || item.description}</p>
+                          <p className="text-[8px] text-slate-500 font-medium normal-case leading-relaxed">{item.description}</p>
+                       </td>
+                       <td className="p-2 border-r border-slate-200 text-center">
+                          {item.imageUrl && <div className="h-14 w-14 mx-auto overflow-hidden"><img src={item.imageUrl} className="h-full w-full object-contain" /></div>}
                        </td>
                        <td className="p-3 border-r border-slate-200 text-center font-code">{item.hsn}</td>
                        <td className="p-3 border-r border-slate-200 text-center">{item.qty} {item.unit}</td>
@@ -469,15 +485,15 @@ export function BillingManagement({
            </table>
         </div>
 
-        <div className="grid grid-cols-2 gap-20 mb-10">
+        <div className="grid grid-cols-2 gap-20 mb-8">
            <div className="space-y-8">
               <div className="space-y-2">
-                 <h4 className="text-[10px] font-black uppercase text-[#001F3D] border-b pb-1">Commercial Terms</h4>
+                 <h4 className="text-[10px] font-black uppercase text-[#001F3D] border-b pb-1">COMMERCIAL TERMS</h4>
                  <p className="text-[9px] text-slate-500 font-medium leading-relaxed whitespace-pre-wrap">{formData.terms}</p>
               </div>
               <div className="space-y-2">
-                 <h4 className="text-[10px] font-black uppercase text-[#001F3D] border-b pb-1">Bank Matrix</h4>
-                 <div className="text-[9px] text-slate-700 font-bold uppercase grid grid-cols-2 gap-2">
+                 <h4 className="text-[10px] font-black uppercase text-[#001F3D] border-b pb-1">BANK SETTLEMENT PROTOCOL</h4>
+                 <div className="text-[9px] text-slate-700 font-bold uppercase grid grid-cols-2 gap-y-1">
                     <span>Beneficiary: {formData.erpBankAccountHolder}</span>
                     <span>Bank: {formData.erpBankName}</span>
                     <span>Account: {formData.erpBankAccountNumber}</span>
@@ -487,19 +503,19 @@ export function BillingManagement({
            </div>
            <div className="space-y-6">
               <Card className="p-6 bg-slate-50 border-2 border-[#001F3D] rounded-none space-y-3">
-                 <div className="flex justify-between text-[10px] font-bold text-slate-500"><span>Subtotal</span><span>₹ {formData.items?.reduce((acc, i) => acc + i.total, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
-                 <div className="flex justify-between text-[10px] font-bold text-slate-500"><span>Tax Total</span><span>₹ {formData.items?.reduce((acc, i) => acc + (i.total * i.gstRate / 100), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
-                 <div className="border-t border-slate-200 pt-3 flex justify-between items-center text-sm font-black text-[#001F3D]"><span>Grand Total</span><span>₹ {formData.amount?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                 <div className="flex justify-between text-[10px] font-bold text-slate-500 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {formData.items?.reduce((acc, i) => acc + i.total, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                 <div className="flex justify-between text-[10px] font-bold text-slate-500 uppercase"><span>GST Matrix Total</span><span>₹ {formData.items?.reduce((acc, i) => acc + (i.total * i.gstRate / 100), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                 <div className="border-t-2 border-[#001F3D] pt-3 flex justify-between items-center text-sm font-black text-[#001F3D] uppercase"><span>Grand Total</span><span>₹ {formData.amount?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
               </Card>
-              <div className="text-[9px] font-black uppercase text-center p-2 bg-[#001F3D] text-white">
+              <div className="text-[9px] font-black uppercase text-center p-3 bg-[#001F3D] text-white">
                  {numberToWords(formData.amount || 0)}
               </div>
            </div>
         </div>
 
-        <footer className="mt-auto pt-20 flex justify-end">
+        <footer className="mt-auto pt-16 flex justify-end">
            <div className="w-64 text-center space-y-6">
-              {formData.status === 'Completed' && formData.signatorySignature && <img src={formData.signatorySignature} className="h-20 mx-auto object-contain" />}
+              {formData.status === 'Completed' && formData.signatorySignature && <div className="h-20 flex items-center justify-center"><img src={formData.signatorySignature} className="max-h-full object-contain" /></div>}
               <div className="border-t-2 border-slate-900 pt-2">
                  <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">{formData.signatoryName}</p>
                  <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{formData.signatoryDesignation}</p>
@@ -597,7 +613,7 @@ export function BillingManagement({
           <div className="flex gap-3">
              <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-xl px-6 h-10 font-bold uppercase text-[9px] tracking-widest" onClick={() => setIsRecordFormOpen(false)}>Back</Button>
              <Button disabled={isGeneratingPDF} className="bg-[#00E5A8] hover:bg-emerald-600 text-[#001F3D] h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={handleExportPDF}>
-               {isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Save & Print
+               {isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} EXPORT MATRIX
              </Button>
              {!readOnly && (
                <Button className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>
@@ -621,7 +637,8 @@ export function BillingManagement({
                       <h1 className="text-3xl font-display font-black uppercase text-[#001F3D] tracking-tighter leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
                       <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{uiSettings.erpTagline}</p>
                       <div className="text-[10px] text-slate-500 max-w-sm mt-4 font-medium uppercase leading-relaxed">
-                         {uiSettings.erpAddress}
+                         <p>{uiSettings.erpAddress}</p>
+                         <p>{uiSettings.erpCity}, {uiSettings.erpState} {uiSettings.erpPinCode}</p>
                       </div>
                    </div>
                 </div>
@@ -629,6 +646,7 @@ export function BillingManagement({
                    <div className="space-y-0.5">
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Contact: <span className="text-slate-900">{uiSettings.erpContactNumber || '---'}</span></p>
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Email: <span className="text-slate-900">{uiSettings.erpEmail || '---'}</span></p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Web: <span className="text-blue-600">{uiSettings.erpWebsite || '---'}</span></p>
                    </div>
                    {(uiSettings.erpGstNumber || uiSettings.erpPanNumber) && (
                      <div className="pt-4 space-y-0.5">
@@ -679,7 +697,7 @@ export function BillingManagement({
                </div>
             </Card>
 
-            <Card className="lg:col-span-5 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
+            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
                <div className="flex justify-between items-center mb-6">
                  <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Address Matrix</h3>
                  <div className="flex items-center gap-3 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
@@ -696,12 +714,12 @@ export function BillingManagement({
                     />
                  </div>
                </div>
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+               <div className="grid grid-cols-1 gap-6">
                   <div className="space-y-3">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Billing Destination</Label>
                     <Textarea 
                       readOnly={readOnly} 
-                      className="bg-slate-50 border-none rounded-xl text-xs min-h-[120px] font-medium uppercase leading-relaxed shadow-inner" 
+                      className="bg-slate-50 border-none rounded-xl text-xs min-h-[60px] font-medium uppercase shadow-inner" 
                       value={formData.address} 
                       onChange={(e)=>{
                         const val = e.target.value;
@@ -716,7 +734,7 @@ export function BillingManagement({
                     <Textarea 
                       readOnly={readOnly || formData.shippingSameAsBilling} 
                       className={cn(
-                        "border-none rounded-xl text-xs min-h-[120px] font-medium uppercase leading-relaxed shadow-inner transition-all", 
+                        "border-none rounded-xl text-xs min-h-[60px] font-medium uppercase shadow-inner transition-all", 
                         formData.shippingSameAsBilling ? "bg-slate-100/50 text-slate-400" : "bg-slate-50 text-slate-700"
                       )} 
                       value={formData.shipTo} 
@@ -726,9 +744,9 @@ export function BillingManagement({
                </div>
             </Card>
 
-            <Card className="lg:col-span-3 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
+            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Document Metadata</h3>
-               <div className="space-y-6">
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Doc. Number<span className="text-red-500">*</span></Label>
                     <Input readOnly={readOnly} className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold text-center font-code" value={formData.number} onChange={(e)=>setFormData({...formData, number: e.target.value})} />
@@ -736,6 +754,10 @@ export function BillingManagement({
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Issue Date</Label>
                     <DatePicker disabled={readOnly} value={formData.date} onChange={(val)=>setFormData({...formData, date: val})} className="h-10" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Valid Up To</Label>
+                    <DatePicker disabled={readOnly} value={formData.dueDate} onChange={(val)=>setFormData({...formData, dueDate: val})} className="h-10" />
                   </div>
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Status Protocol</Label>
@@ -958,7 +980,7 @@ export function BillingManagement({
                <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl">
                   <div className="space-y-4">
                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
-                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Total</span><span>₹ {totalTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Matrix Total</span><span>₹ {totalTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
                      <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary">
                         <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">Grand Total</span>
                         <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
@@ -1133,3 +1155,4 @@ export function BillingManagement({
     </div>
   );
 }
+    

@@ -222,7 +222,7 @@ const FullPageEditor = ({
   const handleAddItem = () => {
     const newItem: BillingLineItem = {
       id: Math.random().toString(36).substr(2, 9),
-      description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0
+      description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0
     };
     setFormData({ ...formData, items: [...(formData.items || []), newItem] });
   };
@@ -869,27 +869,27 @@ export function BillingManagement({
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
     revisionNumber: '00', parentNumber: '', dueDate: '',
-    erpBankName: uiSettings.erpBankName,
-    erpBankAccountHolder: uiSettings.erpBankAccountHolder,
-    erpBankAccountNumber: uiSettings.erpBankAccountNumber,
-    erpBankIFSC: uiSettings.erpBankIFSC,
-    erpBankBranch: uiSettings.erpBankBranch,
-    signatoryName: uiSettings.signatoryName,
-    signatoryDesignation: uiSettings.signatoryDesignation,
-    signatorySignature: uiSettings.autoApplySignature ? uiSettings.signatorySignature : '',
-    companyLogo: uiSettings.brandLogo,
-    companyName: uiSettings.erpCompanyName,
-    companyTagline: uiSettings.erpTagline,
-    companyAddress: uiSettings.erpAddress,
-    companyAddress2: uiSettings.erpAddress2,
-    companyCity: uiSettings.erpCity,
-    companyState: uiSettings.erpState,
-    companyPinCode: uiSettings.erpPinCode,
-    companyGst: uiSettings.erpGstNumber,
-    companyPan: uiSettings.erpPanNumber,
-    companyPhone: uiSettings.erpContactNumber,
-    companyEmail: uiSettings.erpEmail,
-    companyWebsite: uiSettings.erpWebsite
+    erpBankName: uiSettings.erpBankName || '',
+    erpBankAccountHolder: uiSettings.erpBankAccountHolder || '',
+    erpBankAccountNumber: uiSettings.erpBankAccountNumber || '',
+    erpBankIFSC: uiSettings.erpBankIFSC || '',
+    erpBankBranch: uiSettings.erpBankBranch || '',
+    signatoryName: uiSettings.signatoryName || '',
+    signatoryDesignation: uiSettings.signatoryDesignation || '',
+    signatorySignature: uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : '',
+    companyLogo: uiSettings.brandLogo || '',
+    companyName: uiSettings.erpCompanyName || '',
+    companyTagline: uiSettings.erpTagline || '',
+    companyAddress: uiSettings.erpAddress || '',
+    companyAddress2: uiSettings.erpAddress2 || '',
+    companyCity: uiSettings.erpCity || '',
+    companyState: uiSettings.erpState || '',
+    companyPinCode: uiSettings.erpPinCode || '',
+    companyGst: uiSettings.erpGstNumber || '',
+    companyPan: uiSettings.erpPanNumber || '',
+    companyPhone: uiSettings.erpContactNumber || '',
+    companyEmail: uiSettings.erpEmail || '',
+    companyWebsite: uiSettings.erpWebsite || ''
   });
 
   const biMetrics = useMemo(() => {
@@ -929,26 +929,28 @@ export function BillingManagement({
         ...record, 
         additionalChargesList: record.additionalChargesList || [],
         shippingSameAsBilling: record.shippingSameAsBilling ?? (record.shipTo === record.address),
-        // Ensure latest signatory/branding info is merged for Drafts/Pending if missing
-        signatoryName: record.signatoryName || uiSettings.signatoryName,
-        signatoryDesignation: record.signatoryDesignation || uiSettings.signatoryDesignation,
-        signatorySignature: record.signatorySignature || (uiSettings.autoApplySignature ? uiSettings.signatorySignature : ''),
-        companyLogo: record.companyLogo || uiSettings.brandLogo,
-        companyName: record.companyName || uiSettings.erpCompanyName,
-        companyTagline: record.companyTagline || uiSettings.erpTagline,
-        companyAddress: record.companyAddress || uiSettings.erpAddress,
-        companyCity: record.companyCity || uiSettings.erpCity,
-        companyState: record.companyState || uiSettings.erpState,
-        companyPinCode: record.companyPinCode || uiSettings.erpPinCode,
-        companyGst: record.companyGst || uiSettings.erpGstNumber,
-        companyPhone: record.companyPhone || uiSettings.erpContactNumber,
-        companyEmail: record.companyEmail || uiSettings.erpEmail,
-        companyWebsite: record.companyWebsite || uiSettings.erpWebsite,
-        erpBankName: record.erpBankName || uiSettings.erpBankName,
-        erpBankAccountHolder: record.erpBankAccountHolder || uiSettings.erpBankAccountHolder,
-        erpBankAccountNumber: record.erpBankAccountNumber || uiSettings.erpBankAccountNumber,
-        erpBankIFSC: record.erpBankIFSC || uiSettings.erpBankIFSC,
-        erpBankBranch: record.erpBankBranch || uiSettings.erpBankBranch
+        // Ensure latest signatory/branding info is merged for Drafts/Pending if missing with empty string fallbacks for Firestore compliance
+        signatoryName: record.signatoryName || uiSettings.signatoryName || '',
+        signatoryDesignation: record.signatoryDesignation || uiSettings.signatoryDesignation || '',
+        signatorySignature: record.signatorySignature || (uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : ''),
+        companyLogo: record.companyLogo || uiSettings.brandLogo || '',
+        companyName: record.companyName || uiSettings.erpCompanyName || '',
+        companyTagline: record.companyTagline || uiSettings.erpTagline || '',
+        companyAddress: record.companyAddress || uiSettings.erpAddress || '',
+        companyAddress2: record.companyAddress2 || uiSettings.erpAddress2 || '',
+        companyCity: record.companyCity || uiSettings.erpCity || '',
+        companyState: record.companyState || uiSettings.erpState || '',
+        companyPinCode: record.companyPinCode || uiSettings.erpPinCode || '',
+        companyGst: record.companyGst || uiSettings.erpGstNumber || '',
+        companyPan: record.companyPan || uiSettings.erpPanNumber || '',
+        companyPhone: record.companyPhone || uiSettings.erpContactNumber || '',
+        companyEmail: record.companyEmail || uiSettings.erpEmail || '',
+        companyWebsite: record.companyWebsite || uiSettings.erpWebsite || '',
+        erpBankName: record.erpBankName || uiSettings.erpBankName || '',
+        erpBankAccountHolder: record.erpBankAccountHolder || uiSettings.erpBankAccountHolder || '',
+        erpBankAccountNumber: record.erpBankAccountNumber || uiSettings.erpBankAccountNumber || '',
+        erpBankIFSC: record.erpBankIFSC || uiSettings.erpBankIFSC || '',
+        erpBankBranch: record.erpBankBranch || uiSettings.erpBankBranch || ''
       });
     } else {
       setEditingRecordId(null);
@@ -971,9 +973,27 @@ export function BillingManagement({
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
         revisionNumber: '00', parentNumber: '', dueDate: '',
-        erpBankName: uiSettings.erpBankName, erpBankAccountHolder: uiSettings.erpBankAccountHolder, erpBankAccountNumber: uiSettings.erpBankAccountNumber, erpBankIFSC: uiSettings.erpBankIFSC, erpBankBranch: uiSettings.erpBankBranch,
-        signatoryName: uiSettings.signatoryName, signatoryDesignation: uiSettings.signatoryDesignation, signatorySignature: uiSettings.autoApplySignature ? uiSettings.signatorySignature : '',
-        companyLogo: uiSettings.brandLogo, companyName: uiSettings.erpCompanyName, companyTagline: uiSettings.erpTagline, companyAddress: uiSettings.erpAddress, companyAddress2: uiSettings.erpAddress2, companyCity: uiSettings.erpCity, companyState: uiSettings.erpState, companyPinCode: uiSettings.erpPinCode, companyGst: uiSettings.erpGstNumber, companyPan: uiSettings.erpPanNumber, companyPhone: uiSettings.erpContactNumber, companyEmail: uiSettings.erpEmail, companyWebsite: uiSettings.erpWebsite
+        erpBankName: uiSettings.erpBankName || '',
+        erpBankAccountHolder: uiSettings.erpBankAccountHolder || '',
+        erpBankAccountNumber: uiSettings.erpBankAccountNumber || '',
+        erpBankIFSC: uiSettings.erpBankIFSC || '',
+        erpBankBranch: uiSettings.erpBankBranch || '',
+        signatoryName: uiSettings.signatoryName || '',
+        signatoryDesignation: uiSettings.signatoryDesignation || '',
+        signatorySignature: uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : '',
+        companyLogo: uiSettings.brandLogo || '',
+        companyName: uiSettings.erpCompanyName || '',
+        companyTagline: uiSettings.erpTagline || '',
+        companyAddress: uiSettings.erpAddress || '',
+        companyAddress2: uiSettings.erpAddress2 || '',
+        companyCity: uiSettings.erpCity || '',
+        companyState: uiSettings.erpState || '',
+        companyPinCode: uiSettings.erpPinCode || '',
+        companyGst: uiSettings.erpGstNumber || '',
+        companyPan: uiSettings.erpPanNumber || '',
+        companyPhone: uiSettings.erpContactNumber || '',
+        companyEmail: uiSettings.erpEmail || '',
+        companyWebsite: uiSettings.erpWebsite || ''
       });
     }
     setIsRecordFormOpen(true);
@@ -1183,3 +1203,47 @@ const RevisionHistoryDialog = ({
     </Dialog>
   );
 };
+
+const AnalyticsView = ({ biMetrics }: { biMetrics: any }) => (
+  <div className="space-y-8 animate-in fade-in duration-500">
+    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-[2rem] flex flex-col justify-between relative overflow-hidden group">
+        <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '40px 40px' }} />
+        <div>
+          <p className="text-[9px] font-black text-white/40 uppercase tracking-[0.4em] mb-3">Global Health Node</p>
+          <h3 className="text-3xl font-display font-black uppercase tracking-tight">Institutional Yield</h3>
+        </div>
+        <div className="flex items-center gap-6 mt-10">
+          <div className="relative h-24 w-24 flex items-center justify-center">
+            <svg className="w-full h-full transform -rotate-90">
+              <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.05)" strokeWidth="8" fill="transparent" />
+              <circle cx="48" cy="48" r="40" stroke="#00E5A8" strokeWidth="8" fill="transparent" strokeDasharray="251.2" strokeDashoffset={251.2 - (251.2 * biMetrics.healthScore / 100)} strokeLinecap="round" />
+            </svg>
+            <span className="absolute text-2xl font-display font-black">{biMetrics.healthScore}%</span>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-[#00E5A8]" /><span className="text-[10px] font-bold text-white/60">Performance</span></div>
+            <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-blue-400" /><span className="text-[10px] font-bold text-white/60">Reliability</span></div>
+          </div>
+        </div>
+      </Card>
+      
+      <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+         {[
+           { label: 'MTD Billing', val: `₹ ${(biMetrics.actualBillingAchieved / 100000).toFixed(1)}L`, percent: biMetrics.achievementPercent, color: 'text-emerald-500' },
+           { label: 'Collection Rate', val: `₹ ${(biMetrics.collected / 100000).toFixed(1)}L`, percent: biMetrics.collectionAchievement, color: 'text-blue-500' },
+           { label: 'Target Deficit', val: `₹ ${((biMetrics.monthlyBillingTarget - biMetrics.actualBillingAchieved) / 100000).toFixed(1)}L`, percent: 100 - biMetrics.achievementPercent, color: 'text-orange-500' },
+         ].map(item => (
+           <Card key={item.label} className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary/20 transition-all">
+              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{item.label}</p>
+              <p className={cn("text-2xl font-display font-black mt-1", item.color)}>{item.val}</p>
+              <div className="mt-4 space-y-1.5">
+                 <div className="flex justify-between items-center text-[7px] font-black uppercase"><span className="text-slate-400">Achievement</span><span className="text-slate-600">{Math.round(item.percent)}%</span></div>
+                 <div className="h-1 bg-slate-50 dark:bg-slate-800 rounded-full overflow-hidden"><div className={cn("h-full", item.color.replace('text-', 'bg-'))} style={{ width: `${Math.min(item.percent, 100)}%` }} /></div>
+              </div>
+           </Card>
+         ))}
+      </div>
+    </div>
+  </div>
+);

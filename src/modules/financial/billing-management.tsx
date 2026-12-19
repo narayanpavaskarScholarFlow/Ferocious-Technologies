@@ -52,7 +52,7 @@ import {
   Send,
   User,
   UserCheck,
-  History,
+  History as HistoryIcon,
   Contact,
   CreditCard,
   FileSpreadsheet,
@@ -146,6 +146,33 @@ import {
 import html2canvas from 'html2canvas';
 import {jsPDF} from 'jspdf';
 
+// --- INSTITUTIONAL CONSTANTS ---
+
+const DOCUMENT_TYPES = [
+  { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
+  { id: 'proforma', label: 'PROFORMA', icon: FileCheck, prefix: 'PFI' },
+  { id: 'invoice', label: 'SALE INV', icon: FileText, prefix: 'INV' },
+  { id: 'purchase_invoice', label: 'PUR INV', icon: ShoppingCart, prefix: 'PI' },
+  { id: 'delivery_challan', label: 'CHALLAN', icon: Truck, prefix: 'DC' },
+  { id: 'purchase_order', label: 'PUR ORDER', icon: FileBadge, prefix: 'PO' },
+  { id: 'sale_order', label: 'SALE ORDER', icon: FileSpreadsheet, prefix: 'SO' },
+  { id: 'credit_note', label: 'CR NOTE', icon: ArrowDownLeft, prefix: 'CN' },
+  { id: 'debit_note', label: 'DB NOTE', icon: ArrowUpRight, prefix: 'DN' },
+  { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
+  { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
+];
+
+const DEFAULT_NUMBER_SERIES: NumberSeries = {
+  prefix: 'DOC',
+  startingNumber: 1,
+  currentNumber: 0,
+  length: 3,
+  fyFormat: 'YY-YY',
+  separator: '-',
+  resetEveryFY: true,
+  manualOverride: false,
+};
+
 // --- UTILITY FUNCTIONS ---
 
 function numberToWords(num: number): string {
@@ -200,7 +227,7 @@ function numberToWords(num: number): string {
   return (convert(Math.floor(num)) + ' RUPEES ONLY').trim().replace(/\s+/g, ' ');
 }
 
-// --- TOP LEVEL EDITOR COMPONENTS ---
+// --- SUB-COMPONENTS ---
 
 const FullPageEditor = ({
   formData,
@@ -822,7 +849,7 @@ const FullPageEditor = ({
         </Card>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-7 space-y-6">
+          <div className="col-span-12 lg:col-span-7 space-y-6">
             <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
               <div className="flex justify-between items-center">
                 <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest">
@@ -893,7 +920,7 @@ const FullPageEditor = ({
               </div>
             </Card>
           </div>
-          <div className="lg:col-span-5 space-y-6">
+          <div className="col-span-12 lg:col-span-5 space-y-6">
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-6">
               <div className="flex items-center justify-between border-b pb-4">
                 <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2">
@@ -1134,25 +1161,6 @@ interface RevisionHistoryDialogProps {
   setIsHistoryOpen: (b: boolean) => void;
   records: BillingRecord[];
   handleOpenForm: (type: string, record: BillingRecord) => void;
-}
-
-interface BillingManagementProps {
-  currentUser: string | null;
-  customers: Customer[];
-  vendors: Vendor[];
-  records: BillingRecord[];
-  orders: Order[];
-  users: SystemUser[];
-  inventory: InventoryItem[];
-  products: ProductMaster[];
-  permissions: Record<string, PermissionLevel>;
-  onSaveRecord: (record: BillingRecord) => void;
-  onDeleteRecord: (id: string) => void;
-  uiSettings: UISettings;
-  initialTab?: string;
-  jobWorks?: JobWork[];
-  onNavigateToJobWork?: (id: string) => void;
-  onNavigateToWorkOrder?: (data: any) => void;
 }
 
 export function BillingManagement({
@@ -1994,9 +2002,7 @@ export function BillingManagement({
           </div>
 
           <div className="grid grid-cols-12 gap-8 relative z-10 pt-6 flex-1 items-start">
-            {/* Left Side: Terms and Bank */}
             <div className="col-span-7 space-y-6">
-              {/* Commercial Terms Box */}
               <div className="border border-slate-200 p-8 rounded-none space-y-6 min-h-[200px]">
                 <div className="flex items-center gap-3">
                   <div className="w-1.5 h-4 bg-primary" />
@@ -2009,7 +2015,6 @@ export function BillingManagement({
                 </div>
               </div>
 
-              {/* Settlement & Bank Details Box */}
               <div className="border border-slate-200 p-8 rounded-none space-y-8">
                 <div className="flex items-center gap-3">
                   <div className="w-1.5 h-4 bg-primary" />
@@ -2046,7 +2051,6 @@ export function BillingManagement({
               </div>
             </div>
 
-            {/* Right Side: Totals */}
             <div className="col-span-5">
               <div className="border border-slate-200 overflow-hidden flex flex-col shadow-sm">
                 <div className="p-8 space-y-6">
@@ -2100,7 +2104,6 @@ export function BillingManagement({
             </div>
           </div>
 
-          {/* Authorized Signatory Area */}
           <div className="mt-auto pt-20 flex flex-col items-end pr-4">
             <div className="w-[90mm] flex flex-col items-center gap-6">
               {(formData.status === 'Completed' ||

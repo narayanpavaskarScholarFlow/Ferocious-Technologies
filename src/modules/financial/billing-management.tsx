@@ -302,7 +302,7 @@ const FullPageEditor = ({
   };
 
   useEffect(() => {
-    if (formData.status === 'Completed' && uiSettings.autoApplySignature) {
+    if ((formData.status === 'Completed' || formData.status === 'REVISION CHANGE' || formData.status === 'Authorized') && uiSettings.autoApplySignature) {
       const updates: any = {};
       if (!formData.signatorySignature && uiSettings.signatorySignature) updates.signatorySignature = uiSettings.signatorySignature;
       if (!formData.signatoryName && uiSettings.signatoryName) updates.signatoryName = uiSettings.signatoryName;
@@ -529,7 +529,7 @@ const FullPageEditor = ({
                         const p = products.find(x => x.id === pId);
                         handleUpdateItem(idx, { 
                           productId: pId, 
-                          description: p?.description || '', 
+                          description: p?.name || '', 
                           hsn: p?.hsn || '', 
                           price: p?.saleRate || 0, 
                           imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '',
@@ -702,7 +702,7 @@ const FullPageEditor = ({
                    <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#001F3D] dark:text-white">Authorized Signatory</h4>
                 </div>
                 <div className="flex flex-col items-center justify-center py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
-                   {formData.status === 'Completed' && formData.signatorySignature ? (
+                   {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && formData.signatorySignature ? (
                       <div className="flex flex-col items-center gap-6 animate-in zoom-in-95 duration-500">
                          <img src={formData.signatorySignature} className="max-h-24 object-contain mix-blend-multiply" alt="Authorized Signature" />
                          <div className="text-center space-y-1">
@@ -771,11 +771,8 @@ export function BillingManagement({
 
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
 
-  // Unified stats calculation node
   const summaryStats = useMemo(() => {
     const tabRecords = records.filter(r => r.type === activeTab);
-    
-    // Group by base number to get latest revisions for summary stats
     const latestRevs: Record<string, BillingRecord> = {};
     tabRecords.forEach(r => {
       const base = r.parentNumber || r.number || r.id;
@@ -786,23 +783,18 @@ export function BillingManagement({
     });
 
     const items = Object.values(latestRevs);
-    
     let totalValuation = 0;
     let pendingCount = 0;
     let settledCount = 0;
 
     items.forEach(r => {
-      // Robust Amount Processing
       const amt = Number(r.amount) || 0;
       if (amt > 0) {
         totalValuation += amt;
       } else if (r.items && r.items.length > 0) {
-        // High-Fidelity Fallback: Calculate from items matrix
         const calcAmt = r.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
         totalValuation += calcAmt;
       }
-
-      // Case-Insensitive Status Protocol
       const s = (r.status || '').toLowerCase();
       if (s === 'paid' || s === 'completed' || s === 'authorized' || s === 'settled') {
         settledCount++;
@@ -811,12 +803,7 @@ export function BillingManagement({
       }
     });
 
-    return {
-      total: items.length,
-      valuation: totalValuation,
-      pending: pendingCount,
-      settled: settledCount
-    };
+    return { total: items.length, valuation: totalValuation, pending: pendingCount, settled: settledCount };
   }, [records, activeTab]);
 
   const filteredRecords = useMemo(() => {
@@ -876,17 +863,13 @@ export function BillingManagement({
       const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
       setFormData({
-        id: '', 
-        type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
+        id: '', type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         number: `${generatedNumber} (PROVISIONAL)`, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
-        additionalChargesList: [],
-        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', 
-        terms: defaultTemplate?.content || '', termsTemplateId: defaultTemplate?.id || '', 
-        quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
+        additionalChargesList: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', 
+        terms: defaultTemplate?.content || '', termsTemplateId: defaultTemplate?.id || '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-        revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
-        revisionNumber: '00', parentNumber: '', dueDate: '',
+        revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true, revisionNumber: '00', parentNumber: '', dueDate: '',
         erpBankName: uiSettings.erpBankName || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', erpBankAccountNumber: uiSettings.erpBankAccountNumber || '', erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankBranch: uiSettings.erpBankBranch || '',
         signatoryName: uiSettings.signatoryName || '', signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : '',
         companyLogo: uiSettings.brandLogo || '', companyName: uiSettings.erpCompanyName || '', companyTagline: uiSettings.erpTagline || '', companyAddress: uiSettings.erpAddress || '', companyAddress2: uiSettings.erpAddress2 || '', companyCity: uiSettings.erpCity || '', companyState: uiSettings.erpState || '', companyPinCode: uiSettings.erpPinCode || '', companyGst: uiSettings.erpGstNumber || '', companyPan: uiSettings.erpPanNumber || '', companyPhone: uiSettings.erpContactNumber || '', companyEmail: uiSettings.erpEmail || '', companyWebsite: uiSettings.erpWebsite || ''
@@ -897,18 +880,15 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (readOnly) return;
-    if (!formData.customerId) { toast({ variant: "destructive", title: "Validation Failure", description: "Identity account required." }); return; }
-    
+    if (!formData.customerId) { toast({ variant: "destructive", title: "Validation Failure" }); return; }
     setIsSaving(true);
-
     try {
       const type = formData.type || activeTab;
       const dateVal = formData.date || new Date().toISOString().split('T')[0];
       const fy = getFinancialYear(new Date(dateVal));
 
       if (formData.status === 'REVISION CHANGE') {
-        if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); setIsSaving(false); return; }
-        
+        if (!isOnline) { toast({ variant: "destructive", title: "Offline" }); setIsSaving(false); return; }
         await runTransaction(db, async (transaction) => {
           const baseNumber = formData.parentNumber || formData.number!.split(' (PRO')[0];
           const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
@@ -918,74 +898,32 @@ export function BillingManagement({
           const nextRev = (maxRev + 1).toString().padStart(2, '0');
           const newNumber = `${baseNumber}/R${nextRev}`;
           const newId = `REC-REV-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-          const newRecord: BillingRecord = { 
-            ...formData, 
-            id: newId, 
-            number: newNumber, 
-            revisionNumber: nextRev, 
-            parentNumber: baseNumber, 
-            status: 'REVISION CHANGE', 
-            date: new Date().toISOString().split('T')[0], 
-            previousGrandTotal: formData.amount, 
-            updatedAt: new Date().toISOString() 
-          } as BillingRecord;
+          const newRecord = { ...formData, id: newId, number: newNumber, revisionNumber: nextRev, parentNumber: baseNumber, status: 'REVISION CHANGE', date: new Date().toISOString().split('T')[0], updatedAt: new Date().toISOString() };
           transaction.set(doc(db, 'billing', newId), newRecord);
         });
         toast({ title: "Revision Protocol Committed" });
       } else if (!editingRecordId) {
-        if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); setIsSaving(false); return; }
-        
+        if (!isOnline) { toast({ variant: "destructive", title: "Offline" }); setIsSaving(false); return; }
         await runTransaction(db, async (transaction) => {
           const seriesKey = `${type}_${fy}`;
           const counterRef = doc(db, 'counters', `billing_sequences/${seriesKey}`);
           const counterDoc = await transaction.get(counterRef);
-          
-          let current = 0;
-          if (counterDoc.exists()) {
-            current = counterDoc.data().current;
-          } else {
-            const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC' };
-            current = (seriesConfig.startingNumber || 1) - 1;
-          }
-          
+          let current = counterDoc.exists() ? counterDoc.data().current : (uiSettings.numberSeries?.[seriesKey]?.startingNumber || 1) - 1;
           const nextNum = current + 1;
           const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC' };
           const finalNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
           const finalId = `REC-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          
-          const newRecord: BillingRecord = { 
-            ...formData, 
-            id: finalId, 
-            number: finalNumber,
-            date: dateVal,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          } as BillingRecord;
-
-          transaction.set(doc(db, 'billing', finalId), newRecord);
+          transaction.set(doc(db, 'billing', finalId), { ...formData, id: finalId, number: finalNumber, date: dateVal, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
           transaction.set(counterRef, { current: nextNum }, { merge: true });
-
-          if (masterAdminRecord) {
-            const updatedSettings = { ...uiSettings };
-            if (!updatedSettings.numberSeries) updatedSettings.numberSeries = {};
-            updatedSettings.numberSeries[seriesKey] = { ...seriesConfig, currentNumber: nextNum };
-            transaction.update(doc(db, 'users', masterAdminRecord.id), { uiSettings: updatedSettings });
-          }
         });
         toast({ title: "New Document Synchronized" });
       } else {
         onSaveRecord(formData as BillingRecord);
         toast({ title: "Ledger Node Updated" });
       }
-      
       setIsRecordFormOpen(false);
       setEditingRecordId(null);
-    } catch (error) {
-      console.error(error);
-      toast({ variant: "destructive", title: "Persistence Failure", description: "Atomic matrix conflict detected." });
-    } finally {
-      setIsSaving(false);
-    }
+    } catch (error) { toast({ variant: "destructive", title: "Persistence Failure" }); } finally { setIsSaving(false); }
   };
 
   const handleExportPDF = async () => {
@@ -1017,11 +955,11 @@ export function BillingManagement({
     if (readOnly) return;
     const isLinkedToWO = orders.some(o => o.quotationId === record.id || o.quotationNumber === record.number);
     const isLinkedToInvoice = records.some(r => r.parentNumber === record.number && r.type === 'invoice');
-    if (isLinkedToWO || isLinkedToInvoice) { toast({ variant: "destructive", title: "Deletion Protocol Blocked", description: "Linked to active WO or Invoices." }); return; }
+    if (isLinkedToWO || isLinkedToInvoice) { toast({ variant: "destructive", title: "Deletion Protocol Blocked" }); return; }
     setRecordToDelete(record); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); setIsDeleteModalOpen(true);
   };
 
-  const handleVerifyDeletePassword = async () => {
+  const handleVerifyPassword = async () => {
     if (!user || !passwordAttempt) return;
     setIsVerifyingPassword(true);
     try {
@@ -1043,22 +981,10 @@ export function BillingManagement({
         <div className="space-y-8">
           <div className="flex flex-col sm:flex-row justify-between items-end gap-6 px-1">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1 w-full">
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
-                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
-                  <p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{summaryStats.total}</p>
-                </Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
-                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
-                  <p className="text-2xl font-display font-black text-emerald-600">₹ {summaryStats.valuation.toLocaleString()}</p>
-                </Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
-                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
-                  <p className="text-2xl font-display font-black text-orange-500">{summaryStats.pending}</p>
-                </Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
-                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
-                  <p className="text-2xl font-display font-black text-blue-500">{summaryStats.settled}</p>
-                </Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{summaryStats.total}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {summaryStats.valuation.toLocaleString()}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{summaryStats.pending}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{summaryStats.settled}</p></Card>
               </div>
               {!readOnly && (
                 <div className="w-full sm:w-auto flex justify-end">
@@ -1075,7 +1001,7 @@ export function BillingManagement({
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader className="bg-slate-50 dark:bg-slate-900">
-                  <TableRow className="hover:bg-transparent"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase w-20">Action</TableHead></TableRow>
+                  <TableRow className="hover:bg-transparent border-none"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase w-20">Action</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>{filteredRecords.map(r => (
                   <TableRow key={r.id} className="h-20 border-b border-slate-50 dark:border-border hover:bg-slate-50/30 transition-all group">
@@ -1216,27 +1142,30 @@ export function BillingManagement({
                     </tr>
                  </thead>
                  <tbody>
-                    {(formData.items || []).map((item, idx) => (
-                       <tr key={idx} className="border-b border-slate-200 align-top">
-                          <td className="p-2 border-r border-slate-200 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
-                          <td className="p-2 border-r border-slate-200 space-y-2">
-                             <div className="flex gap-4">
-                                {item.imageUrl && <div className="w-16 h-16 shrink-0 flex items-center justify-center bg-slate-50 border border-slate-100"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" /></div>}
-                                <div className="space-y-1">
-                                   <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.productId || 'GEN-NODE'}</p>
-                                   <p className="text-[9px] text-slate-600 font-medium whitespace-pre-wrap leading-tight">{item.description}</p>
-                                </div>
-                             </div>
-                          </td>
-                          <td className="p-2 border-r border-slate-200 text-center text-[9px] font-code">{item.hsn}</td>
-                          <td className="p-2 border-r border-slate-200 text-center text-[10px] font-black">{item.qty}</td>
-                          <td className="p-2 border-r border-slate-200 text-center text-[9px] font-bold text-slate-400 uppercase">{item.unit}</td>
-                          <td className="p-2 border-r border-slate-200 text-right text-[10px] font-bold">{item.price?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                          {formData.revisionNumber && parseInt(formData.revisionNumber) > 0 && <td className="p-2 border-r border-slate-200 text-center text-[9px] font-black text-emerald-600">{item.discount}%</td>}
-                          <td className="p-2 border-r border-slate-200 text-center text-[9px] font-bold text-slate-500">{item.gstRate}%</td>
-                          <td className="p-2 text-right text-[10px] font-black text-[#001F3D]">{item.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                       </tr>
-                    ))}
+                    {(formData.items || []).map((item, idx) => {
+                      const product = products.find(p => p.id === item.productId);
+                      return (
+                        <tr key={idx} className="border-b border-slate-200 align-top">
+                           <td className="p-2 border-r border-slate-200 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
+                           <td className="p-2 border-r border-slate-200 space-y-2">
+                              <div className="flex gap-4">
+                                 {item.imageUrl && <div className="w-16 h-16 shrink-0 flex items-center justify-center bg-slate-50 border border-slate-100"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" /></div>}
+                                 <div className="space-y-1">
+                                    <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{product?.name || item.productId || 'GEN-NODE'}</p>
+                                    <p className="text-[9px] text-slate-600 font-medium whitespace-pre-wrap leading-tight">{item.description}</p>
+                                 </div>
+                              </div>
+                           </td>
+                           <td className="p-2 border-r border-slate-200 text-center text-[9px] font-code">{item.hsn}</td>
+                           <td className="p-2 border-r border-slate-200 text-center text-[10px] font-black">{item.qty}</td>
+                           <td className="p-2 border-r border-slate-200 text-center text-[9px] font-bold text-slate-400 uppercase">{item.unit}</td>
+                           <td className="p-2 border-r border-slate-200 text-right text-[10px] font-bold">{item.price?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                           {formData.revisionNumber && parseInt(formData.revisionNumber) > 0 && <td className="p-2 border-r border-slate-200 text-center text-[9px] font-black text-emerald-600">{item.discount}%</td>}
+                           <td className="p-2 border-r border-slate-200 text-center text-[9px] font-bold text-slate-500">{item.gstRate}%</td>
+                           <td className="p-2 text-right text-[10px] font-black text-[#001F3D]">{item.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        </tr>
+                      );
+                    })}
                  </tbody>
               </table>
            </div>
@@ -1295,7 +1224,7 @@ export function BillingManagement({
                  </div>
 
                  <div className="pt-16 flex flex-col items-end gap-3 text-right">
-                    {formData.status === 'Completed' && formData.signatorySignature && (
+                    {formData.signatorySignature && (
                        <img src={formData.signatorySignature} className="h-16 object-contain mix-blend-multiply" alt="Seal" />
                     )}
                     <div className="space-y-0.5">

@@ -58,6 +58,7 @@ import {
   Maximize,
   Send,
   User,
+  UserCheck,
   History,
   Contact,
   CreditCard,
@@ -148,26 +149,6 @@ function numberToWords(num: number): string {
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
 }
 
-interface BillingManagementProps {
-  currentUser: string | null;
-  customers: Customer[];
-  vendors: Vendor[];
-  records: BillingRecord[];
-  orders: Order[];
-  users: SystemUser[];
-  inventory: InventoryItem[];
-  products: ProductMaster[];
-  permissions: Record<string, PermissionLevel>;
-  onSaveRecord: (record: BillingRecord) => void;
-  onDeleteRecord: (id: string) => void;
-  uiSettings: UISettings;
-  initialTab?: string;
-  jobWorks?: JobWork[];
-  onNavigateToJobWork?: (id: string) => void;
-  onNavigateToWorkOrder?: (data: any) => void;
-}
-
-// Sub-component for Analytics to prevent re-declaration in main loop
 const AnalyticsView = ({ biMetrics }: { biMetrics: any }) => (
   <div className="space-y-8 animate-in fade-in duration-500">
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -212,7 +193,6 @@ const AnalyticsView = ({ biMetrics }: { biMetrics: any }) => (
   </div>
 );
 
-// Standalone FullPageEditor to maintain focus and prevent re-creation
 const FullPageEditor = ({
   formData,
   setFormData,
@@ -673,7 +653,7 @@ const FullPageEditor = ({
                       </div>
                       <div className="col-span-1 pb-1">
                         {!readOnly && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-200 hover:text-red-500" onClick={() => handleRemoveCharge(cIdx)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={() => handleRemoveCharge(cIdx)}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         )}
@@ -731,10 +711,8 @@ const FullPageEditor = ({
         </div>
       </div>
 
-      {/* PDF PRINT ARCHITECTURE (QR-13 INTEGRATION) */}
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[-1]">
         <div className="p-[10mm] space-y-10 relative bg-white min-h-[297mm] flex flex-col">
-           {/* Watermark Node */}
            <div className="absolute inset-0 flex items-center justify-center opacity-[0.03] pointer-events-none z-0 overflow-hidden">
               {logo && <img src={logo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="Institutional Watermark" />}
            </div>
@@ -1159,7 +1137,6 @@ export function BillingManagement({
   );
 }
 
-// Standalone Revision History Dialog
 const RevisionHistoryDialog = ({ 
   historyBaseNumber, 
   isHistoryOpen, 

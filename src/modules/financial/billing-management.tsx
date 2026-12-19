@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -63,7 +62,8 @@ import {
   CreditCard,
   FileSpreadsheet,
   Users,
-  ImageIcon
+  ImageIcon,
+  Image as LucideImage
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -91,7 +91,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, BarChart, Bar } from 'recharts';
@@ -110,6 +110,8 @@ const DOCUMENT_TYPES = [
   { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
 ];
 
+const IMAGE_SIZE_LIMIT = 200000;
+
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
@@ -118,8 +120,8 @@ function numberToWords(num: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
     if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
+    if (n < 100000) convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
+    if (n < 10000000) convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
     return convert(Math.floor(num)) + " RUPEES ONLY";
   }
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
@@ -274,6 +276,47 @@ export function BillingManagement({
       return total;
     }, [totalQuotationVal, totalTax, formData.additionalCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
+    const calculateLineTotal = (item: Partial<BillingLineItem>) => {
+      const qty = item.qty || 0;
+      const price = item.price || 0;
+      const disc = item.discount || 0;
+      const gross = qty * price;
+      const discountAmt = item.discountType === 'percentage' ? (gross * disc / 100) : disc;
+      return gross - discountAmt;
+    };
+
+    const handleUpdateItem = (idx: number, updates: Partial<BillingLineItem>) => {
+      const newItems = [...(formData.items || [])];
+      const updatedItem = { ...newItems[idx], ...updates };
+      updatedItem.total = calculateLineTotal(updatedItem);
+      newItems[idx] = updatedItem as BillingLineItem;
+      setFormData({ ...formData, items: newItems });
+    };
+
+    const handleAddItem = () => {
+      const newItem: BillingLineItem = {
+        id: Math.random().toString(36).substr(2, 9),
+        description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0
+      };
+      setFormData({ ...formData, items: [...(formData.items || []), newItem] });
+    };
+
+    const handleImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) {
+        if (file.size > IMAGE_SIZE_LIMIT) {
+          toast({ variant: "destructive", title: "Matrix Overflow", description: "Technical attachment exceeds 200KB limit." });
+          return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          handleUpdateItem(idx, { imageUrl: reader.result as string });
+          toast({ title: "Attachment Cached", description: "Technical blueprint initialized for line item." });
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+
     const canApprove = useMemo(() => {
       const isMaster = currentUser === 'admin-master-node' || currentUser === 'Master Admin';
       if (isMaster) return true;
@@ -285,7 +328,7 @@ export function BillingManagement({
 
     return (
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body">
-        <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg">
+        <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="sm" onClick={() => setIsRecordFormOpen(false)} className="text-white hover:bg-white/10 rounded-full h-10 w-10">
               <ArrowLeft className="h-5 w-5" />
@@ -448,7 +491,6 @@ export function BillingManagement({
                             <SelectItem value="Draft" className="text-[10px] font-bold uppercase py-2">Draft</SelectItem>
                             <SelectItem value="Pending Approval" className="text-[10px] font-bold uppercase py-2">Pending Approval</SelectItem>
                             <SelectItem value="Completed" className="text-[10px] font-bold uppercase py-2" disabled={!canApprove}>Completed</SelectItem>
-                            {/* Compatibility for legacy statuses */}
                             {formData.status === 'Pending' && <SelectItem value="Pending" className="text-[10px] font-bold uppercase py-2">Pending (Legacy)</SelectItem>}
                           </>
                         ) : (
@@ -466,9 +508,9 @@ export function BillingManagement({
           </div>
 
           <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center">
+            <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center no-print">
               <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product / Service Matrix</h3>
-              <Button variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase tracking-widest text-primary gap-2 hover:bg-primary/5">
+              <Button disabled={readOnly} variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase tracking-widest text-primary gap-2 hover:bg-primary/5" onClick={handleAddItem}>
                 <Plus className="h-3 w-3" /> Append Item
               </Button>
             </div>
@@ -477,64 +519,100 @@ export function BillingManagement({
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
                     <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
-                    <th className="py-3 px-4 border-r dark:border-border">IDENTITY</th>
+                    <th className="py-3 px-4 w-24 text-center border-r dark:border-border">IMAGE</th>
+                    <th className="py-3 px-4 border-r dark:border-border">IDENTITY & DESCRIPTION</th>
                     <th className="py-3 px-4 w-32 border-r dark:border-border">HSN/SAC</th>
                     <th className="py-3 px-4 w-24 text-center border-r dark:border-border">QTY.</th>
                     <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
-                    <th className="py-3 px-4 w-40 text-center border-r dark:border-border">TAX (IGST)</th>
+                    <th className="py-3 px-4 w-24 text-center border-r dark:border-border">DISCOUNT (%)</th>
+                    <th className="py-3 px-4 w-32 text-center border-r dark:border-border">TAX (IGST)</th>
                     <th className="py-3 px-4 w-32 text-right">TOTAL</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(formData.items || []).map((item, idx) => (
-                    <tr key={item.id} className="border-b border-slate-100 dark:border-border hover:bg-slate-50/50">
-                      <td className="text-center py-4 border-r dark:border-border text-[10px] font-bold text-slate-300">{idx + 1}</td>
-                      <td className="p-0 border-r dark:border-border">
+                    <tr key={item.id} className="border-b border-slate-100 dark:border-border hover:bg-slate-50/50 align-top">
+                      <td className="text-center py-6 border-r dark:border-border text-[10px] font-bold text-slate-300">{idx + 1}</td>
+                      
+                      <td className="p-4 border-r dark:border-border">
+                         <div className="flex flex-col items-center gap-2">
+                            <div className="h-16 w-16 bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-center overflow-hidden shadow-inner relative group">
+                               {item.imageUrl ? (
+                                 <img src={item.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
+                               ) : (
+                                 <LucideImage className="h-6 w-6 text-slate-200" />
+                               )}
+                               {!readOnly && (
+                                 <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center no-print">
+                                    <label className="cursor-pointer">
+                                       <Upload className="h-4 w-4 text-white" />
+                                       <input type="file" className="hidden" accept="image/*" onChange={(e) => handleImageUpload(idx, e)} />
+                                    </label>
+                                 </div>
+                               )}
+                            </div>
+                         </div>
+                      </td>
+
+                      <td className="p-4 border-r dark:border-border space-y-3">
                         <Select disabled={readOnly} value={item.productId} onValueChange={(pId) => {
                           const p = products.find(x => x.id === pId);
-                          const newItems = [...(formData.items || [])];
-                          newItems[idx] = { ...newItems[idx], productId: pId, description: p?.name || '', hsn: p?.hsn || '', price: p?.saleRate || 0, gstRate: p?.gstRate || 18, total: (newItems[idx].qty || 1) * (p?.saleRate || 0) };
-                          setFormData({...formData, items: newItems});
+                          handleUpdateItem(idx, { 
+                            productId: pId, 
+                            description: p?.description || '', 
+                            hsn: p?.hsn || '', 
+                            price: p?.saleRate || 0, 
+                            imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '',
+                            gstRate: p?.gstRate || 18 
+                          });
                         }}>
-                          <SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-bold uppercase rounded-none focus:ring-0">
-                            <SelectValue placeholder="Select Product/Service..." />
+                          <SelectTrigger className="border-none bg-slate-50 h-10 text-[11px] font-black uppercase rounded-lg shadow-inner focus:ring-0">
+                            <SelectValue placeholder="Identify Product/Service..." />
                           </SelectTrigger>
-                          <SelectContent>{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase rounded-none">{p.name}</SelectItem>)}</SelectContent>
+                          <SelectContent className="rounded-xl shadow-2xl border-slate-100">
+                             {products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}
+                          </SelectContent>
                         </Select>
+                        <Textarea 
+                          readOnly={readOnly}
+                          placeholder="Technical specification / description..."
+                          className="min-h-[80px] bg-white border-slate-100 text-[10px] font-medium leading-relaxed resize-none focus-visible:ring-primary/20"
+                          value={item.description}
+                          onChange={(e) => handleUpdateItem(idx, { description: e.target.value })}
+                        />
                       </td>
-                      <td className="border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code" value={item.hsn} /></td>
-                      <td className="border-r dark:border-border"><Input readOnly={readOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-bold" value={item.qty} onChange={(e)=>{
-                         const newItems = [...(formData.items || [])];
-                         newItems[idx].qty = Number(e.target.value);
-                         newItems[idx].total = Number(e.target.value) * newItems[idx].price;
-                         setFormData({...formData, items: newItems});
-                      }} /></td>
-                      <td className="border-r dark:border-border"><Input readOnly={readOnly} type="number" className="border-none bg-transparent h-10 text-center text-[10px] font-bold" value={item.price} onChange={(e)=>{
-                         const newItems = [...(formData.items || [])];
-                         newItems[idx].price = Number(e.target.value);
-                         newItems[idx].total = Number(e.target.value) * newItems[idx].qty;
-                         setFormData({...formData, items: newItems});
-                      }} /></td>
-                      <td className="border-r dark:border-border">
-                        <Select disabled={readOnly} value={item.gstRate.toString()} onValueChange={(val)=> {
-                            const newItems = [...(formData.items || [])];
-                            newItems[idx].gstRate = Number(val);
-                            setFormData({...formData, items: newItems});
-                         }}>
+
+                      <td className="p-4 border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code" value={item.hsn} /></td>
+                      
+                      <td className="p-4 border-r dark:border-border">
+                        <Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black shadow-inner" value={item.qty} onChange={(e) => handleUpdateItem(idx, { qty: Number(e.target.value) })} />
+                      </td>
+                      
+                      <td className="p-4 border-r dark:border-border">
+                        <Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black shadow-inner" value={item.price} onChange={(e) => handleUpdateItem(idx, { price: Number(e.target.value) })} />
+                      </td>
+
+                      <td className="p-4 border-r dark:border-border">
+                        <Input readOnly={readOnly} type="number" className="h-10 bg-emerald-50 border-none rounded-lg text-center text-[11px] font-black shadow-inner text-emerald-700" value={item.discount} onChange={(e) => handleUpdateItem(idx, { discount: Number(e.target.value) })} />
+                      </td>
+
+                      <td className="p-4 border-r dark:border-border">
+                        <Select disabled={readOnly} value={item.gstRate.toString()} onValueChange={(val)=> handleUpdateItem(idx, { gstRate: Number(val) })}>
                             <SelectTrigger className="border-none bg-transparent h-10 text-[10px] font-bold text-center"><SelectValue /></SelectTrigger>
-                            <SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent>
+                            <SelectContent className="rounded-xl"><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent>
                          </Select>
                       </td>
-                      <td className="text-right px-6 text-[10px] font-black">₹ {item.total?.toLocaleString()}</td>
+                      
+                      <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6">₹ {item.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                     </tr>
                   ))}
                   <tr className="bg-[#FFFDE7] dark:bg-slate-800/80 border-t-2 border-[#001F3D] dark:border-primary font-black text-[10px] uppercase text-[#001F3D] dark:text-primary">
-                    <td colSpan={2} className="py-4 px-6 text-right border-r dark:border-border">Total Matrix Yield</td>
-                    <td className="border-r dark:border-border"></td>
+                    <td colSpan={4} className="py-4 px-6 text-right border-r dark:border-border">Total Matrix Yield</td>
                     <td className="text-center border-r dark:border-border">{(formData.items || []).reduce((acc, i) => acc + i.qty, 0)}</td>
                     <td className="border-r dark:border-border"></td>
+                    <td className="border-r dark:border-border"></td>
                     <td className="text-center border-r dark:border-border">---</td>
-                    <td className="text-right px-6">{totalQuotationVal.toLocaleString()}</td>
+                    <td className="text-right px-6">₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                   </tr>
                 </tbody>
               </table>
@@ -551,14 +629,15 @@ export function BillingManagement({
             <div className="lg:col-span-5">
                <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl">
                   <div className="space-y-4">
-                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Sub Total</span><span>₹ {totalQuotationVal.toLocaleString()}</span></div>
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>GST Total</span><span>₹ {totalTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
                      <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-4 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary">
                         <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">Grand Total</span>
-                        <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString()}</span>
+                        <span className="text-xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                      </div>
                      <div className="pt-4 space-y-1">
                         <p className="text-[9px] font-black uppercase text-slate-300 tracking-widest">Transcription</p>
-                        <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary">{numberToWords(grandTotal)}</p>
+                        <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-tight">{numberToWords(grandTotal)}</p>
                      </div>
                   </div>
                </Card>
@@ -640,8 +719,8 @@ export function BillingManagement({
                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
                     <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
                     <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
-                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status === 'Pending').length}</p></Card>
-                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Authorized').length}</p></Card>
+                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status === 'Pending' || r.status === 'Draft' || r.status === 'Pending Approval').length}</p></Card>
+                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed').length}</p></Card>
                  </div>
                  {!readOnly && (
                    <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" onClick={() => handleOpenForm(activeTab)}>

@@ -116,7 +116,6 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog';
-import { DocumentTemplateManager } from '@/components/document-template-manager';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 
@@ -222,7 +221,6 @@ export function ProfileSettings({
   title = 'Control Center',
   auditLogs
 }: ProfileSettingsProps) {
-  const db = useFirestore();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('profile');
   const [showPassword, setShowPassword] = useState(false);
@@ -250,6 +248,18 @@ export function ProfileSettings({
 
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
   const currentFY = useMemo(() => getFinancialYear(), []);
+
+  const [personalInfo, setPersonalInfo] = useState({
+    firstName: currentUserData?.firstName || '',
+    lastName: currentUserData?.lastName || '',
+    email: currentUserData?.email || '',
+    phone: currentUserData?.phone || '',
+    password: currentUserData?.password || '',
+    image: currentUserData?.image || '',
+    dept: currentUserData?.dept || 'Admin',
+    machineAccess: currentUserData?.machineAccess || [],
+    approvalLimit: currentUserData?.approvalLimit || 0
+  });
 
   useEffect(() => {
     if (currentUserData) {
@@ -281,24 +291,27 @@ export function ProfileSettings({
     }
   }, [selectedMatrixUserId, users]);
 
-  const [personalInfo, setPersonalInfo] = useState({
-    firstName: currentUserData?.firstName || '',
-    lastName: currentUserData?.lastName || '',
-    email: currentUserData?.email || '',
-    phone: currentUserData?.phone || '',
-    password: currentUserData?.password || '',
-    image: currentUserData?.image || '',
-    dept: currentUserData?.dept || 'Admin',
-    machineAccess: currentUserData?.machineAccess || [],
-    approvalLimit: currentUserData?.approvalLimit || 0
-  });
-
   const handleUpdatePersonal = () => {
     let updated: Partial<SystemUser>;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     
-    if (personalInfo.email && !emailRegex.test(personalInfo.email)) {
-      toast({ variant: "destructive", title: "Validation Error", description: "Please enter a valid institutional email address." });
+    // Identity Email Validation (Permissive & Optional)
+    if (personalInfo.email && !emailRegex.test(personalInfo.email.trim())) {
+      toast({ 
+        variant: "destructive", 
+        title: "Validation Error", 
+        description: "Please enter a valid email address for your profile identity." 
+      });
+      return;
+    }
+
+    // Official Branding Email Validation (Permissive & Optional)
+    if (localUI.erpEmail && !emailRegex.test(localUI.erpEmail.trim())) {
+      toast({ 
+        variant: "destructive", 
+        title: "Branding Error", 
+        description: "Please enter a valid email address for institutional branding." 
+      });
       return;
     }
 
@@ -1292,3 +1305,16 @@ export function ProfileSettings({
   );
 }
 
+function getFinancialYear(): string {
+  const date = new Date();
+  const month = date.getMonth(); 
+  const year = date.getFullYear();
+  const startYear = month >= 3 ? year : year - 1; 
+  const endYear = startYear + 1;
+  return `FY${startYear.toString().slice(-2)}-${endYear.toString().slice(-2)}`;
+}
+
+function formatDocNumber(prefix: string, serial: number, length: number, fy: string): string {
+  const serialStr = serial.toString().padStart(length, '0');
+  return `${prefix}-${serialStr}`;
+}

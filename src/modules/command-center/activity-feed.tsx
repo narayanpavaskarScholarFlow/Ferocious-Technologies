@@ -53,7 +53,8 @@ import {
   endOfToday,
   startOfWeek,
   endOfWeek,
-  endOfMonth
+  endOfMonth,
+  format
 } from 'date-fns';
 import { Area, AreaChart, ResponsiveContainer } from 'recharts';
 

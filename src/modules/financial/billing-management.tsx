@@ -66,7 +66,9 @@ import {
   ImageIcon,
   Image as LucideImage,
   Lock,
-  History as RevisionIcon
+  History as RevisionIcon,
+  Loader2,
+  FileDown
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -98,6 +100,8 @@ import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, update
 import { doc, runTransaction, collection, query, where, getDocs } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, BarChart, Bar } from 'recharts';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const DOCUMENT_TYPES = [
   { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
@@ -123,8 +127,8 @@ function numberToWords(num: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
     if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
+    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
+    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
     return convert(Math.floor(num)) + " RUPEES ONLY";
   }
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
@@ -160,8 +164,9 @@ export function BillingManagement({
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
   
-  // QR-06: Revision History States
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
 
@@ -262,31 +267,24 @@ export function BillingManagement({
     setIsRecordFormOpen(true);
   };
 
-  // QR-06: handleCreateRevision implementation
   const handleCreateRevision = async (source: BillingRecord) => {
     if (!isOnline) {
       toast({ variant: "destructive", title: "Offline Lock", description: "Revisions require a live server connection." });
       return;
     }
-
     try {
       await runTransaction(db, async (transaction) => {
         const baseNumber = source.parentNumber || source.number;
-        
-        // Find latest revision in the family to ensure continuity
         const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
         const snapshots = await getDocs(q);
-        
         let maxRev = parseInt(source.revisionNumber || '0');
         snapshots.forEach(doc => {
           const revNum = parseInt(doc.data().revisionNumber || '0');
           if (revNum > maxRev) maxRev = revNum;
         });
-
         const nextRev = (maxRev + 1).toString().padStart(2, '0');
         const newNumber = `${baseNumber}/R${nextRev}`;
         const newId = `REC-REV-${Date.now()}`;
-        
         const newRecord: BillingRecord = {
           ...source,
           id: newId,
@@ -298,10 +296,8 @@ export function BillingManagement({
           previousGrandTotal: source.amount,
           revisionReason: 'Commercial Negotiation'
         };
-
         transaction.set(doc(db, 'billing', newId), newRecord);
       });
-
       toast({ title: "Revision Matrix Initialized", description: "A new draft has been created for negotiation." });
     } catch (error) {
       console.error(error);
@@ -318,6 +314,29 @@ export function BillingManagement({
     onSaveRecord(formData as BillingRecord);
     toast({ title: "Ledger Synchronized", description: `${formData.type} committed to master matrix.` });
     setIsRecordFormOpen(false);
+  };
+
+  const handleExportPDF = async () => {
+    if (!printRef.current) return;
+    setIsGeneratingPDF(true);
+    try {
+      const element = printRef.current;
+      element.classList.remove('hidden');
+      const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`Quotation_${formData.number}_R${formData.revisionNumber || '00'}.pdf`);
+      element.classList.add('hidden');
+      toast({ title: "Document Dispatched", description: "Quotation matrix converted to PDF and downloaded." });
+    } catch (error) {
+      console.error(error);
+      toast({ variant: "destructive", title: "PDF Engine Fault", description: "Could not generate technical document." });
+    } finally {
+      setIsGeneratingPDF(false);
+    }
   };
 
   const RevisionHistoryDialog = () => {
@@ -369,6 +388,125 @@ export function BillingManagement({
           </ScrollArea>
         </DialogContent>
       </Dialog>
+    );
+  };
+
+  const PrintMatrixNode = () => {
+    if (!formData) return null;
+    const items = formData.items || [];
+    return (
+      <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-[15mm] font-sans">
+        <header className="border-b-4 border-[#001F3D] pb-10 mb-10 flex justify-between items-start">
+           <div className="flex gap-8">
+              {uiSettings.brandLogo && <img src={uiSettings.brandLogo} alt="Company Logo" className="h-24 w-24 object-contain" />}
+              <div className="space-y-1">
+                 <h1 className="text-2xl font-black uppercase text-[#001F3D] leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
+                 <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">{uiSettings.erpTagline}</p>
+                 <p className="text-[9px] text-slate-600 uppercase max-w-sm mt-4 leading-relaxed">{uiSettings.erpAddress}</p>
+              </div>
+           </div>
+           <div className="text-right space-y-4">
+              <div className="space-y-1">
+                 <h2 className="text-3xl font-black uppercase text-[#001F3D]">Quotation</h2>
+                 <p className="text-sm font-bold text-slate-400 font-code uppercase">#{formData.number} / R{formData.revisionNumber || '00'}</p>
+              </div>
+              <div className="text-[10px] font-bold uppercase text-slate-500">
+                 <p>Date: <span className="text-slate-900">{formData.date}</span></p>
+                 <p>Status: <span className="text-blue-600">{formData.status}</span></p>
+              </div>
+           </div>
+        </header>
+
+        <div className="grid grid-cols-2 gap-10 mb-10">
+           <div className="space-y-4">
+              <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Billing Entity</h4>
+              <div className="space-y-1">
+                 <p className="text-sm font-black uppercase text-[#001F3D]">{formData.customerName}</p>
+                 <p className="text-[10px] text-slate-600 uppercase leading-relaxed">{formData.address}</p>
+                 <p className="text-[10px] font-bold text-slate-900 mt-2">GSTIN: {formData.gstNumber || '---'}</p>
+              </div>
+           </div>
+           <div className="space-y-4">
+              <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest border-b pb-1">Dispatch Node</h4>
+              <div className="space-y-1">
+                 <p className="text-[11px] font-bold text-slate-700 uppercase">{formData.contactPerson}</p>
+                 <p className="text-[10px] text-slate-600 uppercase leading-relaxed">{formData.shipTo}</p>
+              </div>
+           </div>
+        </div>
+
+        <div className="border-2 border-[#001F3D] overflow-hidden mb-10">
+           <table className="w-full border-collapse">
+              <thead className="bg-[#001F3D] text-white">
+                 <tr className="text-[8px] font-black uppercase tracking-widest text-center">
+                    <th className="p-3 border-r border-white/10 w-10">SR.</th>
+                    <th className="p-3 border-r border-white/10 text-left">Identity</th>
+                    <th className="p-3 border-r border-white/10 w-24">HSN</th>
+                    <th className="p-3 border-r border-white/10 w-16">Qty</th>
+                    <th className="p-3 border-r border-white/10 w-32">Rate</th>
+                    <th className="p-3 border-r border-white/10 w-20">Disc.</th>
+                    <th className="p-3 border-r border-white/10 w-16">GST</th>
+                    <th className="p-3 text-right pr-4">Total</th>
+                 </tr>
+              </thead>
+              <tbody>
+                 {items.map((item, idx) => (
+                    <tr key={idx} className="border-b border-slate-200 text-[10px] font-bold uppercase align-top">
+                       <td className="p-3 border-r border-slate-200 text-center text-slate-400">{(idx + 1).toString().padStart(2, '0')}</td>
+                       <td className="p-3 border-r border-slate-200">
+                          <p className="text-[#001F3D] font-black mb-1">{item.description}</p>
+                          {item.imageUrl && <img src={item.imageUrl} className="h-20 w-20 object-contain mt-2 border border-slate-100 p-1" />}
+                       </td>
+                       <td className="p-3 border-r border-slate-200 text-center font-code">{item.hsn}</td>
+                       <td className="p-3 border-r border-slate-200 text-center">{item.qty} {item.unit}</td>
+                       <td className="p-3 border-r border-slate-200 text-center">₹ {item.price.toLocaleString()}</td>
+                       <td className="p-3 border-r border-slate-200 text-center text-emerald-600">{item.discount}%</td>
+                       <td className="p-3 border-r border-slate-200 text-center">{item.gstRate}%</td>
+                       <td className="p-3 text-right pr-4 text-[#001F3D] font-black">₹ {item.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                    </tr>
+                 ))}
+              </tbody>
+           </table>
+        </div>
+
+        <div className="grid grid-cols-2 gap-20 mb-10">
+           <div className="space-y-8">
+              <div className="space-y-2">
+                 <h4 className="text-[10px] font-black uppercase text-[#001F3D] border-b pb-1">Commercial Terms</h4>
+                 <p className="text-[9px] text-slate-500 font-medium leading-relaxed whitespace-pre-wrap">{formData.terms}</p>
+              </div>
+              <div className="space-y-2">
+                 <h4 className="text-[10px] font-black uppercase text-[#001F3D] border-b pb-1">Bank Matrix</h4>
+                 <div className="text-[9px] text-slate-700 font-bold uppercase grid grid-cols-2 gap-2">
+                    <span>Beneficiary: {formData.erpBankAccountHolder}</span>
+                    <span>Bank: {formData.erpBankName}</span>
+                    <span>Account: {formData.erpBankAccountNumber}</span>
+                    <span>IFSC: {formData.erpBankIFSC}</span>
+                 </div>
+              </div>
+           </div>
+           <div className="space-y-6">
+              <Card className="p-6 bg-slate-50 border-2 border-[#001F3D] rounded-none space-y-3">
+                 <div className="flex justify-between text-[10px] font-bold text-slate-500"><span>Subtotal</span><span>₹ {formData.items?.reduce((acc, i) => acc + i.total, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                 <div className="flex justify-between text-[10px] font-bold text-slate-500"><span>Tax Total</span><span>₹ {formData.items?.reduce((acc, i) => acc + (i.total * i.gstRate / 100), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                 <div className="border-t border-slate-200 pt-3 flex justify-between items-center text-sm font-black text-[#001F3D]"><span>Grand Total</span><span>₹ {formData.amount?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+              </Card>
+              <div className="text-[9px] font-black uppercase text-center p-2 bg-[#001F3D] text-white">
+                 {numberToWords(formData.amount || 0)}
+              </div>
+           </div>
+        </div>
+
+        <footer className="mt-auto pt-20 flex justify-end">
+           <div className="w-64 text-center space-y-6">
+              {formData.status === 'Completed' && formData.signatorySignature && <img src={formData.signatorySignature} className="h-20 mx-auto object-contain" />}
+              <div className="border-t-2 border-slate-900 pt-2">
+                 <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">{formData.signatoryName}</p>
+                 <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{formData.signatoryDesignation}</p>
+              </div>
+           </div>
+        </footer>
+      </div>
     );
   };
 
@@ -458,8 +596,8 @@ export function BillingManagement({
           </div>
           <div className="flex gap-3">
              <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-xl px-6 h-10 font-bold uppercase text-[9px] tracking-widest" onClick={() => setIsRecordFormOpen(false)}>Back</Button>
-             <Button className="bg-[#00E5A8] hover:bg-emerald-600 text-[#001F3D] h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={() => window.print()}>
-               <Printer className="h-4 w-4" /> Save & Print
+             <Button disabled={isGeneratingPDF} className="bg-[#00E5A8] hover:bg-emerald-600 text-[#001F3D] h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={handleExportPDF}>
+               {isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Save & Print
              </Button>
              {!readOnly && (
                <Button className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>
@@ -856,6 +994,7 @@ export function BillingManagement({
             </div>
           </div>
         </div>
+        <PrintMatrixNode />
       </div>
     );
   };
@@ -972,6 +1111,11 @@ export function BillingManagement({
                                  <DropdownMenuItem onClick={() => { setHistoryBaseNumber(r.parentNumber || r.number); setIsHistoryOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><RevisionIcon className="h-4 w-4" /> Revision History</DropdownMenuItem>
                                </>
                              )}
+                             <DropdownMenuSeparator />
+                             <DropdownMenuItem onClick={() => {
+                                setFormData(r);
+                                setTimeout(() => handleExportPDF(), 100);
+                             }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Export PDF</DropdownMenuItem>
                              <DropdownMenuSeparator />
                              <DropdownMenuItem onClick={() => onDeleteRecord(r.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                           </DropdownMenuContent>

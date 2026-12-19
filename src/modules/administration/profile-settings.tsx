@@ -91,7 +91,9 @@ import {
   Rocket,
   Globe,
   CircleDot,
-  Image as LucideImage
+  Image as LucideImage,
+  Loader2,
+  FileDown
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES } from '@/lib/types';
@@ -101,7 +103,7 @@ import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, setDocumentNonBlocking, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
@@ -113,8 +115,26 @@ import {
   DialogFooter
 } from '@/components/ui/dialog';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+
+// --- INSTITUTIONAL CONSTANTS REGISTRY ---
 
 const IMAGE_SIZE_LIMIT = 200000;
+
+const THEME_COLORS = [
+  { name: 'Classic Navy', value: '243 75% 59%', color: 'bg-[#6366f1]' },
+  { name: 'Emerald Forest', value: '142 71% 45%', color: 'bg-[#10b981]' },
+  { name: 'Cyber Crimson', value: '346 84% 61%', color: 'bg-[#f43f5e]' },
+  { name: 'Deep Amber', value: '38 92% 50%', color: 'bg-[#f59e0b]' },
+  { name: 'Royal Violet', value: '262 83% 58%', color: 'bg-[#8b5cf6]' },
+  { name: 'Stealth Grey', value: '215 25% 27%', color: 'bg-[#334155]' },
+];
+
+const MACHINE_ACCESS_LIST = ["VMC", "CNC Turning", "Surface Grinding", "VMM"];
+
+const DEPARTMENTS = [
+  "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
+];
 
 const DOCUMENT_NUMBERING_TYPES = [
   { id: 'quotation', label: 'Quotation', prefix: 'QT' },
@@ -208,6 +228,17 @@ const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
   ],
 };
 
+const PROTECTED_MODULES = [
+  { id: 'mod-cc', name: 'Command Center', pages: ['Overview', 'Analytics', 'Activity', 'SQCDP'] },
+  { id: 'mod-fh', name: 'Financial Hub', pages: ['Institutional Intelligence', 'Quick Links', 'Customer Master', 'Vendor Master', 'Product Master', 'Payments'] },
+  { id: 'mod-qw', name: 'Quotation Workspace', pages: ['Quotation Registry', 'Quotation Editor', 'Revision Matrix'] },
+  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Operations Planner', 'Production Planner', 'Visual Timeline'] },
+  { id: 'mod-qh', name: 'Quality Hub', pages: ['Inspection Pipeline', 'Compliance Review', 'Manual Protocol Entry'] },
+  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Self Service Portal', 'HR Admin'] },
+  { id: 'mod-msg', name: 'Messaging Hub', pages: ['Channels', 'Private Protocols', 'Archive'] },
+  { id: 'mod-admin', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
+];
+
 interface ProfileSettingsProps {
   currentUser: string | null;
   users: SystemUser[];
@@ -233,12 +264,12 @@ export function ProfileSettings({
   title = 'Control Center',
   auditLogs
 }: ProfileSettingsProps) {
-  const db = useFirestore();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('profile');
   const [showPassword, setShowPassword] = useState(false);
   const [localUI, setLocalUI] = useState<UISettings>(uiSettings);
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string | null>(null);
+  const [selectedMatrixModuleId, setSelectedMatrixModuleId] = useState<string | null>(null);
   const [matrixPermissions, setMatrixPermissions] = useState<Record<string, PermissionLevel>>({});
   const [matrixActionPermissions, setMatrixActionPermissions] = useState<Record<string, ActionPermissions>>({});
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -300,7 +331,6 @@ export function ProfileSettings({
   }, [selectedMatrixUserId, users]);
 
   const handleUpdatePersonal = () => {
-    // REMOVED ALL EMAIL VALIDATION BLOCKERS PER SYSTEM OWNER REQUEST
     let updated: Partial<SystemUser>;
 
     if (isMasterAdmin || isSuperAdmin) {
@@ -1246,14 +1276,3 @@ export function ProfileSettings({
     </div>
   );
 }
-
-const PROTECTED_MODULES = [
-  { id: 'mod-cc', name: 'Command Center', pages: ['Overview', 'Analytics', 'Activity', 'SQCDP'] },
-  { id: 'mod-fh', name: 'Financial Hub', pages: ['Institutional Intelligence', 'Quick Links', 'Customer Master', 'Vendor Master', 'Product Master', 'Payments'] },
-  { id: 'mod-qw', name: 'Quotation Workspace', pages: ['Quotation Registry', 'Quotation Editor', 'Revision Matrix'] },
-  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Operations Planner', 'Production Planner', 'Visual Timeline'] },
-  { id: 'mod-qh', name: 'Quality Hub', pages: ['Inspection Pipeline', 'Compliance Review', 'Manual Protocol Entry'] },
-  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Self Service Portal', 'HR Admin'] },
-  { id: 'mod-msg', name: 'Messaging Hub', pages: ['Channels', 'Private Protocols', 'Archive'] },
-  { id: 'mod-admin', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
-];

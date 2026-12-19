@@ -204,7 +204,8 @@ const FullPageEditor = ({
   products,
   uiSettings,
   activeTab,
-  canApprove
+  canApprove,
+  printRef
 }: {
   formData: Partial<BillingRecord>;
   setFormData: (d: any) => void;
@@ -217,6 +218,7 @@ const FullPageEditor = ({
   uiSettings: UISettings;
   activeTab: string;
   canApprove: boolean;
+  printRef: React.RefObject<HTMLDivElement | null>;
 }) => {
   const { toast } = useToast();
 
@@ -613,7 +615,6 @@ const FullPageEditor = ({
                   )}
                 </div>
 
-                {/* ADDITIONAL CHARGES MANAGEMENT SECTION (QR-21) */}
                 <div className="space-y-4">
                   {(formData.additionalChargesList || []).map((charge, cIdx) => (
                     <div key={charge.id} className="grid grid-cols-12 gap-3 items-end group animate-in slide-in-from-right-2 duration-300">
@@ -670,7 +671,7 @@ const FullPageEditor = ({
 
                 <div className="space-y-4 pt-4">
                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
-                   <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>GST Matrix Total</span><span>₹ {totalTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                   <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>GST Component Total</span><span>₹ {totalTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
                    
                    <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
                       <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">Grand Total</span>
@@ -1069,6 +1070,7 @@ export function BillingManagement({
           uiSettings={uiSettings}
           activeTab={activeTab}
           canApprove={canApprove}
+          printRef={printRef}
         />
       ) : (
         <div className="space-y-8">

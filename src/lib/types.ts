@@ -94,7 +94,7 @@ export type ViewType =
   | 'sale-invoice'
   | 'purchase-order'
   | 'purchase-invoice'
-  | 'delivery-challan'
+  | 'delivery_challan'
   | 'payments'
   | 'credit-note'
   | 'debit-note'
@@ -398,6 +398,8 @@ export interface BillingRecord {
   quotationId?: string;
   parentNumber?: string;
   revisionNumber?: string;
+  revisionReason?: string;
+  previousGrandTotal?: number;
   fy?: string;
   salesExecutive?: string;
   deliveryTerms?: string;
@@ -408,6 +410,14 @@ export interface BillingRecord {
   marginPercent?: number;
   estimatedProfit?: number;
   referenceNumber?: string;
+  erpBankName?: string;
+  erpBankAccountHolder?: string;
+  erpBankAccountNumber?: string;
+  erpBankIFSC?: string;
+  erpBankBranch?: string;
+  signatoryName?: string;
+  signatoryDesignation?: string;
+  signatorySignature?: string;
 }
 
 export interface SQCDPData {
@@ -925,7 +935,7 @@ export const ACCESS_NODES: { id: string; label: string; category: string; icon: 
   { id: 'experience-studio', label: 'Experience Studio', category: 'ADMINISTRATION', icon: MousePointer2 },
   { id: 'users', label: 'User Ledger', category: 'ADMINISTRATION', icon: Users },
   { id: 'print-templates', label: 'Designer', category: 'ADMINISTRATION', icon: Printer },
-  { id: 'settings', label: 'Configuration', category: 'ADMINISTRATION', icon: Settings },
+  { id: 'settings', label: 'Control Center', category: 'ADMINISTRATION', icon: Settings },
   { id: 'smart-quote', label: 'AI Quoting', category: 'STRATEGIC HUB', icon: BrainCircuit },
   { id: 'strategy-hub', label: 'Strategy Hub', category: 'STRATEGIC HUB', icon: Target },
 ];

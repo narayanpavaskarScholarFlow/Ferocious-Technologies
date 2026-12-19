@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -64,7 +65,8 @@ import {
   Users,
   ImageIcon,
   Image as LucideImage,
-  Lock
+  Lock,
+  History as RevisionIcon
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -93,7 +95,7 @@ import { Switch } from '@/components/ui/switch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { doc, runTransaction, collection, query, where, getDocs } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, BarChart, Bar } from 'recharts';
 
@@ -152,12 +154,16 @@ export function BillingManagement({
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
   jobWorks, onNavigateToJobWork, onNavigateToWorkOrder
 }: BillingManagementProps) {
-  const db = useFirestore();
+  const { firestore: db, isOnline } = useFirebase();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  
+  // QR-06: Revision History States
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
 
   const currentTabPermission = useMemo(() => {
     const mapping: Record<string, string> = {
@@ -180,7 +186,8 @@ export function BillingManagement({
     number: '', status: 'Pending', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
     roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-    revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true
+    revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
+    revisionNumber: '00', parentNumber: ''
   });
 
   const biMetrics = useMemo(() => {
@@ -241,7 +248,7 @@ export function BillingManagement({
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
-        // QR-05: Initialize snapshots from UI Settings
+        revisionNumber: '00', parentNumber: '',
         erpBankName: uiSettings.erpBankName,
         erpBankAccountHolder: uiSettings.erpBankAccountHolder,
         erpBankAccountNumber: uiSettings.erpBankAccountNumber,
@@ -255,6 +262,53 @@ export function BillingManagement({
     setIsRecordFormOpen(true);
   };
 
+  // QR-06: handleCreateRevision implementation
+  const handleCreateRevision = async (source: BillingRecord) => {
+    if (!isOnline) {
+      toast({ variant: "destructive", title: "Offline Lock", description: "Revisions require a live server connection." });
+      return;
+    }
+
+    try {
+      await runTransaction(db, async (transaction) => {
+        const baseNumber = source.parentNumber || source.number;
+        
+        // Find latest revision in the family to ensure continuity
+        const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
+        const snapshots = await getDocs(q);
+        
+        let maxRev = parseInt(source.revisionNumber || '0');
+        snapshots.forEach(doc => {
+          const revNum = parseInt(doc.data().revisionNumber || '0');
+          if (revNum > maxRev) maxRev = revNum;
+        });
+
+        const nextRev = (maxRev + 1).toString().padStart(2, '0');
+        const newNumber = `${baseNumber}/R${nextRev}`;
+        const newId = `REC-REV-${Date.now()}`;
+        
+        const newRecord: BillingRecord = {
+          ...source,
+          id: newId,
+          number: newNumber,
+          revisionNumber: nextRev,
+          parentNumber: baseNumber,
+          status: 'Draft',
+          date: new Date().toISOString().split('T')[0],
+          previousGrandTotal: source.amount,
+          revisionReason: 'Commercial Negotiation'
+        };
+
+        transaction.set(doc(db, 'billing', newId), newRecord);
+      });
+
+      toast({ title: "Revision Matrix Initialized", description: "A new draft has been created for negotiation." });
+    } catch (error) {
+      console.error(error);
+      toast({ variant: "destructive", title: "Revision Protocol Failure", description: "Could not initialize revision node." });
+    }
+  };
+
   const handleSave = () => {
     if (readOnly) return;
     if (!formData.customerId || !formData.number) { 
@@ -264,6 +318,58 @@ export function BillingManagement({
     onSaveRecord(formData as BillingRecord);
     toast({ title: "Ledger Synchronized", description: `${formData.type} committed to master matrix.` });
     setIsRecordFormOpen(false);
+  };
+
+  const RevisionHistoryDialog = () => {
+    const history = useMemo(() => {
+      if (!historyBaseNumber) return [];
+      return records.filter(r => r.parentNumber === historyBaseNumber || r.number === historyBaseNumber)
+                    .sort((a, b) => (parseInt(a.revisionNumber || '0') - parseInt(b.revisionNumber || '0')));
+    }, [historyBaseNumber, records]);
+
+    return (
+      <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+        <DialogContent className="max-w-4xl bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
+          <DialogHeader className="p-8 bg-slate-900 text-white shrink-0">
+             <div className="flex items-center gap-4">
+                <RevisionIcon className="h-8 w-8 text-primary" />
+                <div>
+                   <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision Protocol History</DialogTitle>
+                   <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Audit Trail for {historyBaseNumber}</DialogDescription>
+                </div>
+             </div>
+          </DialogHeader>
+          <ScrollArea className="max-h-[500px]">
+             <div className="p-8">
+                <Table>
+                   <TableHeader className="bg-slate-50">
+                      <TableRow>
+                         <TableHead className="px-6 py-4 font-black text-[9px] uppercase">Rev Node</TableHead>
+                         <TableHead className="font-black text-[9px] uppercase">Identity Number</TableHead>
+                         <TableHead className="font-black text-[9px] uppercase text-right">Grand Total</TableHead>
+                         <TableHead className="font-black text-[9px] uppercase text-center">Status</TableHead>
+                         <TableHead className="text-right px-6"></TableHead>
+                      </TableRow>
+                   </TableHeader>
+                   <TableBody>
+                      {history.map(rev => (
+                        <TableRow key={rev.id} className="h-16 hover:bg-slate-50/50">
+                           <TableCell className="px-6"><Badge variant="outline" className="font-code font-bold">R{rev.revisionNumber || '00'}</Badge></TableCell>
+                           <TableCell className="font-bold text-[#001F3D] uppercase">{rev.number}</TableCell>
+                           <TableCell className="text-right font-display font-bold">₹ {rev.amount.toLocaleString()}</TableCell>
+                           <TableCell className="text-center"><Badge className="bg-slate-100 text-slate-500 border-none text-[8px] font-bold uppercase">{rev.status}</Badge></TableCell>
+                           <TableCell className="text-right px-6">
+                              <Button variant="ghost" size="icon" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}><Eye className="h-4 w-4" /></Button>
+                           </TableCell>
+                        </TableRow>
+                      ))}
+                   </TableBody>
+                </Table>
+             </div>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+    );
   };
 
   const FullPageEditor = () => {
@@ -344,7 +450,9 @@ export function BillingManagement({
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-widest text-primary">Transaction Matrix</span>
+              <span className="text-[10px] font-black uppercase tracking-widest text-primary">
+                {formData.parentNumber ? `Revision ${formData.revisionNumber}` : 'Original Protocol'}
+              </span>
               <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} Registry</h2>
             </div>
           </div>
@@ -577,7 +685,7 @@ export function BillingManagement({
                           });
                         }}>
                           <SelectTrigger className="border-none bg-slate-50 h-10 text-[11px] font-black uppercase rounded-lg shadow-inner focus:ring-0">
-                            <SelectValue placeholder="Identify Product/Service..." />
+                            <SelectValue placeholder="Identify Product..." />
                           </SelectTrigger>
                           <SelectContent className="rounded-xl shadow-2xl border-slate-100">
                              {products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}
@@ -682,7 +790,6 @@ export function BillingManagement({
                   </div>
                </Card>
 
-               {/* BANK DETAILS SECTION (RESTORED QR-05) */}
                <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
                   <div className="flex items-center gap-3">
                     <Landmark className="h-4 w-4 text-emerald-600" />
@@ -725,7 +832,6 @@ export function BillingManagement({
                   </div>
                </Card>
 
-               {/* AUTHORIZED SIGNATORY SECTION (RESTORED QR-05) */}
                <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl flex flex-col items-center text-center space-y-6 group">
                   <p className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Authorized Signatory</p>
                   <div className="h-24 w-full flex items-center justify-center border-2 border-dashed border-slate-100 dark:border-border rounded-xl relative overflow-hidden bg-slate-50/50">
@@ -846,12 +952,31 @@ export function BillingManagement({
                     <TableRow className="hover:bg-transparent"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase">Action</TableHead></TableRow>
                   </TableHeader>
                   <TableBody>{filteredRecords.map(r => (
-                    <TableRow key={r.id} onClick={() => handleOpenForm(r.type, r)} className="h-20 hover:bg-slate-50/50 dark:hover:bg-slate-800 transition-all cursor-pointer group">
+                    <TableRow key={r.id} className="h-20 border-b border-slate-50 dark:border-border hover:bg-slate-50/30 transition-all group">
                       <TableCell className="px-8"><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code">{r.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{r.date}</span></div></TableCell>
                       <TableCell><span className="text-sm font-black text-[#001F3D] dark:text-white uppercase tracking-tight">{r.customerName}</span></TableCell>
                       <TableCell className="text-right font-display font-black text-sm px-6">₹ {r.amount?.toLocaleString()}</TableCell>
                       <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-4 py-1.5 rounded-full border-slate-100">{r.status}</Badge></TableCell>
-                      <TableCell className="text-right px-8"><ChevronRight className="h-4 w-4 text-slate-200 group-hover:text-primary ml-auto" /></TableCell>
+                      <TableCell className="text-right px-8">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                             <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem>
+                             {r.type === 'quotation' && (
+                               <>
+                                 <DropdownMenuItem onClick={() => handleCreateRevision(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><RefreshCw className="h-4 w-4" /> Create Revision</DropdownMenuItem>
+                                 <DropdownMenuItem onClick={() => { setHistoryBaseNumber(r.parentNumber || r.number); setIsHistoryOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><RevisionIcon className="h-4 w-4" /> Revision History</DropdownMenuItem>
+                               </>
+                             )}
+                             <DropdownMenuSeparator />
+                             <DropdownMenuItem onClick={() => onDeleteRecord(r.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
                     </TableRow>
                   ))}</TableBody>
                 </Table>
@@ -860,6 +985,7 @@ export function BillingManagement({
           )}
         </div>
       )}
+      <RevisionHistoryDialog />
     </div>
   );
 }

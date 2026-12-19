@@ -65,7 +65,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 
@@ -440,6 +440,10 @@ function IndustrialERPInternal() {
                   <Menu className="h-6 w-6 text-slate-400" />
                 </SheetTrigger>
                 <SheetContent side="left" className="p-0 border-none w-72 bg-[#1E293B]">
+                  <SheetHeader className="sr-only">
+                    <SheetTitle>Navigation Menu</SheetTitle>
+                    <SheetDescription>Access ERP modules and configuration nodes.</SheetDescription>
+                  </SheetHeader>
                   <SidebarNav 
                     currentView={currentView} 
                     onViewChange={handleViewChange} 

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -177,7 +178,7 @@ export function BillingManagement({
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
     number: '', status: 'Pending', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
-    roundOff: 0, notes: '', terms: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
+    roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true
   });
@@ -237,7 +238,7 @@ export function BillingManagement({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Pending', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
-        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
+        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true
       });
@@ -622,8 +623,54 @@ export function BillingManagement({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7">
                <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
-                  <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
-                  <Textarea readOnly={readOnly} className="min-h-[80px] bg-slate-50 dark:bg-slate-900 border-none text-[10px] font-medium" value={formData.terms || "Subject to our home Jurisdiction. All deliverables released upon settlement matrix synchronization."} onChange={(e)=>setFormData({...formData, terms: e.target.value})} />
+                  <div className="flex items-center justify-between">
+                     <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
+                     <Badge variant="outline" className="bg-slate-50 border-slate-100 text-slate-400 font-bold text-[8px] uppercase">Institutional_Standard</Badge>
+                  </div>
+                  
+                  <div className="space-y-6">
+                     <div className="space-y-3">
+                        <Label className="text-[10px] font-black uppercase text-slate-400">Select Template Matrix</Label>
+                        <Select 
+                          disabled={readOnly} 
+                          value={formData.termsTemplateId || 'manual'} 
+                          onValueChange={(id) => {
+                            if (id === 'manual') {
+                              setFormData({ ...formData, termsTemplateId: 'manual' });
+                            } else {
+                              const template = uiSettings.commercialTemplates?.find(t => t.id === id);
+                              if (template) {
+                                setFormData({ 
+                                  ...formData, 
+                                  termsTemplateId: id, 
+                                  terms: template.content 
+                                });
+                              }
+                            }
+                          }}
+                        >
+                           <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner">
+                              <SelectValue placeholder="Identify Commercial Template..." />
+                           </SelectTrigger>
+                           <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
+                              <SelectItem value="manual" className="text-[10px] font-bold uppercase py-3">Manual Override / Custom</SelectItem>
+                              {uiSettings.commercialTemplates?.filter(t => t.type === 'terms').map(t => (
+                                <SelectItem key={t.id} value={t.id} className="text-[10px] font-bold uppercase py-3">{t.name}</SelectItem>
+                              ))}
+                           </SelectContent>
+                        </Select>
+                     </div>
+
+                     <div className="space-y-3">
+                        <Label className="text-[10px] font-black uppercase text-slate-400">Terms & Conditions Detail</Label>
+                        <Textarea 
+                           readOnly={readOnly} 
+                           className="min-h-[160px] bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-medium leading-relaxed shadow-inner" 
+                           value={formData.terms || ""} 
+                           onChange={(e)=>setFormData({...formData, terms: e.target.value, termsTemplateId: 'manual'})} 
+                        />
+                     </div>
+                  </div>
                </Card>
             </div>
             <div className="lg:col-span-5">

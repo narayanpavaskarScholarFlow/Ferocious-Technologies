@@ -371,6 +371,8 @@ export interface BillingRecord {
   placeOfSupply?: string;
   vehicleNo?: string;
   terms?: string;
+  termsTemplateId?: string;
+  termsTemplateName?: string;
   notesList?: string[];
   termsList?: string[];
   revCharge?: 'Yes' | 'No';
@@ -624,6 +626,7 @@ export interface UISettings {
   signatorySignature?: string;
   publishedLayouts?: Record<string, PrintLayout>;
   allLayouts?: PrintLayout[];
+  commercialTemplates?: BillingTemplate[];
   billingTableSettings?: {
     colWidths: {
       description: number;

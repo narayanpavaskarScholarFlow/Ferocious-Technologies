@@ -13,14 +13,11 @@ import {
   Receipt, 
   Plus,
   ChevronRight,
-  TrendingUp,
-  LayoutGrid,
   X,
   Trash2,
   Calendar,
   Save,
   Search,
-  Filter,
   FileBarChart,
   Edit3,
   CheckCircle2,
@@ -33,27 +30,22 @@ import {
   Landmark,
   ClipboardList,
   FileBadge,
-  PackageSearch,
   Target,
   DollarSign,
   BrainCircuit,
   Printer,
   Copy,
   MoreVertical,
-  MoreVertical as Dots,
   ArrowDownLeft,
   ArrowUpRight,
   FileCheck,
   ArrowLeft,
-  Upload,
   Download,
   Link2,
   Info,
-  Package,
   Box,
   Zap,
   RotateCcw,
-  Settings2,
   RefreshCw,
   Maximize2,
   Send,
@@ -70,22 +62,14 @@ import {
   History as RevisionIcon,
   Loader2,
   FileDown,
-  AlignLeft,
-  AlignCenter,
-  Type,
-  Columns,
-  QrCode,
-  Eye,
-  EyeOff,
-  ShieldAlert,
-  ShieldCheck
+  CircleDot
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork, BillingTemplate, AdditionalCharge } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { Toaster } from '@/components/ui/toaster';
@@ -987,13 +971,13 @@ export function BillingManagement({
     if (!passwordAttempt) return;
     setIsVerifyingPassword(true);
     await new Promise(resolve => setTimeout(resolve, 600));
-    const currentUserRecord = users.find(u => u.id === currentUser || u.username === currentUser || u.email === currentUser);
     const isMasterAdmin = currentUser === 'admin-master-node' || currentUser === 'Master Admin';
-    const isSuperMasterAdmin = currentUser === 'super-master-admin' || currentUser === 'superadmin-master-node';
     let isAuthorized = false;
     if (isMasterAdmin && passwordAttempt === 'admin123') isAuthorized = true;
-    else if (isSuperMasterAdmin && passwordAttempt === 'superadmin123') isAuthorized = true;
-    else if (currentUserRecord && (currentUserRecord.password === passwordAttempt || (!currentUserRecord.password && passwordAttempt === 'user123'))) isAuthorized = true;
+    else {
+       const userRecord = users.find(u => u.name === currentUser);
+       if (userRecord && userRecord.password === passwordAttempt) isAuthorized = true;
+    }
     if (isAuthorized) { setDeleteStep(3); toast({ title: "Identity Verified" }); }
     else toast({ variant: "destructive", title: "Auth Fail" });
     setIsVerifyingPassword(false);
@@ -1026,8 +1010,8 @@ export function BillingManagement({
               </div>
               {!readOnly && (
                 <div className="w-full sm:w-auto flex justify-end">
-                  <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" style={{ width: '80px' }} onClick={() => handleOpenForm(activeTab)}>
-                    <Plus className="h-4 w-4" /> NEW
+                  <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" style={{ width: '130px' }} onClick={() => handleOpenForm(activeTab)}>
+                    <Plus className="h-4 w-4" /> NEW QUOTATION
                   </Button>
                 </div>
               )}
@@ -1056,6 +1040,9 @@ export function BillingManagement({
                               <>
                                 <DropdownMenuItem onClick={() => { setFormData({ ...r, additionalChargesList: r.additionalChargesList || [] }); setTimeout(() => handleExportPDF(), 500); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => { setFormData({ ...r, additionalChargesList: r.additionalChargesList || [] }); setTimeout(() => { const el = printRef.current; if (el) { el.classList.remove('hidden'); window.print(); el.classList.add('hidden'); } }, 500); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem>
+                                {r.status === 'Completed' && (
+                                   <DropdownMenuItem onClick={() => onNavigateToWorkOrder?.({ customer: r.customerName, customerId: r.customerId, quotationNumber: r.number, items: r.items, targetBudget: r.amount.toString() })} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> Create Work Order</DropdownMenuItem>
+                                )}
                               </>
                             )}
                             <DropdownMenuSeparator />
@@ -1089,7 +1076,7 @@ export function BillingManagement({
                    <div className="space-y-4">
                       <Label className="text-[10px] font-black uppercase text-slate-500 ml-1">Identity Authorization Key</Label>
                       <div className="relative">
-                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.4em]" placeholder="••••••••" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} />
+                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} />
                         <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                       </div>
                    </div>
@@ -1149,7 +1136,7 @@ export function BillingManagement({
                  </div>
                  <div className="text-[11px] font-medium uppercase leading-relaxed text-slate-700 p-1">
                     <p className="text-sm font-black text-[#001F3D]">{formData.customerName}</p>
-                    <p className="mt-2 text-slate-500">{formData.address}</p>
+                    <p className="mt-2 text-slate-50">{formData.address}</p>
                     <p className="mt-4 font-black text-slate-900">GSTIN: {formData.gstNumber || '---'}</p>
                  </div>
               </div>
@@ -1200,32 +1187,81 @@ export function BillingManagement({
               </table>
            </div>
 
-           <div className="grid grid-cols-12 gap-10 relative z-10 pt-4 flex-1">
-              <div className="col-span-7 space-y-8">
-                 <div className="space-y-4">
-                    <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-b-2 border-slate-900 pb-2">COMMERCIAL TERMS & CONDITIONS</h4>
-                    <div className="text-[10px] text-slate-500 font-medium leading-relaxed whitespace-pre-wrap pr-8">{formData.terms}</div>
+           <div className="grid grid-cols-12 gap-8 relative z-10 pt-6 flex-1 items-start">
+              {/* Left Side: Terms and Bank */}
+              <div className="col-span-7 space-y-6">
+                 {/* Commercial Terms Box */}
+                 <div className="border border-slate-200 p-8 rounded-none space-y-6 min-h-[200px]">
+                    <div className="flex items-center gap-3">
+                       <div className="w-1.5 h-4 bg-primary" />
+                       <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D]">COMMERCIAL TERMS</h4>
+                    </div>
+                    <div className="text-[10px] text-slate-700 font-bold leading-relaxed whitespace-pre-wrap">
+                       {formData.terms}
+                    </div>
+                 </div>
+
+                 {/* Settlement & Bank Details Box */}
+                 <div className="border border-slate-200 p-8 rounded-none space-y-8">
+                    <div className="flex items-center gap-3">
+                       <div className="w-1.5 h-4 bg-primary" />
+                       <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D]">SETTLEMENT & BANK DETAILS</h4>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-12 gap-y-8">
+                       <div className="space-y-1.5">
+                          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">BANK NAME</p>
+                          <p className="text-xs font-black text-slate-800 uppercase">{formData.erpBankName || '---'}</p>
+                       </div>
+                       <div className="space-y-1.5">
+                          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">A/C IDENTIFIER</p>
+                          <p className="text-xs font-black text-slate-800 uppercase">{formData.erpBankAccountNumber || '---'}</p>
+                       </div>
+                       <div className="space-y-1.5">
+                          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">IFSC PROTOCOL</p>
+                          <p className="text-xs font-black text-slate-800 uppercase">{formData.erpBankIFSC || '---'}</p>
+                       </div>
+                    </div>
                  </div>
               </div>
-              <div className="col-span-5 space-y-10">
-                 <div className="bg-slate-50 p-6 border-l-8 border-[#001F3D] space-y-4 shadow-inner">
-                    <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase"><span>SUB TOTAL</span><span className="font-black text-slate-900">₹ {((formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
-                    <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase"><span>GST MATRIX</span><span className="font-black text-slate-900">₹ {((formData.items || []).reduce((acc, i) => acc + (i.total * (i.gstRate/100)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
-                    <div className="flex justify-between items-center border-t-2 border-[#001F3D] pt-4 mt-2">
-                       <span className="text-sm font-black uppercase text-[#001F3D]">GRAND TOTAL</span>
-                       <span className="text-2xl font-display font-black text-[#001F3D]">₹ {(formData.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+
+              {/* Right Side: Totals */}
+              <div className="col-span-5">
+                 <div className="border border-slate-200 overflow-hidden flex flex-col shadow-sm">
+                    <div className="p-8 space-y-6">
+                       <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                          <span>TAXABLEVALUE</span>
+                          <span className="text-slate-700">₹ {((formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0)).toLocaleString(undefined, { minimumFractionDigits: 0 })}</span>
+                       </div>
+                       <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                          <span>TRANSPORT</span>
+                          <span className="text-slate-700">₹ {(formData.additionalChargesList?.find(c => c.type === 'TRANSPORT')?.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 0 })}</span>
+                       </div>
+                       <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                          <span>GST MATRIX</span>
+                          <span className="text-slate-700">₹ {((formData.items || []).reduce((acc, i) => acc + (i.total * (i.gstRate/100)), 0)).toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                       </div>
+                    </div>
+
+                    <div className="border-y border-slate-100 p-8 flex justify-between items-center bg-slate-50/20">
+                       <span className="text-xs font-black uppercase text-[#001F3D] tracking-[0.2em]">GRAND TOTAL</span>
+                       <span className="text-4xl font-display font-black text-[#001F3D] tracking-tighter">₹ {(formData.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                    </div>
+
+                    <div className="p-8 space-y-3">
+                       <p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em]">TRANSCRIPTION PROTOCOL</p>
+                       <p className="text-[10px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(formData.amount || 0)}</p>
                     </div>
                  </div>
-                 <div className="text-right space-y-2 pr-2">
-                    <p className="text-[8px] font-black uppercase text-slate-300 tracking-widest">AMOUNT IN WORDS</p>
-                    <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight max-w-[80mm] ml-auto">{numberToWords(formData.amount || 0)}</p>
-                 </div>
-                 <div className="pt-20 flex flex-col items-end gap-3 text-right">
-                    {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) && <img src={formData.signatorySignature || uiSettings.signatorySignature} className="h-20 object-contain mix-blend-multiply mb-2" alt="Seal" />}
-                    <div className="space-y-1">
-                       <p className="text-[11px] font-black uppercase text-[#001F3D] tracking-tight">{formData.signatoryName || uiSettings.signatoryName || 'AUTHORIZED SIGNATORY'}</p>
-                       <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{formData.signatoryDesignation || uiSettings.signatoryDesignation}</p>
-                    </div>
+              </div>
+           </div>
+           
+           {/* Authorized Signatory Area */}
+           <div className="mt-auto pt-20 flex flex-col items-end pr-4">
+              <div className="w-[90mm] flex flex-col items-center gap-6">
+                 {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) && <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply mb-2" alt="Seal" />}
+                 <div className="w-full border-t-2 border-slate-900 pt-3 text-right">
+                    <p className="text-[13px] font-black uppercase text-[#001F3D] tracking-[0.2em]">AUTHORIZED SIGNATORY</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase mt-1 tracking-widest">{formData.signatoryName || uiSettings.signatoryName || 'AUTHORIZED SIGNATORY'}</p>
                  </div>
               </div>
            </div>

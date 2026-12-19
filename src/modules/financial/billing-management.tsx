@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -201,7 +202,30 @@ export function BillingManagement({
     roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
     placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
     revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
-    revisionNumber: '00', parentNumber: '', dueDate: ''
+    revisionNumber: '00', parentNumber: '', dueDate: '',
+    erpBankName: uiSettings.erpBankName,
+    erpBankAccountHolder: uiSettings.erpBankAccountHolder,
+    erpBankAccountNumber: uiSettings.erpBankAccountNumber,
+    erpBankIFSC: uiSettings.erpBankIFSC,
+    erpBankBranch: uiSettings.erpBankBranch,
+    signatoryName: uiSettings.signatoryName,
+    signatoryDesignation: uiSettings.signatoryDesignation,
+    signatorySignature: uiSettings.signatorySignature,
+
+    // Branding snapshot
+    companyLogo: uiSettings.brandLogo,
+    companyName: uiSettings.erpCompanyName,
+    companyTagline: uiSettings.erpTagline,
+    companyAddress: uiSettings.erpAddress,
+    companyAddress2: uiSettings.erpAddress2,
+    companyCity: uiSettings.erpCity,
+    companyState: uiSettings.erpState,
+    companyPinCode: uiSettings.erpPinCode,
+    companyGst: uiSettings.erpGstNumber,
+    companyPan: uiSettings.erpPanNumber,
+    companyPhone: uiSettings.erpContactNumber,
+    companyEmail: uiSettings.erpEmail,
+    companyWebsite: uiSettings.erpWebsite
   });
 
   const biMetrics = useMemo(() => {
@@ -275,7 +299,22 @@ export function BillingManagement({
         erpBankBranch: uiSettings.erpBankBranch,
         signatoryName: uiSettings.signatoryName,
         signatoryDesignation: uiSettings.signatoryDesignation,
-        signatorySignature: uiSettings.signatorySignature
+        signatorySignature: uiSettings.signatorySignature,
+
+        // New Branding Snapshot
+        companyLogo: uiSettings.brandLogo,
+        companyName: uiSettings.erpCompanyName,
+        companyTagline: uiSettings.erpTagline,
+        companyAddress: uiSettings.erpAddress,
+        companyAddress2: uiSettings.erpAddress2,
+        companyCity: uiSettings.erpCity,
+        companyState: uiSettings.erpState,
+        companyPinCode: uiSettings.erpPinCode,
+        companyGst: uiSettings.erpGstNumber,
+        companyPan: uiSettings.erpPanNumber,
+        companyPhone: uiSettings.erpContactNumber,
+        companyEmail: uiSettings.erpEmail,
+        companyWebsite: uiSettings.erpWebsite
       });
     }
     setIsRecordFormOpen(true);
@@ -408,20 +447,36 @@ export function BillingManagement({
   const PrintMatrixNode = () => {
     if (!formData) return null;
     const items = formData.items || [];
+    
+    // Header logic: pull from form snapshot (historical) or uiSettings (new)
+    const logo = formData.companyLogo || uiSettings.brandLogo;
+    const cName = formData.companyName || uiSettings.erpCompanyName;
+    const tagline = formData.companyTagline || uiSettings.erpTagline;
+    const l1 = formData.companyAddress || uiSettings.erpAddress;
+    const l2 = formData.companyAddress2 || uiSettings.erpAddress2;
+    const city = formData.companyCity || uiSettings.erpCity;
+    const state = formData.companyState || uiSettings.erpState;
+    const pin = formData.companyPinCode || uiSettings.erpPinCode;
+    const gst = formData.companyGst || uiSettings.erpGstNumber;
+    const phone = formData.companyPhone || uiSettings.erpContactNumber;
+    const email = formData.companyEmail || uiSettings.erpEmail;
+    const web = formData.companyWebsite || uiSettings.erpWebsite;
+
     return (
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-[15mm] font-sans">
         <header className="border-b-4 border-[#001F3D] pb-8 mb-8 flex justify-between items-start">
            <div className="flex gap-8 items-start">
-              {uiSettings.brandLogo && <div className="h-28 w-28 flex items-center justify-center border border-slate-100 p-2"><img src={uiSettings.brandLogo} alt="Company Logo" className="max-h-full max-w-full object-contain" /></div>}
+              {logo && <div className="h-28 w-28 flex items-center justify-center border border-slate-100 p-2"><img src={logo} alt="Company Logo" className="max-h-full max-w-full object-contain" /></div>}
               <div className="space-y-1">
-                 <h1 className="text-2xl font-black uppercase text-[#001F3D] leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
-                 <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">{uiSettings.erpTagline}</p>
+                 <h1 className="text-2xl font-black uppercase text-[#001F3D] leading-none">{cName || 'DATUM AXIS'}</h1>
+                 <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">{tagline}</p>
                  <div className="text-[9px] text-slate-600 uppercase max-w-sm mt-4 leading-relaxed space-y-0.5">
-                    <p>{uiSettings.erpAddress}</p>
-                    <p>{uiSettings.erpCity}, {uiSettings.erpState} {uiSettings.erpPinCode}</p>
-                    <p className="font-black text-[#001F3D] pt-2">GSTIN: {uiSettings.erpGstNumber}</p>
-                    <p className="pt-1">{uiSettings.erpContactNumber} • {uiSettings.erpEmail}</p>
-                    <p className="text-blue-600 font-bold">{uiSettings.erpWebsite}</p>
+                    <p>{l1}</p>
+                    {l2 && <p>{l2}</p>}
+                    <p>{city}, {state} {pin}</p>
+                    <p className="font-black text-[#001F3D] pt-2">GSTIN: {gst}</p>
+                    <p className="pt-1">{phone} • {email}</p>
+                    <p className="text-blue-600 font-bold">{web}</p>
                  </div>
               </div>
            </div>
@@ -605,6 +660,21 @@ export function BillingManagement({
       return permissions['billing'] === 'full';
     }, [activeTab, permissions, currentUser]);
 
+    // Header logic: pull from form snapshot (historical) or uiSettings (new)
+    const logo = formData.companyLogo || uiSettings.brandLogo;
+    const cName = formData.companyName || uiSettings.erpCompanyName;
+    const tagline = formData.companyTagline || uiSettings.erpTagline;
+    const l1 = formData.companyAddress || uiSettings.erpAddress;
+    const l2 = formData.companyAddress2 || uiSettings.erpAddress2;
+    const city = formData.companyCity || uiSettings.erpCity;
+    const state = formData.companyState || uiSettings.erpState;
+    const pin = formData.companyPinCode || uiSettings.erpPinCode;
+    const gst = formData.companyGst || uiSettings.erpGstNumber;
+    const phone = formData.companyPhone || uiSettings.erpContactNumber;
+    const phone2 = formData.companyPhone2 || uiSettings.erpSecondaryContact;
+    const email = formData.companyEmail || uiSettings.erpEmail;
+    const web = formData.companyWebsite || uiSettings.erpWebsite;
+
     return (
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body">
         <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
@@ -636,33 +706,30 @@ export function BillingManagement({
           <Card className="p-8 md:p-10 border-slate-200 shadow-sm rounded-none bg-white relative overflow-hidden">
              <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 0)', backgroundSize: '40px 40px' }} />
              <div className="flex flex-col md:flex-row justify-between items-start gap-8 relative z-10">
-                <div className="flex gap-8">
-                   {uiSettings.brandLogo && (
-                     <div className="h-24 w-24 bg-white border border-slate-100 p-2 rounded-none flex items-center justify-center shadow-sm">
-                        <img src={uiSettings.brandLogo} alt="Logo" className="max-h-full max-w-full object-contain" />
+                <div className="flex gap-8 items-start">
+                   {logo && (
+                     <div className="h-24 w-24 bg-white border border-slate-100 p-2 rounded-none flex items-center justify-center shadow-sm shrink-0">
+                        <img src={logo} alt="Logo" className="max-h-full max-w-full object-contain" />
                      </div>
                    )}
                    <div className="space-y-1">
-                      <h1 className="text-3xl font-display font-black uppercase text-[#001F3D] tracking-tighter leading-none">{uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
-                      <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{uiSettings.erpTagline}</p>
-                      <div className="text-[10px] text-slate-500 max-w-sm mt-4 font-medium uppercase leading-relaxed">
-                         <p>{uiSettings.erpAddress}</p>
-                         <p>{uiSettings.erpCity}, {uiSettings.erpState} {uiSettings.erpPinCode}</p>
+                      <h1 className="text-2xl md:text-3xl font-display font-black uppercase text-[#001F3D] tracking-tighter leading-none">{cName || 'DATUM AXIS'}</h1>
+                      <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{tagline}</p>
+                      <div className="text-[10px] text-slate-500 max-w-md mt-4 font-medium uppercase leading-relaxed space-y-0.5">
+                         <p className="font-bold text-slate-800">{l1}</p>
+                         {l2 && <p>{l2}</p>}
+                         <p>{city}, {state} {pin}</p>
+                         {gst && <p className="font-black text-[#001F3D] pt-2">GSTIN: {gst}</p>}
                       </div>
                    </div>
                 </div>
-                <div className="text-right space-y-1 mt-2 md:mt-0">
+                <div className="text-right space-y-1 mt-2 md:mt-0 shrink-0">
                    <div className="space-y-0.5">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Contact: <span className="text-slate-900">{uiSettings.erpContactNumber || '---'}</span></p>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Email: <span className="text-slate-900">{uiSettings.erpEmail || '---'}</span></p>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Web: <span className="text-blue-600">{uiSettings.erpWebsite || '---'}</span></p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Contact: <span className="text-slate-900">{phone || '---'}</span></p>
+                      {phone2 && <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Alt: <span className="text-slate-900">{phone2}</span></p>}
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Email: <span className="text-slate-900">{email || '---'}</span></p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Web: <span className="text-blue-600">{web || '---'}</span></p>
                    </div>
-                   {(uiSettings.erpGstNumber || uiSettings.erpPanNumber) && (
-                     <div className="pt-4 space-y-0.5">
-                        {uiSettings.erpGstNumber && <p className="text-[10px] font-black text-[#001F3D] uppercase tracking-tighter">GSTIN: {uiSettings.erpGstNumber}</p>}
-                        {uiSettings.erpPanNumber && <p className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">PAN: {uiSettings.erpPanNumber}</p>}
-                     </div>
-                   )}
                 </div>
              </div>
           </Card>

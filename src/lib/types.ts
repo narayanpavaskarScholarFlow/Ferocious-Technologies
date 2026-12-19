@@ -418,6 +418,21 @@ export interface BillingRecord {
   signatoryName?: string;
   signatoryDesignation?: string;
   signatorySignature?: string;
+
+  // Header Snapshot fields
+  companyLogo?: string;
+  companyName?: string;
+  companyTagline?: string;
+  companyAddress?: string;
+  companyAddress2?: string;
+  companyCity?: string;
+  companyState?: string;
+  companyPinCode?: string;
+  companyGst?: string;
+  companyPan?: string;
+  companyPhone?: string;
+  companyEmail?: string;
+  companyWebsite?: string;
 }
 
 export interface SQCDPData {
@@ -615,6 +630,7 @@ export interface UISettings {
   erpCompanyName?: string;
   erpTagline?: string;
   erpAddress?: string;
+  erpAddress2?: string;
   erpCity?: string;
   erpState?: string;
   erpPinCode?: string;
@@ -625,12 +641,7 @@ export interface UISettings {
   erpSecondaryContact?: string;
   erpEmail?: string;
   erpWebsite?: string;
-  erpBankName?: string;
-  erpBankAccountHolder?: string;
-  erpBankAccountNumber?: string;
-  erpBankIFSC?: string;
-  erpBankBranch?: string;
-  erpBankUPI?: string;
+  erpAdditionalInfo?: string;
   signatoryName?: string;
   signatoryDesignation?: string;
   signatorySignature?: string;

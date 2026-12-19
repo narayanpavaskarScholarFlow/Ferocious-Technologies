@@ -442,13 +442,23 @@ export function ProfileSettings({
   };
 
   const handleSaveTemplate = () => {
-    if (!editingTemplate?.name || !editingTemplate?.content) {
-      toast({ variant: "destructive", title: "Validation Error", description: "Name and Content are required." });
+    if (!editingTemplate?.name || !editingTemplate?.content || !editingTemplate?.documentGroup) {
+      toast({ variant: "destructive", title: "Validation Error", description: "Document Group, Name, and Content are required." });
       return;
     }
 
     let updatedTemplates = [...(localUI.commercialTemplates || [])];
     
+    // Check for duplicate template code
+    const isDuplicateCode = editingTemplate.code && updatedTemplates.some(t => 
+      t.code === editingTemplate.code && t.id !== editingTemplate.id
+    );
+
+    if (isDuplicateCode) {
+      toast({ variant: "destructive", title: "Validation Error", description: "A template with this code already exists." });
+      return;
+    }
+
     // If setting as default, clear others in the same group
     if (editingTemplate.isDefault) {
       updatedTemplates = updatedTemplates.map(t => 
@@ -463,9 +473,27 @@ export function ProfileSettings({
       updatedTemplates.push(editingTemplate as BillingTemplate);
     }
 
-    updateLocalUIField('commercialTemplates', updatedTemplates);
-    setIsTemplateModalOpen(false);
-    toast({ title: "Template Cached", description: "Template state updated locally. Click COMMIT ARCHITECTURE to save to server." });
+    // Update local UI state
+    const newUI = { ...localUI, commercialTemplates: updatedTemplates };
+    setLocalUI(newUI);
+
+    // PERSIST TO FIRESTORE
+    const targetAdmin = masterAdminRecord || users.find(u => u.id === 'admin-master-node');
+    if (targetAdmin) {
+      onSaveUser({
+        ...targetAdmin,
+        uiSettings: newUI
+      });
+      
+      toast({ title: "Terms & Conditions saved successfully." });
+      setIsTemplateModalOpen(false);
+    } else {
+      toast({ 
+        variant: "destructive", 
+        title: "Protocol Error", 
+        description: "Administrative node not identified for global commit." 
+      });
+    }
   };
 
   return (
@@ -659,7 +687,7 @@ export function ProfileSettings({
                         </TableCell>
                         <TableCell className="text-right px-8">
                            <Button variant="ghost" size="sm" className="text-primary font-black uppercase text-[9px] tracking-widest gap-2 hover:bg-primary/5">
-                              Authorize Release <ChevronRight className="h-3 w-3" />
+                              Authorize Release <ChevronRight className="h-3  w-3" />
                            </Button>
                         </TableCell>
                       </TableRow>
@@ -678,7 +706,7 @@ export function ProfileSettings({
                  <div className="flex items-center gap-4">
                     <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
                     <div className="overflow-hidden">
-                       <h3 className="text-xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight">Access Matrix Hub</h3>
+                       <h3 className="text-xl font-display font-black text-[#001F3D] dark:text-white uppercase tracking-tight truncate">Access Matrix Hub</h3>
                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Select identity to govern operational nodes.</p>
                     </div>
                  </div>
@@ -1056,29 +1084,29 @@ export function ProfileSettings({
                           <div className="space-y-8 pt-6 border-t">
                              <div className="flex items-center gap-3 mb-2"><Building2 className="h-4 w-4 text-slate-400" /><h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Geospatial Identity (Address)</h4></div>
                              <div className="grid grid-cols-1 gap-6">
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Address Line 1</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs uppercase shadow-inner" value={localUI.erpAddress || ''} onChange={(e)=>updateLocalUIField('erpAddress', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Address Line 2</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs uppercase shadow-inner" value={localUI.erpAddress2 || ''} onChange={(e)=>updateLocalUIField('erpAddress2', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Address Line 1</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs uppercase shadow-inner" value={localUI.erpAddress || ''} onChange={(e)=>updateLocalUIField('erpAddress', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Address Line 2</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs uppercase shadow-inner" value={localUI.erpAddress2 || ''} onChange={(e)=>updateLocalUIField('erpAddress2', e.target.value)} /></div>
                              </div>
                              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">City</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpCity || ''} onChange={(e)=>updateLocalUIField('erpCity', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">State</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpState || ''} onChange={(e)=>updateLocalUIField('erpState', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">PIN Code</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpPinCode || ''} onChange={(e)=>updateLocalUIField('erpPinCode', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Country</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpCountry || ''} onChange={(e)=>updateLocalUIField('erpCountry', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">City</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpCity || ''} onChange={(e)=>updateLocalUIField('erpCity', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">State</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpState || ''} onChange={(e)=>updateLocalUIField('erpState', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">PIN Code</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpPinCode || ''} onChange={(e)=>updateLocalUIField('erpPinCode', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Country</Label><Input className="h-10 bg-slate-50 border-none rounded-lg text-[11px] uppercase shadow-inner" value={localUI.erpCountry || ''} onChange={(e)=>updateLocalUIField('erpCountry', e.target.value)} /></div>
                              </div>
                           </div>
 
                           <div className="space-y-8 pt-6 border-t">
                              <div className="flex items-center gap-3 mb-2"><Receipt className="h-4 w-4 text-slate-400" /><h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Statutory & Contact Matrix</h4></div>
                              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">GSTIN Node</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-code text-xs uppercase shadow-inner" value={localUI.erpGstNumber || ''} onChange={(e)=>updateLocalUIField('erpGstNumber', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">PAN Identity</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-code text-xs uppercase shadow-inner" value={localUI.erpPanNumber || ''} onChange={(e)=>updateLocalUIField('erpPanNumber', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Primary Contact</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpContactNumber || ''} onChange={(e)=>updateLocalUIField('erpContactNumber', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Alternate Contact</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpSecondaryContact || ''} onChange={(e)=>updateLocalUIField('erpSecondaryContact', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Official Email</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpEmail || ''} onChange={(e)=>updateLocalUIField('erpEmail', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Website URL</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpWebsite || ''} onChange={(e)=>updateLocalUIField('erpWebsite', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">GSTIN Node</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-code text-xs uppercase shadow-inner" value={localUI.erpGstNumber || ''} onChange={(e)=>updateLocalUIField('erpGstNumber', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">PAN Identity</Label><Input className="h-12 bg-slate-50 border-none rounded-xl font-code text-xs uppercase shadow-inner" value={localUI.erpPanNumber || ''} onChange={(e)=>updateLocalUIField('erpPanNumber', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Primary Contact</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpContactNumber || ''} onChange={(e)=>updateLocalUIField('erpContactNumber', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Alternate Contact</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpSecondaryContact || ''} onChange={(e)=>updateLocalUIField('erpSecondaryContact', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Official Email</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpEmail || ''} onChange={(e)=>updateLocalUIField('erpEmail', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Website URL</Label><Input className="h-12 bg-slate-50 border-none rounded-xl text-xs shadow-inner" value={localUI.erpWebsite || ''} onChange={(e)=>updateLocalUIField('erpWebsite', e.target.value)} /></div>
                              </div>
                              <div className="space-y-3 pt-4">
-                                <Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Additional Company Information (Optional)</Label>
+                                <Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Additional Company Information (Optional)</Label>
                                 <Textarea className="min-h-[100px] bg-slate-50 border-none rounded-2xl text-xs font-medium resize-none shadow-inner" value={localUI.erpAdditionalInfo || ''} onChange={(e)=>updateLocalUIField('erpAdditionalInfo', e.target.value)} placeholder="Enter certification details, group company nodes, or special disclaimers..." />
                              </div>
                           </div>
@@ -1176,7 +1204,7 @@ export function ProfileSettings({
 
                     <div className="p-8 border-t bg-slate-50/50 flex justify-end gap-4 rounded-b-[2.5rem]">
                        <Button variant="ghost" className="h-14 px-8 font-black uppercase text-[10px] text-slate-400" onClick={() => setLocalUI(uiSettings)}>Discard Changes</Button>
-                       <Button className="h-14 bg-[#001F3D] hover:bg-black text-white px-12 rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-4 w-4" /> COMMIT ARCHITECTURE</Button>
+                       <Button className="h-14 bg-[#001F3D] hover:bg-black text-white px-12 rounded-2xl font-black uppercase text-[10px] tracking-[0.2em] shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-4 w-4" /> COMMIT ARCHITECTURE</Button>
                     </div>
                   </Card>
                </div>
@@ -1217,7 +1245,7 @@ export function ProfileSettings({
              <div className="max-w-3xl mx-auto space-y-10">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                    <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase text-slate-400">Template Name</Label>
+                      <Label className="text-[10px] font-bold uppercase text-slate-400">Template Name *</Label>
                       <Input placeholder="e.g. Standard Quotation Terms" className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingTemplate?.name || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, name: e.target.value }))} />
                    </div>
                    <div className="space-y-2">
@@ -1227,7 +1255,7 @@ export function ProfileSettings({
                 </div>
 
                 <div className="space-y-2">
-                   <Label className="text-[10px] font-bold uppercase text-slate-400">Terms & Conditions Content</Label>
+                   <Label className="text-[10px] font-bold uppercase text-slate-400">Terms & Conditions Content *</Label>
                    <Textarea 
                       placeholder="Enter numbered clauses or multiple paragraphs..." 
                       className="min-h-[300px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none focus-visible:ring-primary/20"
@@ -1256,10 +1284,11 @@ export function ProfileSettings({
 
           <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-b-[2.5rem]">
              <Button variant="ghost" className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
-             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-2xl" onClick={handleSaveTemplate}>Cache Template Node</Button>
+             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-2xl" onClick={handleSaveTemplate}>SAVE TERMS</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
   );
 }
+

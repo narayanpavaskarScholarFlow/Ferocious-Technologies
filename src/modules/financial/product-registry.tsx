@@ -29,7 +29,8 @@ import {
   Lock,
   EyeOff,
   AlertTriangle,
-  ShieldCheck
+  ShieldCheck,
+  Zap
 } from 'lucide-react';
 import { ProductMaster, Vendor, Machine, SystemUser, BillingRecord, Order } from '@/lib/types';
 import { cn } from '@/lib/utils';

@@ -138,15 +138,17 @@ function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
+  
   function convert(n: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
     if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
-    return convert(Math.floor(num)) + " RUPEES ONLY";
+    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
+    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
+    return convert(Math.floor(n / 10000000)) + " CRORE" + (n % 10000000 !== 0 ? " " + convert(n % 10000000) : "");
   }
-  return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
+  
+  return (convert(Math.floor(num)) + " RUPEES ONLY").trim().replace(/\s+/g, ' ');
 }
 
 const AnalyticsView = ({ biMetrics }: { biMetrics: any }) => (
@@ -783,7 +785,7 @@ const FullPageEditor = ({
                  <tbody>
                     {(formData.items || []).map((item, idx) => (
                        <tr key={idx} className="border-b border-slate-200 align-top">
-                          <td className="p-3 border-r border-slate-100 text-center text-[10px] text-slate-400 font-bold">{idx + 1}</td>
+                          <td className="p-3 border-r border-slate-200 text-center text-[10px] text-slate-400 font-bold">{idx + 1}</td>
                           <td className="p-3 border-r border-slate-100 space-y-2">
                              <div className="flex gap-4">
                                 {item.imageUrl && <img src={item.imageUrl} className="h-14 w-14 object-contain bg-slate-50 p-1" />}

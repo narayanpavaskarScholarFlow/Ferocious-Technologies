@@ -25,6 +25,7 @@ import {
   Edit3,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Clock,
   Briefcase,
   PlusCircle,
@@ -374,7 +375,7 @@ const FullPageEditor = ({
                  <div className="space-y-1">
                     <h1 className="text-2xl md:text-3xl font-display font-black uppercase text-[#001F3D] tracking-tighter leading-none">{cName || 'DATUM AXIS'}</h1>
                     <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{tagline}</p>
-                    <div className="text-[10px] text-slate-500 max-w-md mt-4 font-medium uppercase leading-relaxed space-y-0.5">
+                    <div className="text-[9px] text-slate-500 max-w-md mt-4 font-medium uppercase leading-relaxed space-y-0.5">
                        <p className="font-bold text-slate-800">{l1}</p>
                        <p>{city}, {state} {pin}</p>
                        {gst && <p className="font-black text-[#001F3D] pt-2">GSTIN: {gst}</p>}
@@ -496,7 +497,7 @@ const FullPageEditor = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
-                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
+                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR..</th>
                   <th className="py-3 px-4 w-24 text-center border-r dark:border-border">IMAGE</th>
                   <th className="py-3 px-4 border-r dark:border-border">IDENTITY & DESCRIPTION</th>
                   <th className="py-3 px-4 w-32 border-r dark:border-border">HSN/SAC</th>
@@ -1239,3 +1240,4 @@ export function BillingManagement({
     </div>
   );
 }
+

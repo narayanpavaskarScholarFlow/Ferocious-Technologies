@@ -14,10 +14,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { 
   Tabs, 
   TabsContent, 
@@ -33,33 +30,31 @@ import {
   TableRow 
 } from '@/components/ui/table';
 import { 
-  History, 
   Clock, 
-  User, 
   ShieldCheck, 
-  TrendingUp, 
-  CheckCircle2, 
-  XCircle, 
   Zap, 
   ChevronRight, 
-  Target, 
-  Briefcase, 
   GraduationCap, 
-  ClipboardCheck, 
-  Search,
-  Calendar,
-  Filter,
-  ArrowUpRight,
-  LineChart,
   Edit3,
-  UserCheck,
-  FileText,
-  ShoppingCart
+  Calendar
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { isToday, parseISO, isAfter, subDays, startOfMonth, startOfQuarter, startOfYear, format } from 'date-fns';
-import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip } from 'recharts';
+import { 
+  isToday, 
+  parseISO, 
+  isAfter, 
+  subDays, 
+  startOfMonth, 
+  isValid, 
+  isWithinInterval, 
+  startOfToday,
+  endOfToday,
+  startOfWeek,
+  endOfWeek,
+  endOfMonth
+} from 'date-fns';
+import { Area, AreaChart, ResponsiveContainer } from 'recharts';
 
 interface ActivityFeedProps {
   orders: Order[];
@@ -74,34 +69,102 @@ interface ActivityFeedProps {
 
 type RangeType = 'Today' | 'Week' | 'Month' | 'Quarter' | 'Year';
 
-export function ActivityFeed({ orders, reports, assignments, users, logs, leaves, currentUser }: ActivityFeedProps) {
-  // Robust identity resolution for simulation sessions and real Auth UIDs
+export function ActivityFeed({ orders, reports, assignments, users, logs, currentUser }: ActivityFeedProps) {
+  // Robust identity resolution for sessions and real Auth UIDs
   const initialUserId = useMemo(() => {
     return users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser)?.id || users[0]?.id || '';
   }, [users, currentUser]);
 
   const [selectedUserId, setSelectedUserId] = useState<string>(initialUserId);
   const [dateRange, setDateRange] = useState<RangeType>('Month');
+  
+  // Financial Year Selection (April to March)
+  const currentFYStartYear = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  const [selectedFY, setSelectedFY] = useState<number>(currentFYStartYear);
+  const [selectedQuarter, setSelectedQuarter] = useState<number>(() => {
+    const m = new Date().getMonth();
+    if (m >= 3 && m <= 5) return 1;
+    if (m >= 6 && m <= 8) return 2;
+    if (m >= 9 && m <= 11) return 3;
+    return 4;
+  });
 
   const selectedUser = useMemo(() => users.find(u => u.id === selectedUserId), [users, selectedUserId]);
+
+  const safeParseLedgerDate = (d: any): Date => {
+    if (!d) return new Date(0);
+    if (d instanceof Date) return d;
+    
+    // Handle dd.MM.yyyy (used in Orders)
+    if (typeof d === 'string' && d.includes('.') && d.split('.').length === 3) {
+      const [day, month, year] = d.split('.');
+      const parsed = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      if (isValid(parsed)) return parsed;
+    }
+    
+    // Handle "19 Dec 2026" (used in Work Logs)
+    const native = new Date(d);
+    if (isValid(native)) return native;
+
+    return parseISO(d);
+  };
+
+  const windowBoundaries = useMemo(() => {
+    const now = new Date();
+    let start = startOfMonth(now);
+    let end = now;
+
+    if (dateRange === 'Today') {
+      start = startOfToday();
+      end = endOfToday();
+    } else if (dateRange === 'Week') {
+      start = startOfWeek(now, { weekStartsOn: 1 });
+      end = endOfWeek(now, { weekStartsOn: 1 });
+    } else if (dateRange === 'Month') {
+      start = startOfMonth(now);
+      end = endOfMonth(now);
+    } else if (dateRange === 'Quarter') {
+      // Fiscal Quarters (April Start)
+      if (selectedQuarter === 1) { start = new Date(selectedFY, 3, 1); end = new Date(selectedFY, 5, 30, 23, 59, 59); }
+      else if (selectedQuarter === 2) { start = new Date(selectedFY, 6, 1); end = new Date(selectedFY, 8, 30, 23, 59, 59); }
+      else if (selectedQuarter === 3) { start = new Date(selectedFY, 9, 1); end = new Date(selectedFY, 11, 31, 23, 59, 59); }
+      else { start = new Date(selectedFY + 1, 0, 1); end = new Date(selectedFY + 1, 2, 31, 23, 59, 59); }
+    } else if (dateRange === 'Year') {
+      start = new Date(selectedFY, 3, 1);
+      end = new Date(selectedFY + 1, 2, 31, 23, 59, 59);
+    }
+
+    return { start, end };
+  }, [dateRange, selectedFY, selectedQuarter]);
 
   const filteredData = useMemo(() => {
     if (!selectedUserId) return { logs: [], reports: [], assignments: [], orders: [] };
 
-    const now = new Date();
-    let startDate = startOfMonth(now);
-    if (dateRange === 'Today') startDate = now;
-    else if (dateRange === 'Week') startDate = subDays(now, 7);
-    else if (dateRange === 'Quarter') startDate = startOfQuarter(now);
-    else if (dateRange === 'Year') startDate = startOfYear(now);
+    const { start, end } = windowBoundaries;
+    const interval = { start, end };
 
-    const userLogs = logs.filter(l => l.operatorId === selectedUserId && (dateRange === 'Today' ? isToday(parseISO(l.date)) : isAfter(parseISO(l.date), startDate)));
-    const userReports = reports.filter(r => r.inspector === selectedUser?.name && isAfter(parseISO(r.createdAt), startDate));
-    const userAssignments = assignments.filter(a => a.userId === selectedUserId && isAfter(parseISO(a.assignedDate), startDate));
-    const userOrders = orders.filter(o => o.owner === selectedUser?.name || o.routing?.some(r => r.responsiblePersonId === selectedUserId));
+    const userLogs = logs.filter(l => 
+      (l.operatorId === selectedUserId || l.operator === selectedUser?.name) && 
+      isWithinInterval(safeParseLedgerDate(l.date), interval)
+    );
+    
+    const userReports = reports.filter(r => 
+      r.inspector === selectedUser?.name && 
+      isWithinInterval(safeParseLedgerDate(r.createdAt), interval)
+    );
+    
+    const userAssignments = assignments.filter(a => 
+      a.userId === selectedUserId && 
+      isWithinInterval(safeParseLedgerDate(a.assignedDate), interval)
+    );
+    
+    const userOrders = orders.filter(o => 
+      (o.owner === selectedUser?.name || o.projectOwner === selectedUser?.name || o.routing?.some(r => r.responsiblePersonId === selectedUserId)) &&
+      (isWithinInterval(safeParseLedgerDate(o.startDate), interval) || isWithinInterval(safeParseLedgerDate(o.endDate), interval))
+    );
 
     return { logs: userLogs, reports: userReports, assignments: userAssignments, orders: userOrders };
-  }, [selectedUserId, dateRange, logs, reports, assignments, orders, selectedUser]);
+  }, [selectedUserId, windowBoundaries, logs, reports, assignments, orders, selectedUser]);
 
   const stats = useMemo(() => {
     const totalHours = filteredData.logs.reduce((acc, l) => acc + (parseFloat(l.duration) || 0), 0);
@@ -113,28 +176,28 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
       ? Math.round((filteredData.assignments.filter(a => a.status === 'Completed').length / filteredData.assignments.length) * 100)
       : 100;
 
-    const score = Math.round((qualityScore * 0.4) + (trainingComplete * 0.2) + (Math.min(100, (totalHours / 160) * 100) * 0.4));
+    const score = Math.round((qualityScore * 0.4) + (trainingComplete * 0.2) + (Math.min(100, (totalHours / (dateRange === 'Year' ? 1920 : dateRange === 'Quarter' ? 480 : 160)) * 100) * 0.4));
 
     return { totalHours, completedTasks, qualityScore, trainingComplete, score };
-  }, [filteredData]);
+  }, [filteredData, dateRange]);
 
   const trendData = useMemo(() => {
     return [
-      { name: 'Week 1', score: 85 },
-      { name: 'Week 2', score: 88 },
-      { name: 'Week 3', score: 92 },
-      { name: 'Week 4', score: stats.score },
+      { name: 'P1', score: 85 },
+      { name: 'P2', score: 88 },
+      { name: 'P3', score: 92 },
+      { name: 'P4', score: stats.score },
     ];
   }, [stats.score]);
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700 font-body">
+    <div className="space-y-8 animate-in fade-in duration-700 font-body pb-20">
       <div className="flex flex-col lg:flex-row justify-between items-center gap-6 px-2">
-        <div className="flex items-center gap-6 flex-1 w-full">
+        <div className="flex flex-wrap items-center gap-6 flex-1 w-full">
            <div className="space-y-1 shrink-0">
               <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-[0.2em] ml-1">Identity Node</Label>
               <Select value={selectedUserId} onValueChange={setSelectedUserId}>
-                <SelectTrigger className="h-12 w-full lg:w-72 bg-white border-slate-200 rounded-xl font-bold uppercase shadow-sm">
+                <SelectTrigger className="h-12 w-full lg:min-w-[280px] bg-white border-slate-200 rounded-xl font-bold uppercase shadow-sm">
                   <SelectValue placeholder="Select Employee..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl shadow-2xl">
@@ -142,10 +205,11 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                 </SelectContent>
               </Select>
            </div>
+           
            <div className="space-y-1 shrink-0">
               <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-[0.2em] ml-1">Analysis Window</Label>
               <Select value={dateRange} onValueChange={(v: any) => setDateRange(v)}>
-                <SelectTrigger className="h-12 w-full lg:w-48 bg-white border-slate-200 rounded-xl font-bold uppercase shadow-sm">
+                <SelectTrigger className="h-12 w-full lg:w-40 bg-white border-slate-200 rounded-xl font-bold uppercase shadow-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl shadow-2xl">
@@ -153,6 +217,34 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                 </SelectContent>
               </Select>
            </div>
+
+           {(dateRange === 'Quarter' || dateRange === 'Year') && (
+             <div className="space-y-1 shrink-0 animate-in slide-in-from-left-2 duration-300">
+                <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-[0.2em] ml-1">Fiscal Year</Label>
+                <Select value={selectedFY.toString()} onValueChange={(v) => setSelectedFY(parseInt(v))}>
+                  <SelectTrigger className="h-12 w-32 bg-white border-slate-200 rounded-xl font-bold uppercase shadow-sm font-code">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl shadow-2xl">
+                    {[2024, 2025, 2026, 2027].map(fy => <SelectItem key={fy} value={fy.toString()} className="text-[10px] font-bold font-code">FY{fy}-{fy+1}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+             </div>
+           )}
+
+           {dateRange === 'Quarter' && (
+             <div className="space-y-1 shrink-0 animate-in slide-in-from-left-2 duration-300">
+                <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-[0.2em] ml-1">Quarter</Label>
+                <Select value={selectedQuarter.toString()} onValueChange={(v) => setSelectedQuarter(parseInt(v))}>
+                  <SelectTrigger className="h-12 w-28 bg-white border-slate-200 rounded-xl font-bold uppercase shadow-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl shadow-2xl">
+                    {[1, 2, 3, 4].map(q => <SelectItem key={q} value={q.toString()} className="text-[10px] font-bold uppercase">Q{q}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+             </div>
+           )}
         </div>
         <div className="flex items-center gap-4">
            <Badge variant="outline" className="h-12 px-8 font-display text-xl font-black bg-[#001F3D] text-white border-none rounded-2xl shadow-xl">
@@ -201,7 +293,7 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                     </TableHeader>
                     <TableBody>
                       {filteredData.orders.map(order => {
-                        const userLogs = logs.filter(l => l.workOrderId === order.id && l.operatorId === selectedUserId);
+                        const userLogs = logs.filter(l => l.workOrderId === order.id && (l.operatorId === selectedUserId || l.operator === selectedUser?.name));
                         const userHours = userLogs.reduce((acc, l) => acc + (parseFloat(l.duration) || 0), 0);
                         return (
                           <TableRow key={order.id} className="h-20 border-slate-50 hover:bg-slate-50/30 group">
@@ -259,10 +351,6 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                          </div>
                          <Badge className={cn("text-[8px] font-bold uppercase", asg.status === 'Completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700')}>{asg.status}</Badge>
                       </div>
-                      <div className="mt-6 flex justify-between items-center">
-                         <div className="flex items-center gap-2"><div className={cn("h-2 w-2 rounded-full", asg.status === 'Completed' ? "bg-emerald-500" : "bg-blue-500")} /><span className="text-[10px] font-bold text-slate-500 uppercase">{asg.status === 'Completed' ? 'Synced' : 'Active'}</span></div>
-                         {asg.status === 'Completed' && <Button variant="ghost" size="sm" className="h-8 rounded-lg text-[9px] font-bold uppercase gap-2 text-indigo-600 hover:bg-indigo-50"><FileText className="h-3.5 w-3.5" /> View Cert</Button>}
-                      </div>
                    </Card>
                  ))}
                </div>
@@ -275,8 +363,8 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
             <div className="absolute top-0 right-0 p-8 opacity-[0.03] group-hover:opacity-[0.05] pointer-events-none transition-opacity"><Target className="h-32 w-32" /></div>
             <div className="relative z-10 space-y-10">
                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[#001F3D] uppercase tracking-widest border-l-4 border-primary pl-4">Appraisal Evidence</h3>
-                  <Badge variant="outline" className="bg-white border-slate-200 text-slate-400 text-[8px] font-bold">90_DAY_WINDOW</Badge>
+                  <h3 className="text-sm font-bold text-[#001F3D] uppercase tracking-widest border-l-4 border-primary pl-4">Audit Trace</h3>
+                  <Badge variant="outline" className="bg-white border-slate-200 text-slate-400 text-[8px] font-bold">ANALYSIS_ACTIVE</Badge>
                </div>
 
                <div className="space-y-8">
@@ -285,8 +373,7 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                      <div className="h-[120px] w-full">
                         <ResponsiveContainer width="100%" height="100%">
                            <AreaChart data={trendData}>
-                              <defs><linearGradient id="colorScore" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2}/><stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/></linearGradient></defs>
-                              <Area type="monotone" dataKey="score" stroke="#3b82f6" strokeWidth={3} fill="url(#colorScore)" />
+                              <Area type="monotone" dataKey="score" stroke="#3b82f6" strokeWidth={3} fill="#3b82f622" />
                            </AreaChart>
                         </ResponsiveContainer>
                      </div>
@@ -312,14 +399,9 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
                 <h4 className="text-[10px] font-black uppercase text-slate-900 tracking-widest">Management Protocol</h4>
              </div>
              <div className="space-y-6">
-                <div className="space-y-2">
-                   <Label className="text-[8px] font-bold uppercase text-slate-400 tracking-widest ml-1">Private Management Notes</Label>
-                   <Textarea placeholder="Manager comments on identity performance..." className="bg-slate-50 border-none min-h-[120px] rounded-2xl text-[11px] font-medium resize-none" />
-                </div>
-                <div className="space-y-2">
-                   <Label className="text-[8px] font-bold uppercase text-slate-400 tracking-widest ml-1">Development Goals</Label>
-                   <Input placeholder="Assign target for next cycle..." className="bg-slate-50 border-none h-12 rounded-xl text-[11px] font-bold" />
-                </div>
+                <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+                   Analysis for the window <b>{format(windowBoundaries.start, 'dd MMM yyyy')}</b> to <b>{format(windowBoundaries.end, 'dd MMM yyyy')}</b> completed.
+                </p>
                 <Button className="w-full h-12 bg-[#001F3D] hover:bg-black text-white rounded-xl font-bold uppercase text-[9px] tracking-[0.2em] shadow-xl">Commit Review</Button>
              </div>
           </Card>
@@ -328,3 +410,4 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, leaves
     </div>
   );
 }
+

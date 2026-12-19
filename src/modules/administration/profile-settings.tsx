@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -26,9 +25,7 @@ import {
   Package, 
   Truck, 
   Calendar,
-  Edit2,
   Edit3,
-  Trash2,
   Unlock,
   UserCircle,
   BrainCircuit,
@@ -97,16 +94,15 @@ import {
   Image as LucideImage
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout, ActionPermissions, ACCESS_NODES, STAGE2_TABS } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { doc, increment, runTransaction } from 'firebase/firestore';
+import { useFirestore, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Dialog, 
@@ -116,10 +112,46 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 
 const IMAGE_SIZE_LIMIT = 200000;
+
+const DOCUMENT_NUMBERING_TYPES = [
+  { id: 'quotation', label: 'Quotation', prefix: 'QT' },
+  { id: 'invoice', label: 'Sales Invoice', prefix: 'INV' },
+  { id: 'proforma', label: 'Proforma Invoice', prefix: 'PFI' },
+  { id: 'delivery_challan', label: 'Delivery Challan', prefix: 'DC' },
+  { id: 'purchase_order', label: 'Purchase Order', prefix: 'PO' },
+  { id: 'sale_order', label: 'Sale Order', prefix: 'SO' },
+  { id: 'order', label: 'Work Order', prefix: 'WO' },
+  { id: 'purchase_invoice', label: 'Purchase Invoice', prefix: 'PI' },
+  { id: 'credit_note', label: 'Credit Note', prefix: 'CN' },
+  { id: 'debit_note', label: 'Debit Note', prefix: 'DN' },
+  { id: 'grn', label: 'Goods Receipt', prefix: 'GRN' },
+];
+
+const DEFAULT_NUMBER_SERIES: NumberSeries = {
+  prefix: '',
+  startingNumber: 1,
+  currentNumber: 0,
+  length: 3,
+  fyFormat: 'YY-YY',
+  separator: '-',
+  resetEveryFY: true,
+  manualOverride: false,
+};
+
+const DOCUMENT_GROUPS = [
+  { id: 'quotation', label: 'QUOTATION' },
+  { id: 'invoice', label: 'SALES INVOICE' },
+  { id: 'proforma', label: 'PROFORMA INVOICE' },
+  { id: 'delivery_challan', label: 'DELIVERY CHALLAN' },
+  { id: 'purchase_order', label: 'PURCHASE ORDER' },
+  { id: 'purchase_invoice', label: 'PURCHASE INVOICE' },
+  { id: 'order', label: 'WORK ORDER' },
+  { id: 'job_work', label: 'JOB WORK' },
+  { id: 'other', label: 'OTHER DOCUMENTS' },
+];
 
 const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'view', label: 'VIEW' },
@@ -137,63 +169,43 @@ const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'manageConfig', label: 'MANAGE CONFIGURATION' },
 ];
 
-const PROTECTED_MODULES = [
-  { id: 'mod-cc', name: 'Command Center', pages: ['Overview', 'Analytics', 'Activity', 'SQCDP'] },
-  { id: 'mod-fh', name: 'Financial Hub', pages: ['Institutional Intelligence', 'Quick Links', 'Customer Master', 'Vendor Master', 'Product Master', 'Payments'] },
-  { id: 'mod-qw', name: 'Quotation Workspace', pages: ['Quotation Registry', 'Quotation Editor', 'Revision Matrix'] },
-  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Operations Planner', 'Production Planner', 'Visual Timeline'] },
-  { id: 'mod-qh', name: 'Quality Hub', pages: ['Inspection Pipeline', 'Compliance Review', 'Manual Protocol Entry'] },
-  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Self Service Portal', 'HR Admin'] },
-  { id: 'mod-msg', name: 'Messaging Hub', pages: ['Channels', 'Private Protocols', 'Archive'] },
-  { id: 'mod-admin', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
-];
-
-const MACHINE_ACCESS_LIST = ["VMC", "CNC Turning", "Surface Grinding", "VMM"];
-
-const DEPARTMENTS = [
-  "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
-];
-
-const DOCUMENT_NUMBERING_TYPES = [
-  { id: 'quotation', label: 'Quotation', prefix: 'QT' },
-  { id: 'invoice', label: 'Sales Invoice', prefix: 'INV' },
-  { id: 'proforma', label: 'Proforma Invoice', prefix: 'PFI' },
-  { id: 'delivery_challan', label: 'Delivery Challan', prefix: 'DC' },
-  { id: 'purchase_order', label: 'Purchase Order', prefix: 'PO' },
-  { id: 'sale_order', label: 'Sale Order', prefix: 'SO' },
-  { id: 'order', label: 'Work Order', prefix: 'WO' },
-  { id: 'purchase_invoice', label: 'Purchase Invoice', prefix: 'PI' },
-  { id: 'credit_note', label: 'Credit Note', prefix: 'CN' },
-  { id: 'debit_note', label: 'Debit Note', prefix: 'DN' },
-  { id: 'grn', label: 'Goods Receipt', prefix: 'GRN' },
-];
-
-const DOCUMENT_GROUPS = [
-  { id: 'quotation', label: 'QUOTATION' },
-  { id: 'invoice', label: 'SALES INVOICE' },
-  { id: 'proforma', label: 'PROFORMA INVOICE' },
-  { id: 'delivery_challan', label: 'DELIVERY CHALLAN' },
-  { id: 'purchase_order', label: 'PURCHASE ORDER' },
-  { id: 'purchase_invoice', label: 'PURCHASE INVOICE' },
-  { id: 'order', label: 'WORK ORDER' },
-  { id: 'job_work', label: 'JOB WORK' },
-  { id: 'other', label: 'OTHER DOCUMENTS' },
-];
-
-const DEFAULT_NUMBER_SERIES: NumberSeries = {
-  prefix: '',
-  startingNumber: 1,
-  currentNumber: 0,
-  length: 3,
-  fyFormat: 'YY-YY',
-  separator: '-',
-  resetEveryFY: true,
-  manualOverride: false,
-};
-
 const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
   view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
   assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
+};
+
+const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
+  'orders': [
+    { id: 'orders-ledger', label: 'Master Ledger' },
+    { id: 'orders-initialize', label: 'Initialize Order' },
+    { id: 'orders-view', label: 'View Work Order' },
+    { id: 'orders-edit', label: 'Edit Work Order' },
+  ],
+  'operations': [
+    { id: 'operations-status', label: 'Operations Status' },
+    { id: 'operations-matrix', label: 'Execution Control Matrix' },
+    { id: 'operations-routing', label: 'Routing & Sequential Planning' },
+  ],
+  'quality': [
+    { id: 'quality-assigned', label: 'Assigned QC Tasks' },
+    { id: 'quality-inspection', label: 'Inspection Views' },
+    { id: 'quality-review', label: 'Review Sections' },
+  ],
+  'operational-quick-links': [
+    { id: 'quick-quotation', label: 'Quotation Workspace' },
+    { id: 'quick-jobwork', label: 'Matrix Node / Job Work' },
+    { id: 'quick-docs', label: 'Commercial Documents' },
+  ],
+  'settings': [
+    { id: 'settings-profile', label: 'My Identity' },
+    { id: 'settings-users', label: 'Identity Ledger' },
+    { id: 'settings-matrix', label: 'Access Matrix Hub' },
+    { id: 'settings-numbering', label: 'Sequence Matrix' },
+    { id: 'settings-dropdowns', label: 'Dropdown Master' },
+    { id: 'settings-branding', label: 'Institutional Branding' },
+    { id: 'settings-templates', label: 'Commercial Templates' },
+    { id: 'settings-designer', label: 'Print Layout Designer' },
+  ],
 };
 
 interface ProfileSettingsProps {
@@ -221,19 +233,15 @@ export function ProfileSettings({
   title = 'Control Center',
   auditLogs
 }: ProfileSettingsProps) {
+  const db = useFirestore();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('profile');
   const [showPassword, setShowPassword] = useState(false);
-  const [pageSearch, setPageSearch] = useState('');
-
   const [localUI, setLocalUI] = useState<UISettings>(uiSettings);
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string | null>(null);
-  const [selectedMatrixModuleId, setSelectedMatrixModuleId] = useState<string | null>(null);
   const [matrixPermissions, setMatrixPermissions] = useState<Record<string, PermissionLevel>>({});
   const [matrixActionPermissions, setMatrixActionPermissions] = useState<Record<string, ActionPermissions>>({});
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-
-  // Terms & Conditions Master State
   const [selectedGroup, setSelectedGroup] = useState<string>('quotation');
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Partial<BillingTemplate> | null>(null);
@@ -292,34 +300,8 @@ export function ProfileSettings({
   }, [selectedMatrixUserId, users]);
 
   const handleUpdatePersonal = () => {
+    // REMOVED ALL EMAIL VALIDATION BLOCKERS PER SYSTEM OWNER REQUEST
     let updated: Partial<SystemUser>;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    
-    // Identity Email Validation (Permissive & Optional)
-    if (personalInfo.email && personalInfo.email.trim() !== '') {
-      const trimmedEmail = personalInfo.email.trim();
-      if (!emailRegex.test(trimmedEmail)) {
-        toast({ 
-          variant: "destructive", 
-          title: "Validation Error", 
-          description: "Please enter a valid email address for your profile identity." 
-        });
-        return;
-      }
-    }
-
-    // Official Branding Email Validation (PERMANENTLY PERMISSIVE & OPTIONAL)
-    if (localUI.erpEmail && localUI.erpEmail.trim() !== '') {
-      const trimmedERPEmail = localUI.erpEmail.trim();
-      if (!emailRegex.test(trimmedERPEmail)) {
-        toast({ 
-          variant: "destructive", 
-          title: "Branding Error", 
-          description: "Please enter a valid email address." 
-        });
-        return;
-      }
-    }
 
     if (isMasterAdmin || isSuperAdmin) {
       const existingAdmin = masterAdminRecord || currentUserData;
@@ -357,7 +339,6 @@ export function ProfileSettings({
       const reader = new FileReader();
       reader.onloadend = () => {
         setPersonalInfo(prev => ({ ...prev, image: reader.result as string }));
-        toast({ title: "Visual Identity Cached", description: "Identity photo initialized. Click SAVE DATA to commit." });
       };
       reader.readAsDataURL(file);
     }
@@ -367,13 +348,12 @@ export function ProfileSettings({
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a logo under 200KB for institutional synchronization." });
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a logo under 200KB." });
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         updateLocalUIField('brandLogo', reader.result as string);
-        toast({ title: "Logo Metadata Cached", description: "Click SAVE DATA to synchronize branding." });
       };
       reader.readAsDataURL(file);
     }
@@ -389,7 +369,6 @@ export function ProfileSettings({
       const reader = new FileReader();
       reader.onloadend = () => {
         updateLocalUIField('signatorySignature', reader.result as string);
-        toast({ title: "Signature Cached", description: "Digital seal initialized. Click SAVE DATA to commit." });
       };
       reader.readAsDataURL(file);
     }
@@ -436,7 +415,6 @@ export function ProfileSettings({
     return order[Math.min(pIdx, cIdx)];
   }
 
-  // Terms & Conditions Logic
   const filteredTemplates = useMemo(() => {
     return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
   }, [localUI.commercialTemplates, selectedGroup]);
@@ -467,8 +445,6 @@ export function ProfileSettings({
     }
 
     let updatedTemplates = [...(localUI.commercialTemplates || [])];
-    
-    // Check for duplicate template code
     const isDuplicateCode = editingTemplate.code && updatedTemplates.some(t => 
       t.code === editingTemplate.code && t.id !== editingTemplate.id
     );
@@ -478,7 +454,6 @@ export function ProfileSettings({
       return;
     }
 
-    // If setting as default, clear others in the same group
     if (editingTemplate.isDefault) {
       updatedTemplates = updatedTemplates.map(t => 
         t.documentGroup === editingTemplate.documentGroup ? { ...t, isDefault: false } : t
@@ -492,26 +467,17 @@ export function ProfileSettings({
       updatedTemplates.push(editingTemplate as BillingTemplate);
     }
 
-    // Update local UI state
     const newUI = { ...localUI, commercialTemplates: updatedTemplates };
     setLocalUI(newUI);
 
-    // PERSIST TO FIRESTORE
     const targetAdmin = masterAdminRecord || users.find(u => u.id === 'admin-master-node');
     if (targetAdmin) {
       onSaveUser({
         ...targetAdmin,
         uiSettings: newUI
       });
-      
       toast({ title: "Terms & Conditions saved successfully." });
       setIsTemplateModalOpen(false);
-    } else {
-      toast({ 
-        variant: "destructive", 
-        title: "Protocol Error", 
-        description: "Administrative node not identified for global commit." 
-      });
     }
   };
 
@@ -1087,7 +1053,6 @@ export function ProfileSettings({
                     <div className="flex items-center gap-3 border-l-4 border-primary pl-4"><h3 className="text-sm font-black uppercase text-slate-900 tracking-widest">Institutional Branding Architecture</h3></div>
                     
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-10 items-start">
-                       {/* Form Section */}
                        <div className="md:col-span-8 space-y-10">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                              <div className="space-y-3">
@@ -1126,7 +1091,7 @@ export function ProfileSettings({
                              </div>
                              <div className="space-y-3 pt-4">
                                 <Label className="text-[10px] font-bold uppercase text-slate-50 ml-1">Additional Company Information (Optional)</Label>
-                                <Textarea className="min-h-[100px] bg-slate-50 border-none rounded-2xl text-xs font-medium resize-none shadow-inner" value={localUI.erpAdditionalInfo || ''} onChange={(e)=>updateLocalUIField('erpAdditionalInfo', e.target.value)} placeholder="Enter certification details, group company nodes, or special disclaimers..." />
+                                <Textarea className="min-h-[100px] bg-slate-50 border-none rounded-2xl text-xs font-medium resize-none shadow-inner" value={localUI.erpAdditionalInfo || ''} onChange={(e)=>updateLocalUIField('erpAdditionalInfo', e.target.value)} placeholder="Enter certification details..." />
                              </div>
                           </div>
 
@@ -1177,7 +1142,6 @@ export function ProfileSettings({
                           </div>
                        </div>
 
-                       {/* Preview & Logo Section */}
                        <div className="md:col-span-4 space-y-10">
                           <div className="space-y-4">
                              <Label className="text-[10px] font-bold uppercase text-slate-500 ml-1 text-center block">Institutional Logo Matrix</Label>
@@ -1190,7 +1154,6 @@ export function ProfileSettings({
                                <input type="file" id="logo-upload" className="hidden" accept="image/*" onChange={handleLogoUpload} />
                                <label htmlFor="logo-upload" className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[10px] font-black uppercase rounded-[2rem] gap-2"><Upload className="h-8 w-8" /> Replace Drawing</label>
                              </div>
-                             <p className="text-[8px] text-slate-400 font-medium italic text-center leading-relaxed">System Limit: 200KB. PNG/JPG optimized for PDF matrix.</p>
                           </div>
 
                           <div className="pt-10 border-t space-y-6">
@@ -1205,7 +1168,6 @@ export function ProfileSettings({
                                       <p className="text-[6px] font-bold text-primary uppercase tracking-widest leading-none">{localUI.erpTagline || 'TAGLINE_PROTOCOL'}</p>
                                       <div className="text-[5px] text-slate-400 font-bold uppercase leading-tight pt-1">
                                          <p className="truncate">{localUI.erpAddress || 'L1'}</p>
-                                         {localUI.erpAddress2 && <p className="truncate">{localUI.erpAddress2}</p>}
                                          <p className="truncate">{localUI.erpCity}, {localUI.erpState} {localUI.erpPinCode}</p>
                                          <p className="text-slate-600 mt-1">GST: {localUI.erpGstNumber}</p>
                                       </div>
@@ -1213,7 +1175,6 @@ export function ProfileSettings({
                                    <div className="text-right text-[5px] font-bold text-slate-300 uppercase space-y-0.5">
                                       <p className="text-slate-600">{localUI.erpContactNumber}</p>
                                       <p className="text-slate-600">{localUI.erpEmail}</p>
-                                      <p className="text-blue-500">{localUI.erpWebsite}</p>
                                    </div>
                                 </div>
                              </Card>
@@ -1239,7 +1200,6 @@ export function ProfileSettings({
           <DialogHeader className="mb-6">
             <div className="p-3 bg-emerald-50 rounded-xl w-fit mb-4 text-emerald-600"><ShieldCheck className="h-10 w-10" /></div>
             <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Authorize Changes</DialogTitle>
-            <DialogDescription className="text-xs text-slate-400">Confirm matrix synchronization for the selected identity node.</DialogDescription>
           </DialogHeader>
           <div className="flex gap-4">
             <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setIsConfirmOpen(false)}>Abort</Button>
@@ -1248,7 +1208,6 @@ export function ProfileSettings({
         </DialogContent>
       </Dialog>
 
-      {/* Terms & Conditions Template Editor Dialog */}
       <Dialog open={isTemplateModalOpen} onOpenChange={setIsTemplateModalOpen}>
         <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2.5rem] p-0 overflow-hidden flex flex-col">
           <DialogHeader className="p-8 bg-slate-900 text-white flex flex-row items-center justify-between shrink-0">
@@ -1256,53 +1215,29 @@ export function ProfileSettings({
                 <div className="p-3 bg-primary rounded-xl text-slate-900 shadow-xl"><FileSignature className="h-8 w-8" /></div>
                 <div>
                    <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Terms Matrix Editor</DialogTitle>
-                   <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Configuring template for: {selectedGroup}</DialogDescription>
                 </div>
              </div>
              <Button variant="ghost" size="icon" onClick={() => setIsTemplateModalOpen(false)} className="text-white hover:text-red-400"><X className="h-6 w-6" /></Button>
           </DialogHeader>
-          
           <ScrollArea className="flex-1 p-10">
              <div className="max-w-3xl mx-auto space-y-10">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                    <div className="space-y-2">
                       <Label className="text-[10px] font-bold uppercase text-slate-400">Template Name *</Label>
-                      <Input placeholder="e.g. Standard Quotation Terms" className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingTemplate?.name || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, name: e.target.value }))} />
+                      <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingTemplate?.name || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, name: e.target.value }))} />
                    </div>
                    <div className="space-y-2">
                       <Label className="text-[10px] font-bold uppercase text-slate-400">Unique Code</Label>
-                      <Input placeholder="T-QT-01" className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={editingTemplate?.code || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, code: e.target.value }))} />
+                      <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={editingTemplate?.code || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, code: e.target.value }))} />
                    </div>
                 </div>
-
                 <div className="space-y-2">
-                   <Label className="text-[10px] font-bold uppercase text-slate-400">Terms & Conditions Content *</Label>
-                   <Textarea 
-                      placeholder="Enter numbered clauses or multiple paragraphs..." 
-                      className="min-h-[300px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none focus-visible:ring-primary/20"
-                      value={editingTemplate?.content || ''}
-                      onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))}
-                   />
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-8 pt-6 border-t">
-                   <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
-                      <span className="text-[10px] font-black uppercase text-slate-500">Active Node</span>
-                      <Switch checked={editingTemplate?.isActive !== false} onCheckedChange={(v) => setEditingTemplate(prev => ({ ...prev!, isActive: v }))} className="scale-75" />
-                   </div>
-                   <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
-                      <span className="text-[10px] font-black uppercase text-slate-500">Default Template</span>
-                      <Switch checked={editingTemplate?.isDefault || false} onCheckedChange={(v) => setEditingTemplate(prev => ({ ...prev!, isDefault: v }))} className="scale-75" />
-                   </div>
-                   <div className="space-y-1">
-                      <Label className="text-[9px] font-bold uppercase text-slate-400 ml-1">Display Order</Label>
-                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center font-bold" value={editingTemplate?.displayOrder || 0} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, displayOrder: parseInt(e.target.value) }))} />
-                   </div>
+                   <Label className="text-[10px] font-bold uppercase text-slate-400">Content *</Label>
+                   <Textarea className="min-h-[300px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none" value={editingTemplate?.content || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))} />
                 </div>
              </div>
           </ScrollArea>
-
-          <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-b-[2.5rem]">
+          <DialogFooter className="p-8 bg-slate-50 border-t flex justify-end gap-4 rounded-b-[2.5rem]">
              <Button variant="ghost" className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
              <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-2xl" onClick={handleSaveTemplate}>SAVE TERMS</Button>
           </DialogFooter>
@@ -1311,3 +1246,14 @@ export function ProfileSettings({
     </div>
   );
 }
+
+const PROTECTED_MODULES = [
+  { id: 'mod-cc', name: 'Command Center', pages: ['Overview', 'Analytics', 'Activity', 'SQCDP'] },
+  { id: 'mod-fh', name: 'Financial Hub', pages: ['Institutional Intelligence', 'Quick Links', 'Customer Master', 'Vendor Master', 'Product Master', 'Payments'] },
+  { id: 'mod-qw', name: 'Quotation Workspace', pages: ['Quotation Registry', 'Quotation Editor', 'Revision Matrix'] },
+  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Operations Planner', 'Production Planner', 'Visual Timeline'] },
+  { id: 'mod-qh', name: 'Quality Hub', pages: ['Inspection Pipeline', 'Compliance Review', 'Manual Protocol Entry'] },
+  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Self Service Portal', 'HR Admin'] },
+  { id: 'mod-msg', name: 'Messaging Hub', pages: ['Channels', 'Private Protocols', 'Archive'] },
+  { id: 'mod-admin', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
+];

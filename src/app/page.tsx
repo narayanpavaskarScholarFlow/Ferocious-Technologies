@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -103,6 +104,7 @@ const DEFAULT_UI_SETTINGS: UISettings = {
   erpCompanyName: 'DATUM AXIS',
   erpTagline: 'Advanced Tool Management Platform',
   enableNotifications: true,
+  autoApplySignature: true,
   billingTableSettings: {
     colWidths: { description: 400, hsn: 112, qty: 96, unit: 112, price: 160, discount: 96, gst: 96, total: 192 },
     rowHeight: 40,

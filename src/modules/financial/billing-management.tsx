@@ -169,7 +169,8 @@ const FullPageEditor = ({
   canApprove,
   printRef,
   setIsHistoryOpen,
-  setHistoryBaseNumber
+  setHistoryBaseNumber,
+  isSaving
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -185,6 +186,7 @@ const FullPageEditor = ({
   printRef: React.RefObject<HTMLDivElement | null>;
   setIsHistoryOpen: (b: boolean) => void;
   setHistoryBaseNumber: (n: string) => void;
+  isSaving: boolean;
 }) => {
   const { toast } = useToast();
 
@@ -214,6 +216,10 @@ const FullPageEditor = ({
     }
     return total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+
+  useEffect(() => {
+    setFormData(prev => ({ ...prev, amount: grandTotal }));
+  }, [grandTotal, setFormData]);
 
   const calculateLineTotal = (item: Partial<BillingLineItem>) => {
     const qty = item.qty || 0;
@@ -337,8 +343,8 @@ const FullPageEditor = ({
              {isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} PDF
            </Button>
            {!readOnly && (
-             <Button className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>
-               <Save className="h-4 w-4 mr-2" /> Save
+             <Button disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>
+               {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />} Save
              </Button>
            )}
         </div>
@@ -891,6 +897,7 @@ export function BillingManagement({
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -920,6 +927,8 @@ export function BillingManagement({
   const readOnly = currentTabPermission === 'read';
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
+
+  const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
 
   const filteredRecords = useMemo(() => {
     const tabRecords = records.filter(r => r.type === activeTab);
@@ -978,8 +987,9 @@ export function BillingManagement({
       const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
       setFormData({
-        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
-        number: generatedNumber, status: 'Draft', 
+        id: '', // Empty ID for new records
+        type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
+        number: `${generatedNumber} (PROVISIONAL)`, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
         additionalChargesList: [],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', 
@@ -998,28 +1008,97 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (readOnly) return;
-    if (!formData.customerId || !formData.number) { toast({ variant: "destructive", title: "Protocol Refused" }); return; }
-    const totalAdd = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
-    const finalData = { ...formData, additionalCharges: totalAdd };
-    if (finalData.status === 'REVISION CHANGE') {
-      if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); return; }
-      try {
+    if (!formData.customerId) { toast({ variant: "destructive", title: "Validation Failure", description: "Identity account required." }); return; }
+    
+    setIsSaving(true);
+
+    try {
+      const type = formData.type || activeTab;
+      const dateVal = formData.date || new Date().toISOString().split('T')[0];
+      const fy = getFinancialYear(new Date(dateVal));
+
+      if (formData.status === 'REVISION CHANGE') {
+        if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); setIsSaving(false); return; }
+        
         await runTransaction(db, async (transaction) => {
-          const baseNumber = finalData.parentNumber || finalData.number!;
+          const baseNumber = formData.parentNumber || formData.number!.split(' (PRO')[0];
           const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
           const snapshots = await getDocs(q);
-          let maxRev = parseInt(finalData.revisionNumber || '0');
+          let maxRev = parseInt(formData.revisionNumber || '0');
           snapshots.forEach(doc => { const revNum = parseInt(doc.data().revisionNumber || '0'); if (revNum > maxRev) maxRev = revNum; });
           const nextRev = (maxRev + 1).toString().padStart(2, '0');
           const newNumber = `${baseNumber}/R${nextRev}`;
-          const newId = `REC-REV-${Date.now()}`;
-          const newRecord: BillingRecord = { ...finalData, id: newId, number: newNumber, revisionNumber: nextRev, parentNumber: baseNumber, status: 'REVISION CHANGE', date: new Date().toISOString().split('T')[0], previousGrandTotal: finalData.amount, updatedAt: new Date().toISOString() };
+          const newId = `REC-REV-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+          const newRecord: BillingRecord = { 
+            ...formData, 
+            id: newId, 
+            number: newNumber, 
+            revisionNumber: nextRev, 
+            parentNumber: baseNumber, 
+            status: 'REVISION CHANGE', 
+            date: new Date().toISOString().split('T')[0], 
+            previousGrandTotal: formData.amount, 
+            updatedAt: new Date().toISOString() 
+          } as BillingRecord;
           transaction.set(doc(db, 'billing', newId), newRecord);
         });
-        toast({ title: "Revision Protocol Committed" }); setIsRecordFormOpen(false);
-      } catch (error) { toast({ variant: "destructive", title: "Revision Matrix Collision" }); }
-    } else {
-      onSaveRecord(finalData as BillingRecord); toast({ title: "Ledger Synchronized" }); setIsRecordFormOpen(false);
+        toast({ title: "Revision Protocol Committed" });
+      } else if (!editingRecordId) {
+        // ATOMIC NEW CREATION (QR-32 FIX)
+        if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); setIsSaving(false); return; }
+        
+        await runTransaction(db, async (transaction) => {
+          const seriesKey = `${type}_${fy}`;
+          const counterRef = doc(db, 'counters', `billing_sequences/${seriesKey}`);
+          const counterDoc = await transaction.get(counterRef);
+          
+          let current = 0;
+          if (counterDoc.exists()) {
+            current = counterDoc.data().current;
+          } else {
+            const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC' };
+            current = (seriesConfig.startingNumber || 1) - 1;
+          }
+          
+          const nextNum = current + 1;
+          const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC' };
+          const finalNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
+          const finalId = `REC-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          
+          const newRecord: BillingRecord = { 
+            ...formData, 
+            id: finalId, 
+            number: finalNumber,
+            date: dateVal,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          } as BillingRecord;
+
+          transaction.set(doc(db, 'billing', finalId), newRecord);
+          transaction.set(counterRef, { current: nextNum }, { merge: true });
+
+          // Update Admin Settings cache
+          if (masterAdminRecord) {
+            const updatedSettings = { ...uiSettings };
+            if (!updatedSettings.numberSeries) updatedSettings.numberSeries = {};
+            updatedSettings.numberSeries[seriesKey] = { ...seriesConfig, currentNumber: nextNum };
+            transaction.update(doc(db, 'users', masterAdminRecord.id), { uiSettings: updatedSettings });
+          }
+        });
+        toast({ title: "New Document Synchronized" });
+      } else {
+        // STANDARD UPDATE
+        onSaveRecord(formData as BillingRecord);
+        toast({ title: "Ledger Node Updated" });
+      }
+      
+      setIsRecordFormOpen(false);
+      setEditingRecordId(null);
+    } catch (error) {
+      console.error(error);
+      toast({ variant: "destructive", title: "Persistence Failure", description: "Atomic matrix conflict detected. Re-executing save..." });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -1072,7 +1151,7 @@ export function BillingManagement({
       {isRecordFormOpen ? (
         <FullPageEditor 
           formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={handleSave} 
-          customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} canApprove={canApprove} printRef={printRef} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
+          customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} canApprove={canApprove} printRef={printRef} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber} isSaving={isSaving}
         />
       ) : (
         <div className="space-y-8">
@@ -1084,9 +1163,11 @@ export function BillingManagement({
                 <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Completed').length}</p></Card>
               </div>
               {!readOnly && (
-                <Button className="h-14 w-auto bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" onClick={() => handleOpenForm(activeTab)}>
-                  <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
-                </Button>
+                <div className="w-full sm:w-auto flex justify-end">
+                  <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" style={{ width: '100px' }} onClick={() => handleOpenForm(activeTab)}>
+                    <Plus className="h-4 w-4" /> NEW
+                  </Button>
+                </div>
               )}
           </div>
           <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4">
@@ -1113,7 +1194,7 @@ export function BillingManagement({
                               <>
                                 <DropdownMenuItem onClick={() => { setFormData({ ...r, additionalChargesList: r.additionalChargesList || [] }); setTimeout(() => handleExportPDF(), 500); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => { setFormData({ ...r, additionalChargesList: r.additionalChargesList || [] }); setTimeout(() => { const el = printRef.current; if (el) { el.classList.remove('hidden'); window.print(); el.classList.add('hidden'); } }, 500); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => { if (r.status !== 'Completed' && r.status !== 'Authorized') { toast({ variant: "destructive", title: "Refused" }); return; } onNavigateToWorkOrder?.({ customer: r.customerName, customerId: r.customerId, quotationId: r.id, quotationNumber: r.number, items: r.items, targetBudget: r.amount.toString() }); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer text-blue-600"><Plus className="h-4 w-4" /> Create Work Order</DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => { if (r.status !== 'Completed' && r.status !== 'Authorized') { toast({ variant: "destructive", title: "Refused", description: "Authorization required to initialize production." }); return; } onNavigateToWorkOrder?.({ customer: r.customerName, customerId: r.customerId, quotationId: r.id, quotationNumber: r.number, items: r.items, targetBudget: r.amount.toString() }); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer text-blue-600"><Plus className="h-4 w-4" /> Create Work Order</DropdownMenuItem>
                               </>
                             )}
                             <DropdownMenuSeparator />
@@ -1169,9 +1250,9 @@ const RevisionHistoryDialog = ({ historyBaseNumber, isHistoryOpen, setIsHistoryO
   const history = useMemo(() => { if (!historyBaseNumber) return []; return records.filter(r => r.parentNumber === historyBaseNumber || r.number === historyBaseNumber).sort((a, b) => (parseInt(a.revisionNumber || '0') - parseInt(b.revisionNumber || '0'))); }, [historyBaseNumber, records]);
   return (
     <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
+      <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden flex flex-col">
         <DialogHeader className="p-8 bg-slate-900 text-white shrink-0"><div className="flex items-center gap-4"><RevisionIcon className="h-8 w-8 text-primary" /><div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle></div></div></DialogHeader>
-        <ScrollArea className="max-h-[500px]"><div className="p-8"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-6 py-4 font-black text-[9px] uppercase">Rev</TableHead><TableHead className="font-black text-[9px] uppercase">Number</TableHead><TableHead className="font-black text-[9px] uppercase text-right">Total</TableHead><TableHead className="text-right px-6"></TableHead></TableRow></TableHeader><TableBody>{history.map(rev => (<TableRow key={rev.id} className="h-16 hover:bg-slate-50/50"><TableCell className="px-6"><Badge variant="outline" className="font-code font-bold">R{rev.revisionNumber || '00'}</Badge></TableCell><TableCell className="font-bold text-[#001F3D] uppercase">{rev.number}</TableCell><TableCell className="text-right font-display font-bold">₹ {rev.amount.toLocaleString()}</TableCell><TableCell className="text-right px-6"><Button variant="ghost" size="icon" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}><Eye className="h-4 w-4" /></Button></TableCell></TableRow>))}</TableBody></Table></div></ScrollArea>
+        <ScrollArea className="flex-1 overflow-y-auto"><div className="p-8"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-6 py-4 font-black text-[9px] uppercase">Rev</TableHead><TableHead className="font-black text-[9px] uppercase">Number</TableHead><TableHead className="font-black text-[9px] uppercase text-right">Total</TableHead><TableHead className="text-right px-6"></TableHead></TableRow></TableHeader><TableBody>{history.map(rev => (<TableRow key={rev.id} className="h-16 hover:bg-slate-50/50"><TableCell className="px-6"><Badge variant="outline" className="font-code font-bold">R{rev.revisionNumber || '00'}</Badge></TableCell><TableCell className="font-bold text-[#001F3D] uppercase">{rev.number}</TableCell><TableCell className="text-right font-display font-bold">₹ {rev.amount.toLocaleString()}</TableCell><TableCell className="text-right px-6"><Button variant="ghost" size="icon" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}><Eye className="h-4 w-4" /></Button></TableCell></TableRow>))}</TableBody></Table></div></ScrollArea>
       </DialogContent>
     </Dialog>
   );

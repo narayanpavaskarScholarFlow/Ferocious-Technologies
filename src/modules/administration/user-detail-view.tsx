@@ -77,7 +77,8 @@ import {
   Star,
   Archive,
   MousePointer2,
-  Printer
+  Printer,
+  User
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SystemUser, PermissionLevel, ViewType, ActionPermissions, ACCESS_NODES } from '@/lib/types';

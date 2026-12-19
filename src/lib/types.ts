@@ -235,6 +235,13 @@ export interface BillingLineItem {
   imageUrl?: string;
 }
 
+export interface AdditionalCharge {
+  id: string;
+  type: 'TRANSPORT' | 'PACKING' | 'LIFTING' | 'OTHER';
+  description?: string;
+  amount: number;
+}
+
 export interface ProductMaster {
   id: string;
   code: string;
@@ -365,6 +372,7 @@ export interface BillingRecord {
   paymentMethod?: 'Cash' | 'Bank Transfer';
   transactionDetails?: string;
   items?: BillingLineItem[];
+  additionalChargesList?: AdditionalCharge[];
   subTotal?: number;
   taxTotal?: number;
   discountTotal?: number;

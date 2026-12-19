@@ -39,6 +39,8 @@ import {
   ArrowUpRight,
   FileCheck,
   ArrowLeft,
+  Eye,
+  EyeOff,
   Download,
   Link2,
   Info,
@@ -1896,7 +1898,7 @@ export function BillingManagement({
                 <h1 className="text-2xl font-black uppercase tracking-tighter text-[#001F3D] leading-none">
                   {formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS TECHNOLOGIES'}
                 </h1>
-                <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em]">
+                <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">
                   {formData.companyTagline || uiSettings.erpTagline || 'FROM REFERENCE TO REALITY'}
                 </p>
                 <div className="text-[9px] text-slate-500 max-w-[100mm] mt-4 font-medium uppercase leading-relaxed space-y-0.5">
@@ -1975,7 +1977,7 @@ export function BillingManagement({
                       </td>
                       <td className="p-3 border-r border-slate-200 space-y-2">
                         <div className="space-y-1">
-                          <p className="text-[11px] font-black uppercase text-[#001F3D] leading-tight">
+                          <p className="text-11px font-black uppercase text-[#001F3D] leading-tight">
                             {product?.name || item.productId || 'GEN-NODE'}
                           </p>
                           <p className="text-[9px] text-slate-600 font-medium whitespace-pre-wrap leading-tight">

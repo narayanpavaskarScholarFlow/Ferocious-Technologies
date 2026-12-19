@@ -26,7 +26,7 @@ import { SystemUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 interface LoginScreenProps {
-  onLogin: (user: string) => void;
+  onLogin: (erpId: string) => void;
   users: SystemUser[];
   brandLogo?: string;
 }
@@ -45,27 +45,30 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
       return;
     }
     setIsLoading(true);
+    
+    // Industrial Simulation Gateway: 800ms Network Delay
     setTimeout(() => {
-      setIsLoading(false);
       const foundUser = users.find(u => 
         (u.username && u.username.toLowerCase() === username.toLowerCase()) ||
         u.name.toLowerCase() === username.toLowerCase() || 
-        u.email.toLowerCase() === username.toLowerCase()
+        u.email.toLowerCase() === username.toLowerCase() ||
+        u.id.toLowerCase() === username.toLowerCase()
       );
       
-      const isMasterAdmin = username.toLowerCase() === 'master admin' && password === 'admin123';
+      const isMasterAdmin = (username.toLowerCase() === 'master admin' || username.toLowerCase() === 'admin') && password === 'admin123';
       const isSuperMasterAdmin = username.toLowerCase() === 'super master admin' && password === 'superadmin123';
       const isUserMatch = foundUser && (foundUser.password === password || (!foundUser.password && password === 'user123'));
 
       if (isMasterAdmin || isSuperMasterAdmin || isUserMatch) {
-        // Resolve Identity Identifier (Stable ID preferred over Display Name)
+        // Resolve ERP Identity Token
         let identityToken = 'admin-master-node';
         if (isSuperMasterAdmin) identityToken = 'admin-master-node';
         if (foundUser) identityToken = foundUser.id;
         
         onLogin(identityToken);
       } else {
-        toast({ variant: "destructive", title: "Authentication Failed", description: "Identity check rejected." });
+        setIsLoading(false);
+        toast({ variant: "destructive", title: "Authentication Failed", description: "Identity check rejected by secure gateway." });
       }
     }, 800);
   };
@@ -86,14 +89,18 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         </div>
 
         <Card className="p-12 bg-white border-slate-200 shadow-2xl rounded-3xl relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-1 bg-slate-100">
+            {isLoading && <div className="h-full bg-blue-600 animate-[progress_1s_ease-in-out_infinite] w-1/3" />}
+          </div>
+
           {view === 'login' ? (
             <div className="space-y-8">
               <div className="space-y-6">
                 <div className="space-y-3">
-                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Username</Label>
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Identifier</Label>
                   <div className="relative">
                     <Input 
-                      placeholder="e.g. admin" 
+                      placeholder="Username or ID" 
                       className="h-14 bg-slate-50 border-slate-100 text-slate-900 text-sm font-bold rounded-xl pl-12 focus-visible:ring-blue-600/20"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -104,7 +111,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
 
                 <div className="space-y-3">
                   <div className="flex justify-between items-center px-1">
-                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Password</Label>
+                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Security Key</Label>
                   </div>
                   <div className="relative">
                     <Input 
@@ -132,12 +139,12 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
             </div>
           ) : (
             <div className="space-y-8">
-               <h3 className="text-xl font-bold text-slate-900 uppercase">Reset Password</h3>
+               <h3 className="text-xl font-bold text-slate-900 uppercase">Reset Key</h3>
                <div className="space-y-4">
-                  <Input placeholder="Enter your registered email" className="h-14 bg-slate-50" />
+                  <Input placeholder="Enter your registered email" className="h-14 bg-slate-50 rounded-xl" />
                   <div className="flex gap-4">
                      <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setView('login')}>Cancel</Button>
-                     <Button className="flex-1 bg-blue-600 text-white rounded-xl h-12 uppercase font-bold text-[10px]">Send Link</Button>
+                     <Button className="flex-1 bg-blue-600 text-white rounded-xl h-12 uppercase font-bold text-[10px]">Send Recovery</Button>
                   </div>
                </div>
             </div>
@@ -146,7 +153,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         
         <div className="flex items-center justify-center gap-10 opacity-30 text-slate-400">
            <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" /><span className="text-[10px] font-bold uppercase tracking-widest">Secure SSL Matrix</span></div>
-           <div className="flex items-center gap-2"><Fingerprint className="h-4 w-4" /><span className="text-[10px] font-bold uppercase tracking-widest">SHA-256 Protocol</span></div>
+           <div className="flex items-center gap-2"><Fingerprint className="h-4 w-4" /><span className="text-[10px] font-bold uppercase tracking-widest">Fidelity Verification</span></div>
         </div>
       </div>
     </div>

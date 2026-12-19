@@ -180,6 +180,22 @@ const DOCUMENT_GROUPS = [
   { id: 'other', label: 'OTHER DOCUMENTS' },
 ];
 
+const DEFAULT_NUMBER_SERIES: NumberSeries = {
+  prefix: '',
+  startingNumber: 1,
+  currentNumber: 0,
+  length: 3,
+  fyFormat: 'YY-YY',
+  separator: '-',
+  resetEveryFY: true,
+  manualOverride: false,
+};
+
+const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
+  view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
+  assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
+};
+
 interface ProfileSettingsProps {
   currentUser: string | null;
   users: SystemUser[];
@@ -293,10 +309,8 @@ export function ProfileSettings({
     }
 
     // Official Branding Email Validation (PERMANENTLY PERMISSIVE & OPTIONAL)
-    // Removed "Institutional" requirement - blocks like Outlook, Gmail, and Yahoo are now allowed.
     if (localUI.erpEmail && localUI.erpEmail.trim() !== '') {
       const trimmedERPEmail = localUI.erpEmail.trim();
-      // Only perform basic formatting check
       if (!emailRegex.test(trimmedERPEmail)) {
         toast({ 
           variant: "destructive", 
@@ -1269,7 +1283,6 @@ export function ProfileSettings({
                       value={editingTemplate?.content || ''}
                       onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))}
                    />
-                   <p className="text-[8px] text-slate-400 font-medium italic mt-2">* Use numbers (1., 2.) for clause alignment in professional PDF output.</p>
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-8 pt-6 border-t">

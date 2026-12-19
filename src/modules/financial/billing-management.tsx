@@ -65,6 +65,7 @@ import {
   FileDown,
   CircleDot,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import {
   Customer,
@@ -145,30 +146,7 @@ import {
 import html2canvas from 'html2canvas';
 import {jsPDF} from 'jspdf';
 
-const DOCUMENT_TYPES = [
-  {id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT'},
-  {id: 'proforma', label: 'PROFORMA', icon: FileCheck, prefix: 'PFI'},
-  {id: 'invoice', label: 'SALE INV', icon: FileText, prefix: 'INV'},
-  {id: 'purchase_invoice', label: 'PUR INV', icon: ShoppingCart, prefix: 'PI'},
-  {id: 'delivery_challan', label: 'CHALLAN', icon: Truck, prefix: 'DC'},
-  {id: 'purchase_order', label: 'PUR ORDER', icon: FileBadge, prefix: 'PO'},
-  {id: 'sale_order', label: 'SALE ORDER', icon: FileSpreadsheet, prefix: 'SO'},
-  {id: 'credit_note', label: 'CR NOTE', icon: ArrowDownLeft, prefix: 'CN'},
-  {id: 'debit_note', label: 'DB NOTE', icon: ArrowUpRight, prefix: 'DN'},
-  {id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC'},
-  {id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY'},
-];
-
-const DEFAULT_NUMBER_SERIES: NumberSeries = {
-  prefix: '',
-  startingNumber: 1,
-  currentNumber: 0,
-  length: 3,
-  fyFormat: 'YY-YY',
-  separator: '-',
-  resetEveryFY: true,
-  manualOverride: false,
-};
+// --- UTILITY FUNCTIONS ---
 
 function numberToWords(num: number): string {
   if (num === 0) return 'ZERO RUPEES ONLY';
@@ -423,6 +401,14 @@ const FullPageEditor = ({
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
       <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
         <div className="flex items-center gap-4">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => window.history.back()}
+            className="text-white hover:bg-white/10 rounded-full h-10 w-10"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
           <div className="flex flex-col">
             <span className="text-[10px] font-black uppercase tracking-widest text-primary">
               {formData.revisionNumber && parseInt(formData.revisionNumber) > 0
@@ -492,7 +478,7 @@ const FullPageEditor = ({
                 <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">
                   {tagline}
                 </p>
-                <div className="text-[9px] text-slate-500 max-w-md mt-4 font-medium uppercase leading-relaxed space-y-0.5">
+                <div className="text-[9px] text-slate-500 max-w-[100mm] mt-4 font-medium uppercase leading-relaxed space-y-0.5">
                   <p className="font-bold text-slate-800">{l1}</p>
                   <p>
                     {city}, {state} {pin}
@@ -1069,14 +1055,6 @@ const FullPageEditor = ({
   );
 };
 
-interface RevisionHistoryDialogProps {
-  historyBaseNumber: string | null;
-  isHistoryOpen: boolean;
-  setIsHistoryOpen: (b: boolean) => void;
-  records: BillingRecord[];
-  handleOpenForm: (type: string, record: BillingRecord) => void;
-}
-
 const RevisionHistoryDialog = ({
   historyBaseNumber,
   isHistoryOpen,
@@ -1149,6 +1127,14 @@ const RevisionHistoryDialog = ({
     </Dialog>
   );
 };
+
+interface RevisionHistoryDialogProps {
+  historyBaseNumber: string | null;
+  isHistoryOpen: boolean;
+  setIsHistoryOpen: (b: boolean) => void;
+  records: BillingRecord[];
+  handleOpenForm: (type: string, record: BillingRecord) => void;
+}
 
 interface BillingManagementProps {
   currentUser: string | null;

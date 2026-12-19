@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -213,7 +214,7 @@ export function BillingManagement({
     erpBankBranch: uiSettings.erpBankBranch,
     signatoryName: uiSettings.signatoryName,
     signatoryDesignation: uiSettings.signatoryDesignation,
-    signatorySignature: uiSettings.signatorySignature,
+    signatorySignature: uiSettings.autoApplySignature ? uiSettings.signatorySignature : '',
 
     // Branding snapshot
     companyLogo: uiSettings.brandLogo,
@@ -309,7 +310,7 @@ export function BillingManagement({
         erpBankBranch: uiSettings.erpBankBranch,
         signatoryName: uiSettings.signatoryName,
         signatoryDesignation: uiSettings.signatoryDesignation,
-        signatorySignature: uiSettings.signatorySignature,
+        signatorySignature: uiSettings.autoApplySignature ? uiSettings.signatorySignature : '',
 
         // New Branding Snapshot
         companyLogo: uiSettings.brandLogo,
@@ -934,7 +935,13 @@ export function BillingManagement({
                   </div>
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Status Protocol</Label>
-                    <Select disabled={readOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
+                    <Select disabled={readOnly} value={formData.status} onValueChange={(val)=> {
+                      const updates: any = { status: val };
+                      if (val === 'Completed' && uiSettings.autoApplySignature && !formData.signatorySignature) {
+                          updates.signatorySignature = uiSettings.signatorySignature;
+                      }
+                      setFormData({...formData, ...updates});
+                    }}>
                       <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
                       <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
                         {formData.type === 'quotation' ? (

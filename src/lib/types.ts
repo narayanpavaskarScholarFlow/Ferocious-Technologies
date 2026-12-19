@@ -650,6 +650,7 @@ export interface UISettings {
   signatoryName?: string;
   signatoryDesignation?: string;
   signatorySignature?: string;
+  autoApplySignature?: boolean;
   publishedLayouts?: Record<string, PrintLayout>;
   allLayouts?: PrintLayout[];
   commercialTemplates?: BillingTemplate[];

@@ -93,7 +93,8 @@ import {
   Briefcase,
   Rocket,
   Globe,
-  CircleDot
+  CircleDot,
+  Image as LucideImage
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, AuditLog, DropdownOption, PrintLayout, ActionPermissions, ACCESS_NODES, STAGE2_TABS } from '@/lib/types';
@@ -354,6 +355,22 @@ export function ProfileSettings({
       reader.onloadend = () => {
         updateLocalUIField('brandLogo', reader.result as string);
         toast({ title: "Logo Metadata Cached", description: "Click SAVE DATA to synchronize branding." });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a signature image under 200KB." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        updateLocalUIField('signatorySignature', reader.result as string);
+        toast({ title: "Signature Cached", description: "Digital seal initialized. Click SAVE DATA to commit." });
       };
       reader.readAsDataURL(file);
     }
@@ -1067,14 +1084,49 @@ export function ProfileSettings({
                           </div>
 
                           <div className="space-y-8 pt-6 border-t">
+                             <div className="flex items-center gap-3 mb-2"><FileSignature className="h-4 w-4 text-primary" /><h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Authorized Digital Signature</h4></div>
+                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <div className="space-y-3">
+                                   <Label className="text-[10px] font-bold uppercase text-slate-500">Signatory Name</Label>
+                                   <Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.signatoryName || ''} onChange={(e)=>updateLocalUIField('signatoryName', e.target.value)} />
+                                </div>
+                                <div className="space-y-3">
+                                   <Label className="text-[10px] font-bold uppercase text-slate-500">Designation</Label>
+                                   <Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.signatoryDesignation || ''} onChange={(e)=>updateLocalUIField('signatoryDesignation', e.target.value)} />
+                                </div>
+                             </div>
+                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                                <div className="space-y-4">
+                                   <Label className="text-[10px] font-bold uppercase text-slate-500">Signature Image</Label>
+                                   <div className="relative group w-full h-32 bg-slate-50 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center p-4 transition-all hover:bg-white hover:border-primary/50">
+                                      {localUI.signatorySignature ? (
+                                        <img src={localUI.signatorySignature} className="max-h-full max-w-full object-contain" alt="Signature Preview" />
+                                      ) : (
+                                        <div className="flex flex-col items-center gap-2 opacity-20"><LucideImage className="h-8 w-8" /><p className="text-[8px] font-black uppercase tracking-widest">No Signature Cached</p></div>
+                                      )}
+                                      <input type="file" id="sig-upload" className="hidden" accept="image/*" onChange={handleSignatureUpload} />
+                                      <label htmlFor="sig-upload" className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[9px] font-black uppercase rounded-xl gap-2"><Upload className="h-6 w-6" /> Replace Matrix</label>
+                                   </div>
+                                </div>
+                                <div className="flex items-center justify-between p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                                   <div className="space-y-1">
+                                      <p className="text-[10px] font-black uppercase text-slate-900">Auto-Apply Signature</p>
+                                      <p className="text-[9px] font-medium text-slate-400">Apply to 'Completed' documents automatically.</p>
+                                   </div>
+                                   <Switch checked={localUI.autoApplySignature || false} onCheckedChange={(v) => updateLocalUIField('autoApplySignature', v)} />
+                                </div>
+                             </div>
+                          </div>
+
+                          <div className="space-y-8 pt-6 border-t">
                              <div className="flex items-center gap-3 mb-2"><Landmark className="h-4 w-4 text-emerald-600" /><h4 className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">Bank Settlement Matrix</h4></div>
                              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Bank Name</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankName || ''} onChange={(e)=>updateLocalUIField('erpBankName', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Account Holder</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankAccountHolder || ''} onChange={(e)=>updateLocalUIField('erpBankAccountHolder', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Account Number</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={localUI.erpBankAccountNumber || ''} onChange={(e)=>updateLocalUIField('erpBankAccountNumber', e.target.value)} /></div>
-                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">IFSC Code</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase" value={localUI.erpBankIFSC || ''} onChange={(e)=>updateLocalUIField('erpBankIFSC', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50">Bank Name</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankName || ''} onChange={(e)=>updateLocalUIField('erpBankName', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50">Account Holder</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankAccountHolder || ''} onChange={(e)=>updateLocalUIField('erpBankAccountHolder', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50">Account Number</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={localUI.erpBankAccountNumber || ''} onChange={(e)=>updateLocalUIField('erpBankAccountNumber', e.target.value)} /></div>
+                                <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50">IFSC Code</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase" value={localUI.erpBankIFSC || ''} onChange={(e)=>updateLocalUIField('erpBankIFSC', e.target.value)} /></div>
                              </div>
-                             <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-500">Branch Name</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankBranch || ''} onChange={(e)=>updateLocalUIField('erpBankBranch', e.target.value)} /></div>
+                             <div className="space-y-3"><Label className="text-[10px] font-bold uppercase text-slate-50">Branch Name</Label><Input className="h-11 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={localUI.erpBankBranch || ''} onChange={(e)=>updateLocalUIField('erpBankBranch', e.target.value)} /></div>
                           </div>
                        </div>
 

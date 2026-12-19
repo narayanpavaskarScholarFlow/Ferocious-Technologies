@@ -673,12 +673,12 @@ const FullPageEditor = ({
                    <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#001F3D] dark:text-white">Authorized Signatory</h4>
                 </div>
                 <div className="flex flex-col items-center justify-center py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
-                   {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && formData.signatorySignature ? (
+                   {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
                       <div className="flex flex-col items-center gap-6 animate-in zoom-in-95 duration-500">
-                         <img src={formData.signatorySignature} className="max-h-24 object-contain mix-blend-multiply" alt="Authorized Signature" />
+                         <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply" alt="Authorized Signature" />
                          <div className="text-center space-y-1">
-                            <p className="text-sm font-black text-[#001F3D] uppercase tracking-tight">{formData.signatoryName}</p>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{formData.signatoryDesignation}</p>
+                            <p className="text-sm font-black text-[#001F3D] uppercase tracking-tight">{formData.signatoryName || uiSettings.signatoryName}</p>
+                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{formData.signatoryDesignation || uiSettings.signatoryDesignation}</p>
                          </div>
                       </div>
                    ) : (
@@ -906,7 +906,6 @@ export function BillingManagement({
       const dateVal = formData.date || new Date().toISOString().split('T')[0];
       const fy = getFinancialYear(new Date(dateVal));
 
-      // Sanitize data to remove undefined fields which Firestore doesn't like in transactions
       const sanitizeData = (data: any) => {
         const clean: any = {};
         Object.keys(data).forEach(key => {
@@ -926,7 +925,7 @@ export function BillingManagement({
 
       if (formData.status === 'REVISION CHANGE') {
         if (!isOnline) { toast({ variant: "destructive", title: "Offline" }); setIsSaving(false); return; }
-        const baseNumber = formData.parentNumber || formData.number!.split(' (PRO')[0];
+        const baseNumber = formData.parentNumber || (formData.number ? formData.number.split(' (PRO')[0] : '');
         const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
         const snapshots = await getDocs(q);
 
@@ -1022,7 +1021,7 @@ export function BillingManagement({
               </div>
               {!readOnly && (
                 <div className="w-full sm:w-auto flex justify-end">
-                  <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" style={{ width: '100px' }} onClick={() => handleOpenForm(activeTab)}>
+                  <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" style={{ width: '80px' }} onClick={() => handleOpenForm(activeTab)}>
                     <Plus className="h-4 w-4" /> NEW
                   </Button>
                 </div>
@@ -1210,10 +1209,10 @@ export function BillingManagement({
                     <p className="text-[9px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(formData.amount || 0)}</p>
                  </div>
                  <div className="pt-16 flex flex-col items-end gap-3 text-right">
-                    {formData.signatorySignature && <img src={formData.signatorySignature} className="h-16 object-contain mix-blend-multiply" alt="Seal" />}
+                    {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) && <img src={formData.signatorySignature || uiSettings.signatorySignature} className="h-16 object-contain mix-blend-multiply" alt="Seal" />}
                     <div className="space-y-0.5">
-                       <p className="text-[10px] font-black uppercase text-[#001F3D]">{formData.signatoryName}</p>
-                       <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{formData.signatoryDesignation}</p>
+                       <p className="text-[10px] font-black uppercase text-[#001F3D]">{formData.signatoryName || uiSettings.signatoryName}</p>
+                       <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{formData.signatoryDesignation || uiSettings.signatoryDesignation}</p>
                     </div>
                  </div>
               </div>

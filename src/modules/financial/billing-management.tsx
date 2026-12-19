@@ -66,7 +66,7 @@ import {
   ImageIcon
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -274,6 +274,15 @@ export function BillingManagement({
       return total;
     }, [totalQuotationVal, totalTax, formData.additionalCharges, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
+    const canApprove = useMemo(() => {
+      const isMaster = currentUser === 'admin-master-node' || currentUser === 'Master Admin';
+      if (isMaster) return true;
+      if (activeTab === 'quotation') {
+        return permissions['approve-quotation'] === 'full' || permissions['billing'] === 'full';
+      }
+      return permissions['billing'] === 'full';
+    }, [activeTab, permissions, currentUser]);
+
     return (
       <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen animate-in fade-in duration-300 pb-20 font-body">
         <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg">
@@ -300,7 +309,6 @@ export function BillingManagement({
         </div>
 
         <div className="max-w-[1400px] mx-auto w-full p-6 space-y-6">
-          {/* Restored: Institutional Branding Card */}
           <Card className="p-8 md:p-10 border-slate-200 shadow-sm rounded-none bg-white relative overflow-hidden">
              <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 0)', backgroundSize: '40px 40px' }} />
              <div className="flex flex-col md:flex-row justify-between items-start gap-8 relative z-10">
@@ -372,7 +380,6 @@ export function BillingManagement({
                </div>
             </Card>
 
-            {/* Restored: Billing & Shipping Matrix */}
             <Card className="lg:col-span-5 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
                <div className="flex justify-between items-center mb-6">
                  <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Address Matrix</h3>
@@ -436,9 +443,21 @@ export function BillingManagement({
                     <Select disabled={readOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
                       <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
                       <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                        <SelectItem value="Pending" className="text-[10px] font-bold uppercase py-2">Pending</SelectItem>
-                        <SelectItem value="Authorized" className="text-[10px] font-bold uppercase py-2">Authorized</SelectItem>
-                        <SelectItem value="Paid" className="text-[10px] font-bold uppercase py-2">Settled</SelectItem>
+                        {formData.type === 'quotation' ? (
+                          <>
+                            <SelectItem value="Draft" className="text-[10px] font-bold uppercase py-2">Draft</SelectItem>
+                            <SelectItem value="Pending Approval" className="text-[10px] font-bold uppercase py-2">Pending Approval</SelectItem>
+                            <SelectItem value="Completed" className="text-[10px] font-bold uppercase py-2" disabled={!canApprove}>Completed</SelectItem>
+                            {/* Compatibility for legacy statuses */}
+                            {formData.status === 'Pending' && <SelectItem value="Pending" className="text-[10px] font-bold uppercase py-2">Pending (Legacy)</SelectItem>}
+                          </>
+                        ) : (
+                          <>
+                            <SelectItem value="Pending" className="text-[10px] font-bold uppercase py-2">Pending</SelectItem>
+                            <SelectItem value="Authorized" className="text-[10px] font-bold uppercase py-2">Authorized</SelectItem>
+                            <SelectItem value="Paid" className="text-[10px] font-bold uppercase py-2">Settled</SelectItem>
+                          </>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>

@@ -79,6 +79,7 @@ import {
   ShieldAlert,
   ShieldCheck
 } from 'lucide-react';
+import { Toaster } from '@/components/ui/toaster';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork, BillingTemplate, AdditionalCharge } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -146,10 +147,20 @@ function numberToWords(num: number): string {
   function convert(n: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
-    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
-    return convert(Math.floor(n / 10000000)) + " CRORE" + (n % 10000000 !== 0 ? " " + convert(n % 10000000) : "");
+    if (n < 1000) {
+      const remainder = n % 100;
+      return single[Math.floor(n / 100)] + " HUNDRED" + (remainder !== 0 ? " AND " + convert(remainder) : "");
+    }
+    if (n < 100000) {
+      const remainder = n % 1000;
+      return convert(Math.floor(n / 1000)) + " THOUSAND" + (remainder !== 0 ? " " + convert(remainder) : "");
+    }
+    if (n < 10000000) {
+      const remainder = n % 100000;
+      return convert(Math.floor(n / 100000)) + " LAKH" + (remainder !== 0 ? " " + convert(remainder) : "");
+    }
+    const remainder = n % 10000000;
+    return convert(Math.floor(n / 10000000)) + " CRORE" + (remainder !== 0 ? " " + convert(remainder) : "");
   }
   
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim().replace(/\s+/g, ' ');
@@ -1118,7 +1129,7 @@ export function BillingManagement({
                         <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                       </div>
                    </div>
-                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Abort</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyDeletePassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Authenticate'}</Button></div>
+                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Abort</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Authenticate'}</Button></div>
                 </div>
               )}
               {deleteStep === 3 && recordToDelete && (

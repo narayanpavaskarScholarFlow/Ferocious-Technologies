@@ -760,6 +760,54 @@ export function BillingManagement({
 
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
 
+  // Unified stats calculation node
+  const summaryStats = useMemo(() => {
+    const tabRecords = records.filter(r => r.type === activeTab);
+    
+    // Group by base number to get latest revisions for summary stats
+    const latestRevs: Record<string, BillingRecord> = {};
+    tabRecords.forEach(r => {
+      const base = r.parentNumber || r.number || r.id;
+      const rev = parseInt(r.revisionNumber || '0');
+      if (!latestRevs[base] || parseInt(latestRevs[base].revisionNumber || '0') < rev) {
+        latestRevs[base] = r;
+      }
+    });
+
+    const items = Object.values(latestRevs);
+    
+    let totalValuation = 0;
+    let pendingCount = 0;
+    let settledCount = 0;
+
+    items.forEach(r => {
+      // Robust Amount Processing
+      const amt = Number(r.amount) || 0;
+      if (amt > 0) {
+        totalValuation += amt;
+      } else if (r.items && r.items.length > 0) {
+        // High-Fidelity Fallback: Calculate from items matrix
+        const calcAmt = r.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+        totalValuation += calcAmt;
+      }
+
+      // Case-Insensitive Status Protocol
+      const s = (r.status || '').toLowerCase();
+      if (s === 'paid' || s === 'completed' || s === 'authorized' || s === 'settled') {
+        settledCount++;
+      } else {
+        pendingCount++;
+      }
+    });
+
+    return {
+      total: items.length,
+      valuation: totalValuation,
+      pending: pendingCount,
+      settled: settledCount
+    };
+  }, [records, activeTab]);
+
   const filteredRecords = useMemo(() => {
     const tabRecords = records.filter(r => r.type === activeTab);
     const latestRevs: Record<string, BillingRecord> = {};
@@ -817,7 +865,7 @@ export function BillingManagement({
       const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
       setFormData({
-        id: '', // Empty ID for new records
+        id: '', 
         type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         number: `${generatedNumber} (PROVISIONAL)`, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
@@ -874,7 +922,6 @@ export function BillingManagement({
         });
         toast({ title: "Revision Protocol Committed" });
       } else if (!editingRecordId) {
-        // ATOMIC NEW CREATION (QR-32 FIX)
         if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); setIsSaving(false); return; }
         
         await runTransaction(db, async (transaction) => {
@@ -907,7 +954,6 @@ export function BillingManagement({
           transaction.set(doc(db, 'billing', finalId), newRecord);
           transaction.set(counterRef, { current: nextNum }, { merge: true });
 
-          // Update Admin Settings cache
           if (masterAdminRecord) {
             const updatedSettings = { ...uiSettings };
             if (!updatedSettings.numberSeries) updatedSettings.numberSeries = {};
@@ -917,7 +963,6 @@ export function BillingManagement({
         });
         toast({ title: "New Document Synchronized" });
       } else {
-        // STANDARD UPDATE
         onSaveRecord(formData as BillingRecord);
         toast({ title: "Ledger Node Updated" });
       }
@@ -926,7 +971,7 @@ export function BillingManagement({
       setEditingRecordId(null);
     } catch (error) {
       console.error(error);
-      toast({ variant: "destructive", title: "Persistence Failure", description: "Atomic matrix conflict detected. Re-executing save..." });
+      toast({ variant: "destructive", title: "Persistence Failure", description: "Atomic matrix conflict detected." });
     } finally {
       setIsSaving(false);
     }
@@ -976,18 +1021,6 @@ export function BillingManagement({
 
   const handleFinalDelete = () => { if (!recordToDelete) return; onDeleteRecord(recordToDelete.id); setIsDeleteModalOpen(false); setRecordToDelete(null); toast({ title: "Ledger Node Purged" }); };
 
-  const logo = formData.companyLogo || uiSettings.brandLogo || '';
-  const cName = formData.companyName || uiSettings.erpCompanyName || '';
-  const tagline = formData.companyTagline || uiSettings.erpTagline || '';
-  const l1 = formData.companyAddress || uiSettings.erpAddress || '';
-  const city = formData.companyCity || uiSettings.erpCity || '';
-  const state = formData.companyState || uiSettings.erpState || '';
-  const pin = formData.companyPinCode || uiSettings.erpPinCode || '';
-  const gst = formData.companyGst || uiSettings.erpGstNumber || '';
-  const phone = formData.companyPhone || uiSettings.erpContactNumber || '';
-  const email = formData.companyEmail || uiSettings.erpEmail || '';
-  const web = formData.companyWebsite || uiSettings.erpWebsite || '';
-
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
       {isRecordFormOpen ? (
@@ -999,10 +1032,22 @@ export function BillingManagement({
         <div className="space-y-8">
           <div className="flex flex-col sm:flex-row justify-between items-end gap-6 px-1">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1 w-full">
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status !== 'Paid' && r.status !== 'Completed').length}</p></Card>
-                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Completed').length}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
+                  <p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{summaryStats.total}</p>
+                </Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
+                  <p className="text-2xl font-display font-black text-emerald-600">₹ {summaryStats.valuation.toLocaleString()}</p>
+                </Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
+                  <p className="text-2xl font-display font-black text-orange-500">{summaryStats.pending}</p>
+                </Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
+                  <p className="text-2xl font-display font-black text-blue-500">{summaryStats.settled}</p>
+                </Card>
               </div>
               {!readOnly && (
                 <div className="w-full sm:w-auto flex justify-end">
@@ -1086,29 +1131,28 @@ export function BillingManagement({
         </DialogContent>
       </Dialog>
 
-      {/* HIDDEN PRINT MATRIX FOR PDF GENERATION */}
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[-1]">
         <div className="p-[10mm] space-y-10 relative bg-white min-h-[297mm] flex flex-col">
            <div className="absolute inset-0 flex items-center justify-center opacity-[0.03] pointer-events-none z-0 overflow-hidden">
-              {logo && <img src={logo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="Institutional Watermark" />}
+              {(formData.companyLogo || uiSettings.brandLogo) && <img src={formData.companyLogo || uiSettings.brandLogo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="Institutional Watermark" />}
            </div>
 
            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-6 relative z-10">
               <div className="flex gap-6 items-start">
-                 {logo && <div className="w-24 h-24 flex items-center justify-center"><img src={logo} className="max-h-full max-w-full object-contain" alt="Identity" /></div>}
+                 {(formData.companyLogo || uiSettings.brandLogo) && <div className="w-24 h-24 flex items-center justify-center"><img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Identity" /></div>}
                  <div className="space-y-1">
-                    <h1 className="text-2xl font-black uppercase tracking-tighter text-[#001F3D] leading-none">{cName}</h1>
-                    <p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em]">{tagline}</p>
+                    <h1 className="text-2xl font-black uppercase tracking-tighter text-[#001F3D] leading-none">{formData.companyName || uiSettings.erpCompanyName}</h1>
+                    <p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em]">{formData.companyTagline || uiSettings.erpTagline}</p>
                     <div className="text-[9px] text-slate-500 font-medium uppercase leading-relaxed max-w-[100mm] mt-3">
-                       <p className="font-bold text-slate-800">{l1}</p>
-                       <p>{city}, {state} {pin}</p>
+                       <p className="font-bold text-slate-800">{formData.companyAddress || uiSettings.erpAddress}</p>
+                       <p>{formData.companyCity || uiSettings.erpCity}, {formData.companyState || uiSettings.erpState} {formData.companyPinCode || uiSettings.erpPinCode}</p>
                        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 font-black text-[#001F3D]">
-                          <span>GST: {gst}</span>
-                          <span>PAN: {formData.companyPan || '---'}</span>
+                          <span>GST: {formData.companyGst || uiSettings.erpGstNumber}</span>
+                          <span>PAN: {formData.companyPan || uiSettings.erpPanNumber || '---'}</span>
                        </div>
                        <div className="flex gap-4 mt-1">
-                          <span>Phone: {phone}</span>
-                          <span>Web: {web}</span>
+                          <span>Phone: {formData.companyPhone || uiSettings.erpContactNumber}</span>
+                          <span>Web: {formData.companyWebsite || uiSettings.erpWebsite}</span>
                        </div>
                     </div>
                  </div>

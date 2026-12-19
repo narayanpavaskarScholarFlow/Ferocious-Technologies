@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -79,7 +80,7 @@ import {
   Printer
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { SystemUser, PermissionLevel, ViewType, ActionPermissions } from '@/lib/types';
+import { SystemUser, PermissionLevel, ViewType, ActionPermissions, ACCESS_NODES } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -93,45 +94,6 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog';
-
-const ACCESS_NODES: { id: ViewType | string; label: string; category: string; icon: any }[] = [
-  // COMMAND CENTER
-  { id: 'overview', label: 'Command Matrix', category: 'COMMAND CENTER', icon: LayoutGrid },
-  { id: 'analytics', label: 'Analytics Dashboard', category: 'COMMAND CENTER', icon: LineChart },
-  { id: 'activity', label: 'Performance Center', category: 'COMMAND CENTER', icon: Activity },
-  
-  // FINANCIAL HUB
-  { id: 'customer-master', label: 'Customer Master', category: 'FINANCIAL HUB', icon: Building2 },
-  { id: 'vendor-master', label: 'Vendor Master', category: 'FINANCIAL HUB', icon: Truck },
-  { id: 'product-master', label: 'Product Registry', category: 'FINANCIAL HUB', icon: Box },
-  { id: 'quotation', label: 'Quotation Ledger', category: 'FINANCIAL HUB', icon: FileText },
-  { id: 'sale-invoice', label: 'Sales Invoice Ledger', category: 'FINANCIAL HUB', icon: Receipt },
-  { id: 'purchase-invoice', label: 'Purchase Invoice Ledger', category: 'FINANCIAL HUB', icon: ShoppingCart },
-  { id: 'purchase-order', label: 'Purchase Order', category: 'FINANCIAL HUB', icon: PackageCheck },
-  { id: 'proforma', label: 'Proforma Invoice', category: 'FINANCIAL HUB', icon: FileCheck },
-  { id: 'delivery-challan', label: 'Delivery Challan', category: 'FINANCIAL HUB', icon: Truck },
-
-  // PRODUCTION HUB
-  { id: 'orders', label: 'Work Orders', category: 'PRODUCTION HUB', icon: ShoppingCart },
-  { id: 'operations', label: 'Work Order Planner', category: 'PRODUCTION HUB', icon: Layers },
-  { id: 'production-planner', label: 'Production Planner', category: 'PRODUCTION HUB', icon: Factory },
-  { id: 'gantt', label: 'Production Timeline', category: 'PRODUCTION HUB', icon: Calendar },
-  { id: 'quality', label: 'Quality Control', category: 'PRODUCTION HUB', icon: ShieldCheck },
-  { id: 'inventory', label: 'Inventory', category: 'PRODUCTION HUB', icon: Boxes },
-  { id: 'work-log', label: 'Work Logs', category: 'PRODUCTION HUB', icon: ClipboardList },
-
-  // ADMINISTRATION
-  { id: 'experience-studio', label: 'Experience Studio', category: 'ADMINISTRATION', icon: MousePointer2 },
-  { id: 'users', label: 'User Ledger', category: 'ADMINISTRATION', icon: Users },
-  { id: 'print-templates', label: 'Designer', category: 'ADMINISTRATION', icon: Printer },
-  { id: 'settings', label: 'Configuration', category: 'ADMINISTRATION', icon: Settings },
-  { id: 'access-matrix', label: 'Access Matrix Hub', category: 'ADMINISTRATION', icon: ShieldCheck },
-
-  // MESSAGING
-  { id: 'messages', label: 'Inbox', category: 'MESSAGING', icon: MessageCircleMore },
-  { id: 'messages-important', label: 'Important', category: 'MESSAGING', icon: Star },
-  { id: 'messages-archived', label: 'Archived', category: 'MESSAGING', icon: Archive },
-];
 
 const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'view', label: 'VIEW' },

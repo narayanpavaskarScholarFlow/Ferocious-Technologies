@@ -1,3 +1,43 @@
+
+// ACCESS NODES MASTER REGISTRY
+import { 
+  LayoutDashboard, 
+  LineChart, 
+  Activity, 
+  Target, 
+  Landmark, 
+  Zap, 
+  Building2, 
+  Truck, 
+  Box, 
+  MessageCircleMore, 
+  Star, 
+  Archive, 
+  ShoppingCart, 
+  Layers, 
+  Factory, 
+  Calendar, 
+  ShieldCheck, 
+  Boxes, 
+  ClipboardList, 
+  Cpu, 
+  Contact, 
+  Briefcase, 
+  MousePointer2, 
+  Users, 
+  Printer, 
+  Settings, 
+  BrainCircuit,
+  FileText,
+  Receipt,
+  PackageCheck,
+  FileCheck,
+  ArrowDownLeft,
+  ArrowUpRight,
+  UserCheck,
+  Kanban
+} from 'lucide-react';
+
 export type ToolStatus = 'active' | 'obsolete' | 'maintenance' | 'fault';
 
 export type MachineCategory = 
@@ -854,9 +894,6 @@ export interface ExperienceStudioConfig {
   updatedAt: string;
   isLocked: boolean;
 }
-
-// ACCESS NODES MASTER REGISTRY
-import { LayoutDashboard, LineChart, Activity, Target, Landmark, Zap, Building2, Truck, Box, MessageCircleMore, Star, Archive, ShoppingCart, Layers, Factory, Calendar, ShieldCheck, Boxes, ClipboardList, Cpu, Contact, Briefcase, MousePointer2, Users, Printer, Settings, BrainCircuit } from 'lucide-react';
 
 export const ACCESS_NODES: { id: string; label: string; category: string; icon: any }[] = [
   { id: 'overview', label: 'Dashboard', category: 'COMMAND CENTER', icon: LayoutDashboard },

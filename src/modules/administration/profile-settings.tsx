@@ -118,13 +118,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 
 const IMAGE_SIZE_LIMIT = 200000;
-const PERMISSION_ORDER: PermissionLevel[] = ['none', 'read', 'edit', 'full'];
-
-function getEffectiveLevel(parent: PermissionLevel, child: PermissionLevel): PermissionLevel {
-  const pIdx = PERMISSION_ORDER.indexOf(parent);
-  const cIdx = PERMISSION_ORDER.indexOf(child);
-  return PERMISSION_ORDER[Math.min(pIdx, cIdx)];
-}
 
 const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'view', label: 'VIEW' },
@@ -150,7 +143,7 @@ const PROTECTED_MODULES = [
   { id: 'mod-qh', name: 'Quality Hub', pages: ['Inspection Pipeline', 'Compliance Review', 'Manual Protocol Entry'] },
   { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Self Service Portal', 'HR Admin'] },
   { id: 'mod-msg', name: 'Messaging Hub', pages: ['Channels', 'Private Protocols', 'Archive'] },
-  { id: 'mod-msg', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
+  { id: 'mod-admin', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
 ];
 
 const MACHINE_ACCESS_LIST = ["VMC", "CNC Turning", "Surface Grinding", "VMM"];
@@ -238,11 +231,6 @@ export function ProfileSettings({
     machineAccess: currentUserData?.machineAccess || [],
     approvalLimit: currentUserData?.approvalLimit || 0
   });
-
-  const dropdownsQuery = useMemoFirebase(() => collection(db, 'dropdown_options'), [db]);
-  const { data: allDropdowns } = useCollection<DropdownOption>(dropdownsQuery);
-  const templatesQuery = useMemoFirebase(() => collection(db, 'billing_templates'), [db]);
-  const { data: allTemplates } = useCollection<BillingTemplate>(templatesQuery);
 
   const isMasterAdmin = useMemo(() => {
     return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin';
@@ -336,19 +324,6 @@ export function ProfileSettings({
     }
   };
 
-  const handleUpdateSeries = (docId: string, field: keyof NumberSeries, value: any) => {
-    const currentSeriesMap = localUI.numberSeries || {};
-    const series = currentSeriesMap[docId] || { ...DEFAULT_NUMBER_SERIES };
-    const updatedSeries = { ...series, [field]: value };
-    const updatedMap = { ...currentSeriesMap, [docId]: updatedSeries };
-    updateLocalUIField('numberSeries', updatedMap);
-  };
-
-  const handleUpdatePageTitle = (nodeId: string, title: string) => {
-    const titles = { ...localUI.customTitles, [nodeId]: title };
-    updateLocalUIField('customTitles', titles);
-  };
-
   const updateLocalUIField = (key: keyof UISettings, value: any) => {
     setLocalUI(prev => ({ ...prev, [key]: value }));
   };
@@ -383,10 +358,12 @@ export function ProfileSettings({
 
   const matrixCategories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
 
-  const filteredNodes = ACCESS_NODES.filter(n => 
-    n.label.toLowerCase().includes(pageSearch.toLowerCase()) || 
-    n.id.toLowerCase().includes(pageSearch.toLowerCase())
-  );
+  function getEffectiveLevel(parent: PermissionLevel, child: PermissionLevel): PermissionLevel {
+    const order: PermissionLevel[] = ['none', 'read', 'edit', 'full'];
+    const pIdx = order.indexOf(parent);
+    const cIdx = order.indexOf(child);
+    return order[Math.min(pIdx, cIdx)];
+  }
 
   return (
     <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body overflow-x-hidden">
@@ -402,13 +379,13 @@ export function ProfileSettings({
             onClick={() => updateLocalUIField('theme', 'light')}
             className={cn("flex-1 md:flex-none h-10 px-4 rounded-xl font-bold uppercase text-[8px] tracking-widest flex items-center justify-center gap-2 transition-all", localUI.theme === 'light' ? "bg-white text-primary shadow-md" : "text-slate-400")}
           >
-            <Sun className="h-3 3" /> LIGHT
+            <Sun className="h-3.5 w-3.5" /> LIGHT
           </button>
           <button 
             onClick={() => updateLocalUIField('theme', 'dark')}
             className={cn("flex-1 md:flex-none h-10 px-4 rounded-xl font-bold uppercase text-[8px] tracking-widest flex items-center justify-center gap-2 transition-all", localUI.theme === 'dark' ? "bg-primary text-card shadow-md" : "text-slate-400")}
           >
-            <Moon className="h-3 3" /> DARK
+            <Moon className="h-3.5 w-3.5" /> DARK
           </button>
         </div>
       </header>
@@ -428,7 +405,7 @@ export function ProfileSettings({
                   <Users className="h-3.5 w-3.5 mr-2" /> USER LEDGER
                 </TabsTrigger>
                 <TabsTrigger value="access-matrix" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
-                  <ShieldCheck className="h-3.5 w-3.5 mr-2" /> ACCESS MATRIX
+                  <ShieldCheck className="h-4 w-4 mr-2" /> ACCESS MATRIX
                 </TabsTrigger>
                 <TabsTrigger value="numbering" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                   <Hash className="h-3.5 w-3.5 mr-2" /> SEQUENCES
@@ -891,12 +868,26 @@ export function ProfileSettings({
                        </div>
                     </div>
                   </Card>
-                  <div className="flex justify-end"><Button className="h-16 w-full md:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-12 rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-5 w-5" /> COMMIT BRANDING</Button></div>
+                  <div className="flex justify-end"><Button className="h-16 w-full md:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-12 rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-4 w-4" /> COMMIT BRANDING</Button></div>
                </div>
             </TabsContent>
           </>
         )}
       </Tabs>
+
+      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl rounded-3xl p-10">
+          <DialogHeader className="mb-6">
+            <div className="p-3 bg-emerald-50 rounded-xl w-fit mb-4 text-emerald-600"><ShieldCheck className="h-10 w-10" /></div>
+            <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase">Authorize Changes</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">Confirm matrix synchronization for the selected identity node.</DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-4">
+            <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setIsConfirmOpen(false)}>Abort</Button>
+            <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-12 uppercase font-bold text-[10px] shadow-lg" onClick={handleSaveMatrix}>Commit Changes</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

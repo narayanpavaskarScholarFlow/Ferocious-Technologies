@@ -87,6 +87,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
+import { Toaster } from '@/components/ui/toaster';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import { 
@@ -471,7 +472,7 @@ const FullPageEditor = ({
                 </div>
                 <div className="space-y-2">
                   <Label className="text-[10px] font-black uppercase text-slate-400">Status</Label>
-                  <Select disabled={readOnly} value={formData.status} onValueChange={(v)=>setFormData(prev => ({...prev, status: v}))}>
+                  <Select disabled={readOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
                     <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-sm", formData.status === 'REVISION CHANGE' && 'bg-amber-50 text-amber-700 border-amber-200')}>
                       <SelectValue />
                     </SelectTrigger>
@@ -905,7 +906,22 @@ export function BillingManagement({
       const dateVal = formData.date || new Date().toISOString().split('T')[0];
       const fy = getFinancialYear(new Date(dateVal));
 
-      const cleanData = JSON.parse(JSON.stringify(formData));
+      // Sanitize data to remove undefined fields which Firestore doesn't like in transactions
+      const sanitizeData = (data: any) => {
+        const clean: any = {};
+        Object.keys(data).forEach(key => {
+          if (data[key] !== undefined) {
+            if (typeof data[key] === 'object' && data[key] !== null && !Array.isArray(data[key])) {
+              clean[key] = sanitizeData(data[key]);
+            } else {
+              clean[key] = data[key];
+            }
+          }
+        });
+        return clean;
+      };
+
+      const cleanData = sanitizeData(formData);
       delete cleanData.id;
 
       if (formData.status === 'REVISION CHANGE') {
@@ -930,7 +946,7 @@ export function BillingManagement({
         if (!isOnline) { toast({ variant: "destructive", title: "Offline" }); setIsSaving(false); return; }
         await runTransaction(db, async (transaction) => {
           const seriesKey = `${type}_${fy}`;
-          const counterRef = doc(db, 'counters', `billing_sequences/${seriesKey}`);
+          const counterRef = doc(db, 'counters', `billing_sequence_${seriesKey}`);
           const counterDoc = await transaction.get(counterRef);
           let current = counterDoc.exists() ? counterDoc.data().current : (uiSettings.numberSeries?.[seriesKey]?.startingNumber || 1) - 1;
           const nextNum = current + 1;
@@ -1204,6 +1220,8 @@ export function BillingManagement({
            </div>
         </div>
       </div>
+
+      <Toaster />
     </div>
   );
 }

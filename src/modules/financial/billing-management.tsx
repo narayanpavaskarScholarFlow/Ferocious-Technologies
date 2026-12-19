@@ -107,7 +107,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirebase } from '@/firebase';
 import { doc, runTransaction, collection, query, where, getDocs } from 'firebase/firestore';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Area, AreaChart, ResponsiveContainer, YAxis, CartesianGrid, Tooltip as ChartTooltip, BarChart, Bar } from 'recharts';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -154,8 +154,6 @@ function numberToWords(num: number): string {
   
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim().replace(/\s+/g, ' ');
 }
-
-// --- SUB-COMPONENTS ---
 
 const FullPageEditor = ({
   formData,
@@ -726,7 +724,7 @@ const FullPageEditor = ({
                        <p className="font-bold text-slate-800">{l1}</p>
                        <p>{city}, {state} {pin}</p>
                        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 font-black text-[#001F3D]">
-                          <span>GSTIN: {gst}</span>
+                          <span>GST: {gst}</span>
                           <span>PAN: {formData.companyPan || '---'}</span>
                        </div>
                        <div className="flex gap-4 mt-1">
@@ -881,8 +879,6 @@ const FullPageEditor = ({
   );
 };
 
-// --- MAIN COMPONENT ---
-
 export function BillingManagement({ 
   currentUser, customers, vendors, records, orders, users, inventory, products, permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
@@ -897,11 +893,9 @@ export function BillingManagement({
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   
-  // Revision Hub State
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
 
-  // Delete Protocol State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
@@ -929,8 +923,6 @@ export function BillingManagement({
 
   const filteredRecords = useMemo(() => {
     const tabRecords = records.filter(r => r.type === activeTab);
-    
-    // Identity Ledger Synchronization: Always show latest revision node in the registry
     const latestRevs: Record<string, BillingRecord> = {};
     tabRecords.forEach(r => {
       const baseNumber = r.parentNumber || r.number;
@@ -939,7 +931,6 @@ export function BillingManagement({
         latestRevs[baseNumber] = r;
       }
     });
-
     return Object.values(latestRevs).filter(r => {
       const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                            (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
@@ -986,40 +977,20 @@ export function BillingManagement({
       const nextNum = (series.currentNumber || 0) + 1;
       const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
-
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         number: generatedNumber, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
         additionalChargesList: [],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', 
-        terms: defaultTemplate?.content || '', 
-        termsTemplateId: defaultTemplate?.id || '', 
+        terms: defaultTemplate?.content || '', termsTemplateId: defaultTemplate?.id || '', 
         quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
         revisionNumber: '00', parentNumber: '', dueDate: '',
-        erpBankName: uiSettings.erpBankName || '',
-        erpBankAccountHolder: uiSettings.erpBankAccountHolder || '',
-        erpBankAccountNumber: uiSettings.erpBankAccountNumber || '',
-        erpBankIFSC: uiSettings.erpBankIFSC || '',
-        erpBankBranch: uiSettings.erpBankBranch || '',
-        signatoryName: uiSettings.signatoryName || '',
-        signatoryDesignation: uiSettings.signatoryDesignation || '',
-        signatorySignature: uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : '',
-        companyLogo: uiSettings.brandLogo || '',
-        companyName: uiSettings.erpCompanyName || '',
-        companyTagline: uiSettings.erpTagline || '',
-        companyAddress: uiSettings.erpAddress || '',
-        companyAddress2: uiSettings.erpAddress2 || '',
-        companyCity: uiSettings.erpCity || '',
-        companyState: uiSettings.erpState || '',
-        companyPinCode: uiSettings.erpPinCode || '',
-        companyGst: uiSettings.erpGstNumber || '',
-        companyPan: uiSettings.erpPanNumber || '',
-        companyPhone: uiSettings.erpContactNumber || '',
-        companyEmail: uiSettings.erpEmail || '',
-        companyWebsite: uiSettings.erpWebsite || ''
+        erpBankName: uiSettings.erpBankName || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', erpBankAccountNumber: uiSettings.erpBankAccountNumber || '', erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankBranch: uiSettings.erpBankBranch || '',
+        signatoryName: uiSettings.signatoryName || '', signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : '',
+        companyLogo: uiSettings.brandLogo || '', companyName: uiSettings.erpCompanyName || '', companyTagline: uiSettings.erpTagline || '', companyAddress: uiSettings.erpAddress || '', companyAddress2: uiSettings.erpAddress2 || '', companyCity: uiSettings.erpCity || '', companyState: uiSettings.erpState || '', companyPinCode: uiSettings.erpPinCode || '', companyGst: uiSettings.erpGstNumber || '', companyPan: uiSettings.erpPanNumber || '', companyPhone: uiSettings.erpContactNumber || '', companyEmail: uiSettings.erpEmail || '', companyWebsite: uiSettings.erpWebsite || ''
       });
     }
     setIsRecordFormOpen(true);
@@ -1028,10 +999,8 @@ export function BillingManagement({
   const handleSave = async () => {
     if (readOnly) return;
     if (!formData.customerId || !formData.number) { toast({ variant: "destructive", title: "Protocol Refused" }); return; }
-    
     const totalAdd = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
     const finalData = { ...formData, additionalCharges: totalAdd };
-
     if (finalData.status === 'REVISION CHANGE') {
       if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); return; }
       try {
@@ -1041,33 +1010,16 @@ export function BillingManagement({
           const snapshots = await getDocs(q);
           let maxRev = parseInt(finalData.revisionNumber || '0');
           snapshots.forEach(doc => { const revNum = parseInt(doc.data().revisionNumber || '0'); if (revNum > maxRev) maxRev = revNum; });
-          
           const nextRev = (maxRev + 1).toString().padStart(2, '0');
           const newNumber = `${baseNumber}/R${nextRev}`;
           const newId = `REC-REV-${Date.now()}`;
-          
-          const newRecord: BillingRecord = {
-            ...finalData,
-            id: newId,
-            number: newNumber,
-            revisionNumber: nextRev,
-            parentNumber: baseNumber,
-            status: 'REVISION CHANGE',
-            date: new Date().toISOString().split('T')[0],
-            previousGrandTotal: finalData.amount,
-            updatedAt: new Date().toISOString()
-          };
+          const newRecord: BillingRecord = { ...finalData, id: newId, number: newNumber, revisionNumber: nextRev, parentNumber: baseNumber, status: 'REVISION CHANGE', date: new Date().toISOString().split('T')[0], previousGrandTotal: finalData.amount, updatedAt: new Date().toISOString() };
           transaction.set(doc(db, 'billing', newId), newRecord);
         });
-        toast({ title: "Revision Protocol Committed" });
-        setIsRecordFormOpen(false);
-      } catch (error) {
-        toast({ variant: "destructive", title: "Revision Matrix Collision" });
-      }
+        toast({ title: "Revision Protocol Committed" }); setIsRecordFormOpen(false);
+      } catch (error) { toast({ variant: "destructive", title: "Revision Matrix Collision" }); }
     } else {
-      onSaveRecord(finalData as BillingRecord);
-      toast({ title: "Ledger Synchronized" });
-      setIsRecordFormOpen(false);
+      onSaveRecord(finalData as BillingRecord); toast({ title: "Ledger Synchronized" }); setIsRecordFormOpen(false);
     }
   };
 
@@ -1096,106 +1048,31 @@ export function BillingManagement({
     return permissions['billing'] === 'full';
   }, [activeTab, permissions, currentUser]);
 
-  // --- DELETE PROTOCOL LOGIC ---
-
   const handleInitiateDelete = (record: BillingRecord) => {
     if (readOnly) return;
-    
-    // Linked Document Protection: Check if linked to Work Orders or Invoices
     const isLinkedToWO = orders.some(o => o.quotationId === record.id || o.quotationNumber === record.number);
     const isLinkedToInvoice = records.some(r => r.parentNumber === record.number && r.type === 'invoice');
-    
-    if (isLinkedToWO || isLinkedToInvoice) {
-      toast({
-        variant: "destructive",
-        title: "Deletion Protocol Blocked",
-        description: "This record is linked to active Work Orders or Invoices. Integrity rules prevent deletion."
-      });
-      return;
-    }
-
-    setRecordToDelete(record);
-    setDeleteStep(1);
-    setPasswordAttempt('');
-    setShowDeletePassword(false);
-    setIsDeleteModalOpen(true);
+    if (isLinkedToWO || isLinkedToInvoice) { toast({ variant: "destructive", title: "Deletion Protocol Blocked", description: "Linked to active WO or Invoices." }); return; }
+    setRecordToDelete(record); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); setIsDeleteModalOpen(true);
   };
 
   const handleVerifyDeletePassword = async () => {
     if (!user || !passwordAttempt) return;
     setIsVerifyingPassword(true);
     try {
-      // Security Protocol: Use Firebase Re-authentication for sensitive actions
       const credential = EmailAuthProvider.credential(user.email!, passwordAttempt);
-      await reauthenticateWithCredential(user, credential);
-      setDeleteStep(3);
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect identity security key." });
-    } finally {
-      setIsVerifyingPassword(false);
-    }
+      await reauthenticateWithCredential(user, credential); setDeleteStep(3);
+    } catch (error: any) { toast({ variant: "destructive", title: "Authentication Failed" }); } finally { setIsVerifyingPassword(false); }
   };
 
-  const handleFinalDelete = () => {
-    if (!recordToDelete) return;
-    onDeleteRecord(recordToDelete.id);
-    setIsDeleteModalOpen(false);
-    setRecordToDelete(null);
-    toast({ title: "Ledger Node Purged", description: `Record ${recordToDelete.number} has been destroyed.` });
-  };
-
-  const handleCreateWorkOrderFromQuotation = (record: BillingRecord) => {
-    if (record.status !== 'Completed' && record.status !== 'Authorized') {
-      toast({ variant: "destructive", title: "Eligibility Protocol Refused", description: "Only approved quotations can be initialized for production threads." });
-      return;
-    }
-    
-    onNavigateToWorkOrder?.({
-      customer: record.customerName,
-      customerId: record.customerId,
-      quotationId: record.id,
-      quotationNumber: record.number,
-      items: record.items,
-      targetBudget: record.amount.toString()
-    });
-  };
-
-  const handlePrintFromLedger = (record: BillingRecord) => {
-    // Populate form data silently then trigger print
-    setFormData({ ...record, additionalChargesList: record.additionalChargesList || [] });
-    setTimeout(() => {
-       const element = printRef.current;
-       if (element) {
-          element.classList.remove('hidden');
-          window.print();
-          element.classList.add('hidden');
-       }
-    }, 500);
-  };
-
-  const handlePDFFromLedger = (record: BillingRecord) => {
-     setFormData({ ...record, additionalChargesList: record.additionalChargesList || [] });
-     setTimeout(() => handleExportPDF(), 500);
-  };
+  const handleFinalDelete = () => { if (!recordToDelete) return; onDeleteRecord(recordToDelete.id); setIsDeleteModalOpen(false); setRecordToDelete(null); toast({ title: "Ledger Node Purged" }); };
 
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
       {isRecordFormOpen ? (
         <FullPageEditor 
-          formData={formData}
-          setFormData={setFormData}
-          readOnly={readOnly}
-          isGeneratingPDF={isGeneratingPDF}
-          handleExportPDF={handleExportPDF}
-          handleSave={handleSave}
-          customers={customers}
-          products={products}
-          uiSettings={uiSettings}
-          activeTab={activeTab}
-          canApprove={canApprove}
-          printRef={printRef}
-          setIsHistoryOpen={setIsHistoryOpen}
-          setHistoryBaseNumber={setHistoryBaseNumber}
+          formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={handleSave} 
+          customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} canApprove={canApprove} printRef={printRef} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
         />
       ) : (
         <div className="space-y-8">
@@ -1207,16 +1084,14 @@ export function BillingManagement({
                 <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Completed').length}</p></Card>
               </div>
               {!readOnly && (
-                <Button className="h-14 w-full sm:w-auto bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" onClick={() => handleOpenForm(activeTab)}>
+                <Button className="h-14 w-auto bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" onClick={() => handleOpenForm(activeTab)}>
                   <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
                 </Button>
               )}
           </div>
-
           <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4">
               <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH NUMBER OR CUSTOMER..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
           </Card>
-
           <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
             <div className="overflow-x-auto">
               <Table>
@@ -1236,9 +1111,9 @@ export function BillingManagement({
                             <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem>
                             {r.type === 'quotation' && (
                               <>
-                                <DropdownMenuItem onClick={() => handlePDFFromLedger(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handlePrintFromLedger(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleCreateWorkOrderFromQuotation(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer text-blue-600"><Plus className="h-4 w-4" /> Create Work Order</DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => { setFormData({ ...r, additionalChargesList: r.additionalChargesList || [] }); setTimeout(() => handleExportPDF(), 500); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => { setFormData({ ...r, additionalChargesList: r.additionalChargesList || [] }); setTimeout(() => { const el = printRef.current; if (el) { el.classList.remove('hidden'); window.print(); el.classList.add('hidden'); } }, 500); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => { if (r.status !== 'Completed' && r.status !== 'Authorized') { toast({ variant: "destructive", title: "Refused" }); return; } onNavigateToWorkOrder?.({ customer: r.customerName, customerId: r.customerId, quotationId: r.id, quotationNumber: r.number, items: r.items, targetBudget: r.amount.toString() }); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer text-blue-600"><Plus className="h-4 w-4" /> Create Work Order</DropdownMenuItem>
                               </>
                             )}
                             <DropdownMenuSeparator />
@@ -1253,25 +1128,12 @@ export function BillingManagement({
           </Card>
         </div>
       )}
-
-      {/* --- DIALOG HUB --- */}
-
-      <RevisionHistoryDialog 
-        historyBaseNumber={historyBaseNumber} 
-        isHistoryOpen={isHistoryOpen} 
-        setIsHistoryOpen={setIsHistoryOpen}
-        records={records}
-        handleOpenForm={handleOpenForm}
-      />
-
+      <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
       <Dialog open={isDeleteModalOpen} onOpenChange={(open) => { if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); } }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
            <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
               {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
-              <div>
-                <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle>
-                <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription>
-              </div>
+              <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection</DialogDescription></div>
            </DialogHeader>
            <div className="p-10 space-y-8">
               {deleteStep === 1 && recordToDelete && (
@@ -1279,42 +1141,21 @@ export function BillingManagement({
                    <div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4 shadow-inner">
                       <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span><p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p></div>
                       <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase">{recordToDelete.customerName}</p></div>
-                      <div className="flex justify-between items-center"><Badge variant="outline" className="text-[8px] uppercase">{recordToDelete.type}</Badge><span className="text-[10px] font-display font-black">₹ {recordToDelete.amount.toLocaleString()}</span></div>
                    </div>
                    <div className="space-y-4">
                       <Label className="text-[10px] font-black uppercase text-slate-500 ml-1">Identity Authorization Key</Label>
                       <div className="relative">
-                        <Input 
-                          type={showDeletePassword ? "text" : "password"} 
-                          className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.4em]" 
-                          placeholder="••••••••" 
-                          value={passwordAttempt} 
-                          onChange={(e) => setPasswordAttempt(e.target.value)} 
-                        />
-                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">
-                          {showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
+                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.4em]" placeholder="••••••••" value={passwordAttempt} onChange={(e) => setPasswordAttempt(e.target.value)} />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                       </div>
                    </div>
-                   <div className="flex gap-4">
-                      <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Abort</Button>
-                      <Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyDeletePassword}>
-                        {isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Authenticate Node'}
-                      </Button>
-                   </div>
+                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Abort</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyDeletePassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Authenticate'}</Button></div>
                 </div>
               )}
               {deleteStep === 3 && recordToDelete && (
                 <div className="space-y-8 text-center animate-in zoom-in-95 duration-500">
-                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of {recordToDelete.number}?</p>
-                   <div className="p-4 bg-red-50 border border-red-100 rounded-none flex items-center gap-3">
-                      <ShieldAlert className="h-5 w-5 text-red-600 shrink-0" />
-                      <p className="text-[9px] font-bold text-red-700 uppercase tracking-tighter text-left">This action will permanently purge the record from the industrial ledger and cannot be reversed.</p>
-                   </div>
-                   <div className="flex gap-4">
-                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Cancel Deletion</Button>
-                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>Destroy Node</Button>
-                   </div>
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction?</p>
+                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Cancel</Button><Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>Destroy Node</Button></div>
                 </div>
               )}
            </div>
@@ -1324,65 +1165,13 @@ export function BillingManagement({
   );
 }
 
-const RevisionHistoryDialog = ({ 
-  historyBaseNumber, 
-  isHistoryOpen, 
-  setIsHistoryOpen, 
-  records, 
-  handleOpenForm 
-}: { 
-  historyBaseNumber: string | null; 
-  isHistoryOpen: boolean; 
-  setIsHistoryOpen: (b: boolean) => void; 
-  records: BillingRecord[];
-  handleOpenForm: any;
-}) => {
-  const history = useMemo(() => {
-    if (!historyBaseNumber) return [];
-    return records.filter(r => r.parentNumber === historyBaseNumber || r.number === historyBaseNumber)
-                  .sort((a, b) => (parseInt(a.revisionNumber || '0') - parseInt(b.revisionNumber || '0')));
-  }, [historyBaseNumber, records]);
-
+const RevisionHistoryDialog = ({ historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records, handleOpenForm }: { historyBaseNumber: string | null; isHistoryOpen: boolean; setIsHistoryOpen: (b: boolean) => void; records: BillingRecord[]; handleOpenForm: any; }) => {
+  const history = useMemo(() => { if (!historyBaseNumber) return []; return records.filter(r => r.parentNumber === historyBaseNumber || r.number === historyBaseNumber).sort((a, b) => (parseInt(a.revisionNumber || '0') - parseInt(b.revisionNumber || '0'))); }, [historyBaseNumber, records]);
   return (
     <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
       <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
-        <DialogHeader className="p-8 bg-slate-900 text-white shrink-0">
-           <div className="flex items-center gap-4">
-              <RevisionIcon className="h-8 w-8 text-primary" />
-              <div>
-                 <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision Protocol History</DialogTitle>
-                 <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Audit Trail for {historyBaseNumber}</DialogDescription>
-              </div>
-           </div>
-        </DialogHeader>
-        <ScrollArea className="max-h-[500px]">
-           <div className="p-8">
-              <Table>
-                 <TableHeader className="bg-slate-50">
-                    <TableRow>
-                       <TableHead className="px-6 py-4 font-black text-[9px] uppercase">Rev Node</TableHead>
-                       <TableHead className="font-black text-[9px] uppercase">Identity Number</TableHead>
-                       <TableHead className="font-black text-[9px] uppercase text-right">Grand Total</TableHead>
-                       <TableHead className="font-black text-[9px] uppercase text-center">Status</TableHead>
-                       <TableHead className="text-right px-6"></TableHead>
-                    </TableRow>
-                 </TableHeader>
-                 <TableBody>
-                    {history.map(rev => (
-                      <TableRow key={rev.id} className="h-16 hover:bg-slate-50/50">
-                         <TableCell className="px-6"><Badge variant="outline" className="font-code font-bold">R{rev.revisionNumber || '00'}</Badge></TableCell>
-                         <TableCell className="font-bold text-[#001F3D] uppercase">{rev.number}</TableCell>
-                         <TableCell className="text-right font-display font-bold">₹ {rev.amount.toLocaleString()}</TableCell>
-                         <TableCell className="text-center"><Badge className="bg-slate-100 text-slate-500 border-none text-[8px] font-bold uppercase">{rev.status}</Badge></TableCell>
-                         <TableCell className="text-right px-6">
-                            <Button variant="ghost" size="icon" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}><Eye className="h-4 w-4" /></Button>
-                         </TableCell>
-                      </TableRow>
-                    ))}
-                 </TableBody>
-              </Table>
-           </div>
-        </ScrollArea>
+        <DialogHeader className="p-8 bg-slate-900 text-white shrink-0"><div className="flex items-center gap-4"><RevisionIcon className="h-8 w-8 text-primary" /><div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle></div></div></DialogHeader>
+        <ScrollArea className="max-h-[500px]"><div className="p-8"><Table><TableHeader className="bg-slate-50"><TableRow><TableHead className="px-6 py-4 font-black text-[9px] uppercase">Rev</TableHead><TableHead className="font-black text-[9px] uppercase">Number</TableHead><TableHead className="font-black text-[9px] uppercase text-right">Total</TableHead><TableHead className="text-right px-6"></TableHead></TableRow></TableHeader><TableBody>{history.map(rev => (<TableRow key={rev.id} className="h-16 hover:bg-slate-50/50"><TableCell className="px-6"><Badge variant="outline" className="font-code font-bold">R{rev.revisionNumber || '00'}</Badge></TableCell><TableCell className="font-bold text-[#001F3D] uppercase">{rev.number}</TableCell><TableCell className="text-right font-display font-bold">₹ {rev.amount.toLocaleString()}</TableCell><TableCell className="text-right px-6"><Button variant="ghost" size="icon" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}><Eye className="h-4 w-4" /></Button></TableCell></TableRow>))}</TableBody></Table></div></ScrollArea>
       </DialogContent>
     </Dialog>
   );

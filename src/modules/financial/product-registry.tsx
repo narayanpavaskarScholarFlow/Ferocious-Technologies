@@ -28,7 +28,8 @@ import {
   Edit2,
   Lock,
   EyeOff,
-  AlertTriangle
+  AlertTriangle,
+  ShieldCheck
 } from 'lucide-react';
 import { ProductMaster, Vendor, Machine, SystemUser, BillingRecord, Order } from '@/lib/types';
 import { cn } from '@/lib/utils';

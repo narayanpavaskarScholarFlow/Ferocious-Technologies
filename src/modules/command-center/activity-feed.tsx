@@ -36,7 +36,8 @@ import {
   ChevronRight, 
   GraduationCap, 
   Edit3,
-  Calendar
+  Calendar,
+  Target
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -410,4 +411,3 @@ export function ActivityFeed({ orders, reports, assignments, users, logs, curren
     </div>
   );
 }
-

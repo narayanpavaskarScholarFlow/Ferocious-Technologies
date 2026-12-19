@@ -471,7 +471,7 @@ export function ProfileSettings({
                       <Input className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold" value={personalInfo.email} onChange={(e)=>setPersonalInfo({...personalInfo, email: e.target.value})} />
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-[10px) font-bold uppercase text-slate-500 tracking-widest">Department</Label>
+                      <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Department</Label>
                       <Select value={personalInfo.dept} onValueChange={(val)=>setPersonalInfo({...personalInfo, dept: val})}>
                         <SelectTrigger className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl font-bold uppercase">
                           <SelectValue />
@@ -712,7 +712,7 @@ export function ProfileSettings({
                                     <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">None</TableHead>
                                     <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Read-Only</TableHead>
                                     <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Standard Access</TableHead>
-                                    <TableHead className="text-center font-bold text-[10px] uppercase text-slate-400">Full Control</TableHead>
+                                    <TableHead className="text-center font-bold text-[10px) uppercase text-slate-400">Full Control</TableHead>
                                     <TableHead className="text-right px-10 font-bold text-[10px] uppercase text-slate-400">Effective Level</TableHead>
                                   </TableRow>
                                 </TableHeader>

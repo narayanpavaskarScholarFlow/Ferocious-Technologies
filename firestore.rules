@@ -1,20 +1,195 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Message Inbox Privacy: Restrict access to chat rooms and messages based on participants and authenticated UID
+    
+    // --- HELPER FUNCTIONS ---
+    
+    // Verify if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Retrieve the user profile document for the authenticated user
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    // Verify if the user has a master administrative role
+    function isSuperAdmin() {
+      let role = getUserData().role;
+      return role == 'Super Master Admin' || role == 'Master Admin';
+    }
+    
+    // Verify if the user account is active (not suspended)
+    function isNotSuspended() {
+      return getUserData().status != 'suspended';
+    }
+
+    // Compare actual permission level against required level
+    // Levels: none < read < edit < full
+    function checkLevel(actual, required) {
+      return (required == 'read' && (actual == 'read' || actual == 'edit' || actual == 'full')) ||
+             (required == 'edit' && (actual == 'edit' || actual == 'full')) ||
+             (required == 'full' && (actual == 'full'));
+    }
+
+    // Centralized permission check for main modules (Stage 1)
+    function hasModulePermission(module, level) {
+      return isAuthenticated() && 
+             isNotSuspended() && 
+             (isSuperAdmin() || 
+              (getUserData().permissions.keys().hasAny([module]) && 
+               checkLevel(getUserData().permissions[module], level)));
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Identity Ledger: Profiles, Roles, and Access Matrices
+    match /users/{userId} {
+      // Users can read their own profile; Admins can read all.
+      // Note: Restricts cross-user visibility of sensitive fields like passwords.
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+      
+      // Strict Admin-only creation and destruction of identity nodes.
+      allow create, delete: if isAuthenticated() && isSuperAdmin();
+      
+      // Users can update their own profile (identity sync); Admins can manage all.
+      allow update: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+    }
+
+    // Production Hub: Master Orders and Routing
+    match /orders/{orderId} {
+      allow read: if hasModulePermission('orders', 'read') || hasModulePermission('operations', 'read');
+      allow create: if hasModulePermission('orders', 'edit') || hasModulePermission('operations', 'edit');
+      allow update: if hasModulePermission('orders', 'edit') || hasModulePermission('operations', 'edit');
+      allow delete: if hasModulePermission('orders', 'full');
+    }
+
+    // Financial Hub: Quotations, Invoices, POs, and Payments
+    match /billing/{recordId} {
+      function hasBillingRead() {
+        let p = getUserData().permissions;
+        return isSuperAdmin() || 
+               checkLevel(p.get('sale-invoice', 'none'), 'read') || 
+               checkLevel(p.get('purchase-order', 'none'), 'read') ||
+               checkLevel(p.get('quotation', 'none'), 'read') ||
+               checkLevel(p.get('payments', 'none'), 'read') ||
+               checkLevel(p.get('institutional-intelligence', 'none'), 'read');
+      }
+      
+      function hasBillingWrite() {
+        let p = getUserData().permissions;
+        return isSuperAdmin() || 
+               checkLevel(p.get('sale-invoice', 'none'), 'edit') || 
+               checkLevel(p.get('purchase-order', 'none'), 'edit') ||
+               checkLevel(p.get('quotation', 'none'), 'edit') ||
+               checkLevel(p.get('payments', 'none'), 'edit');
+      }
+
+      function hasBillingFull() {
+        let p = getUserData().permissions;
+        return isSuperAdmin() || 
+               checkLevel(p.get('sale-invoice', 'none'), 'full') || 
+               checkLevel(p.get('purchase-order', 'none'), 'full') ||
+               checkLevel(p.get('quotation', 'none'), 'full') ||
+               checkLevel(p.get('payments', 'none'), 'full');
+      }
+
+      allow read: if isAuthenticated() && isNotSuspended() && hasBillingRead();
+      allow create, update: if isAuthenticated() && isNotSuspended() && hasBillingWrite();
+      allow delete: if isAuthenticated() && isNotSuspended() && hasBillingFull();
+    }
+
+    // CRM Hub: Customer Master
+    match /customers/{customerId} {
+      allow read: if hasModulePermission('customer-master', 'read');
+      allow create, update: if hasModulePermission('customer-master', 'edit');
+      allow delete: if hasModulePermission('customer-master', 'full');
+    }
+
+    // Supply Chain: Vendor Master
+    match /vendors/{vendorId} {
+      allow read: if hasModulePermission('vendor-master', 'read');
+      allow create, update: if hasModulePermission('vendor-master', 'edit');
+      allow delete: if hasModulePermission('vendor-master', 'full');
+    }
+
+    // Product Registry
+    match /products/{productId} {
+      allow read: if hasModulePermission('product-master', 'read');
+      allow create, update: if hasModulePermission('product-master', 'edit');
+      allow delete: if hasModulePermission('product-master', 'full');
+    }
+
+    // Resource Hub: Assets and Fleet
+    match /machines/{machineId} {
+      allow read: if hasModulePermission('machine-utilization', 'read');
+      allow create, update: if hasModulePermission('machine-utilization', 'edit');
+      allow delete: if hasModulePermission('machine-utilization', 'full');
+    }
+
+    // Inventory & Warehousing
+    match /inventory/{itemId} {
+      allow read: if hasModulePermission('inventory', 'read');
+      allow create, update: if hasModulePermission('inventory', 'edit');
+      allow delete: if hasModulePermission('inventory', 'full');
+    }
+
+    // Operational Logs: Yield tracking
+    match /work_logs/{logId} {
+      allow read: if hasModulePermission('work-log', 'read');
+      allow create: if hasModulePermission('work-log', 'edit');
+      allow update: if hasModulePermission('work-log', 'edit');
+      allow delete: if hasModulePermission('work-log', 'full');
+    }
+
+    // Quality Hub: Inspection Sheets
+    match /quality_reports/{reportId} {
+      allow read: if hasModulePermission('quality', 'read');
+      allow create, update: if hasModulePermission('quality', 'edit');
+      allow delete: if hasModulePermission('quality', 'full');
+    }
+
+    // Messaging Matrix: Recipient-based isolation
     match /chat_rooms/{roomId} {
-      allow read: if request.auth != null && request.auth.uid in resource.data.participants;
-      allow write: if request.auth != null;
+      allow read: if isAuthenticated() && isNotSuspended() && request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated() && isNotSuspended();
+      allow update: if isAuthenticated() && isNotSuspended() && request.auth.uid in resource.data.participants;
+      allow delete: if isAuthenticated() && isSuperAdmin();
       
       match /messages/{messageId} {
-        allow read: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.participants;
-        allow write: if request.auth != null;
+        // Message thread protection requires a lookup on the parent room participants
+        function isParticipant() {
+          return request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.participants;
+        }
+        allow read, create: if isAuthenticated() && isNotSuspended() && isParticipant();
+        allow update, delete: if false; // Industrial audit integrity: Messages are immutable
       }
     }
 
-    // Default allow read/write for other collections (Inventory, Orders, etc.)
+    // Audit Trail: Infrastructure logging
+    match /audit_logs/{logId} {
+      allow read: if isAuthenticated() && isSuperAdmin();
+      allow create: if isAuthenticated() && isNotSuspended();
+      allow update, delete: if false; // Tamper-proof logs
+    }
+
+    // Strategic Hub: Job Work and Loan Projects
+    match /job_work/{jwId} {
+      allow read: if hasModulePermission('job-work', 'read');
+      allow create, update: if hasModulePermission('job-work', 'edit');
+      allow delete: if hasModulePermission('job-work', 'full');
+    }
+
+    match /settings/loan_strategy {
+       allow read: if hasModulePermission('strategy-hub', 'read');
+       allow write: if hasModulePermission('strategy-hub', 'full');
+    }
+
+    // Catch-all: Deny-by-default for unmapped paths to prevent privilege escalation
     match /{document=**} {
-      allow read, write: if !request.path.startsWith(['databases', '(default)', 'documents', 'chat_rooms']);
+      allow read: if isAuthenticated() && isSuperAdmin();
+      allow write: if false;
     }
   }
 }

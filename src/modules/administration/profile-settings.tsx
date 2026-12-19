@@ -180,22 +180,6 @@ const DOCUMENT_GROUPS = [
   { id: 'other', label: 'OTHER DOCUMENTS' },
 ];
 
-const DEFAULT_NUMBER_SERIES: NumberSeries = {
-  prefix: '',
-  startingNumber: 1,
-  currentNumber: 0,
-  length: 3,
-  fyFormat: 'YY-YY',
-  separator: '-',
-  resetEveryFY: true,
-  manualOverride: false,
-};
-
-const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
-  view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
-  assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
-};
-
 interface ProfileSettingsProps {
   currentUser: string | null;
   users: SystemUser[];
@@ -296,23 +280,31 @@ export function ProfileSettings({
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     
     // Identity Email Validation (Permissive & Optional)
-    if (personalInfo.email && !emailRegex.test(personalInfo.email.trim())) {
-      toast({ 
-        variant: "destructive", 
-        title: "Validation Error", 
-        description: "Please enter a valid email address for your profile identity." 
-      });
-      return;
+    if (personalInfo.email && personalInfo.email.trim() !== '') {
+      const trimmedEmail = personalInfo.email.trim();
+      if (!emailRegex.test(trimmedEmail)) {
+        toast({ 
+          variant: "destructive", 
+          title: "Validation Error", 
+          description: "Please enter a valid email address for your profile identity." 
+        });
+        return;
+      }
     }
 
-    // Official Branding Email Validation (Permissive & Optional)
-    if (localUI.erpEmail && !emailRegex.test(localUI.erpEmail.trim())) {
-      toast({ 
-        variant: "destructive", 
-        title: "Branding Error", 
-        description: "Please enter a valid email address for institutional branding." 
-      });
-      return;
+    // Official Branding Email Validation (PERMANENTLY PERMISSIVE & OPTIONAL)
+    // Removed "Institutional" requirement - blocks like Outlook, Gmail, and Yahoo are now allowed.
+    if (localUI.erpEmail && localUI.erpEmail.trim() !== '') {
+      const trimmedERPEmail = localUI.erpEmail.trim();
+      // Only perform basic formatting check
+      if (!emailRegex.test(trimmedERPEmail)) {
+        toast({ 
+          variant: "destructive", 
+          title: "Branding Error", 
+          description: "Please enter a valid email address." 
+        });
+        return;
+      }
     }
 
     if (isMasterAdmin || isSuperAdmin) {
@@ -823,7 +815,7 @@ export function ProfileSettings({
                             <SelectTrigger className="w-full md:w-64 h-11 bg-white dark:bg-card border-slate-200 rounded-xl font-bold uppercase text-[10px] tracking-widest shadow-sm">
                                <SelectValue placeholder="Identify Module..." />
                             </SelectTrigger>
-                            <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
+                            <SelectContent className="rounded-xl border-slate-100 dark:border-border shadow-2xl">
                                {ACCESS_NODES.map(n => <SelectItem key={n.id} value={n.id} className="text-[10px] font-bold uppercase py-2">{n.label}</SelectItem>)}
                             </SelectContent>
                           </Select>
@@ -1217,7 +1209,9 @@ export function ProfileSettings({
 
                     <div className="p-8 border-t bg-slate-50/50 flex justify-end gap-4 rounded-b-[2.5rem]">
                        <Button variant="ghost" className="h-14 px-8 font-black uppercase text-[10px] text-slate-400" onClick={() => setLocalUI(uiSettings)}>Discard Changes</Button>
-                       <Button className="h-14 bg-[#001F3D] hover:bg-black text-white px-12 rounded-2xl font-black uppercase text-[10px] tracking-[0.2em] shadow-xl flex gap-3" onClick={handleUpdatePersonal}><Save className="h-4 w-4" /> COMMIT ARCHITECTURE</Button>
+                       <Button className="h-14 bg-[#001F3D] hover:bg-black text-white px-12 rounded-2xl font-black uppercase text-[10px] tracking-[0.2em] shadow-xl flex gap-3" onClick={handleUpdatePersonal}>
+                         <Save className="h-4 w-4" /> COMMIT ARCHITECTURE
+                       </Button>
                     </div>
                   </Card>
                </div>
@@ -1303,18 +1297,4 @@ export function ProfileSettings({
       </Dialog>
     </div>
   );
-}
-
-function getFinancialYear(): string {
-  const date = new Date();
-  const month = date.getMonth(); 
-  const year = date.getFullYear();
-  const startYear = month >= 3 ? year : year - 1; 
-  const endYear = startYear + 1;
-  return `FY${startYear.toString().slice(-2)}-${endYear.toString().slice(-2)}`;
-}
-
-function formatDocNumber(prefix: string, serial: number, length: number, fy: string): string {
-  const serialStr = serial.toString().padStart(length, '0');
-  return `${prefix}-${serialStr}`;
 }

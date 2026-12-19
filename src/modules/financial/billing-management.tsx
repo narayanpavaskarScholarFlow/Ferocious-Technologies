@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -64,7 +63,8 @@ import {
   FileSpreadsheet,
   Users,
   ImageIcon,
-  Image as LucideImage
+  Image as LucideImage,
+  Lock
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -236,11 +236,20 @@ export function BillingManagement({
       const prefix = DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
-        number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Pending', 
+        number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
-        revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true
+        revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
+        // QR-05: Initialize snapshots from UI Settings
+        erpBankName: uiSettings.erpBankName,
+        erpBankAccountHolder: uiSettings.erpBankAccountHolder,
+        erpBankAccountNumber: uiSettings.erpBankAccountNumber,
+        erpBankIFSC: uiSettings.erpBankIFSC,
+        erpBankBranch: uiSettings.erpBankBranch,
+        signatoryName: uiSettings.signatoryName,
+        signatoryDesignation: uiSettings.signatoryDesignation,
+        signatorySignature: uiSettings.signatorySignature
       });
     }
     setIsRecordFormOpen(true);
@@ -476,7 +485,7 @@ export function BillingManagement({
                <div className="space-y-6">
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Doc. Number<span className="text-red-500">*</span></Label>
-                    <Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold text-center font-code" value={formData.number} onChange={(e)=>setFormData({...formData, number: e.target.value})} />
+                    <Input readOnly={readOnly} className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold text-center font-code" value={formData.number} onChange={(e)=>setFormData({...formData, number: e.target.value})} />
                   </div>
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Issue Date</Label>
@@ -485,7 +494,7 @@ export function BillingManagement({
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Status Protocol</Label>
                     <Select disabled={readOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
-                      <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
                       <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
                         {formData.type === 'quotation' ? (
                           <>
@@ -621,7 +630,7 @@ export function BillingManagement({
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 space-y-6">
                <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
                   <div className="flex items-center justify-between">
                      <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
@@ -672,8 +681,35 @@ export function BillingManagement({
                      </div>
                   </div>
                </Card>
+
+               {/* BANK DETAILS SECTION (RESTORED QR-05) */}
+               <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
+                  <div className="flex items-center gap-3">
+                    <Landmark className="h-4 w-4 text-emerald-600" />
+                    <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Bank Settlement Protocol</h3>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 dark:bg-slate-900/50 p-6 rounded-lg border border-slate-100 dark:border-border shadow-inner">
+                     <div className="space-y-1">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Beneficiary Name</p>
+                        <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase">{formData.erpBankAccountHolder || '---'}</p>
+                     </div>
+                     <div className="space-y-1">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Bank Name</p>
+                        <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase">{formData.erpBankName || '---'}</p>
+                     </div>
+                     <div className="space-y-1">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Account Identifier</p>
+                        <p className="text-[11px] font-black text-[#001F3D] dark:text-primary font-code">{formData.erpBankAccountNumber || '---'}</p>
+                     </div>
+                     <div className="space-y-1">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">IFSC / Branch</p>
+                        <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase">{formData.erpBankIFSC || '---'} • {formData.erpBankBranch || '---'}</p>
+                     </div>
+                  </div>
+               </Card>
             </div>
-            <div className="lg:col-span-5">
+            
+            <div className="lg:col-span-5 space-y-6">
                <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl">
                   <div className="space-y-4">
                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
@@ -686,6 +722,29 @@ export function BillingManagement({
                         <p className="text-[9px] font-black uppercase text-slate-300 tracking-widest">Transcription</p>
                         <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-tight">{numberToWords(grandTotal)}</p>
                      </div>
+                  </div>
+               </Card>
+
+               {/* AUTHORIZED SIGNATORY SECTION (RESTORED QR-05) */}
+               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl flex flex-col items-center text-center space-y-6 group">
+                  <p className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Authorized Signatory</p>
+                  <div className="h-24 w-full flex items-center justify-center border-2 border-dashed border-slate-100 dark:border-border rounded-xl relative overflow-hidden bg-slate-50/50">
+                     {formData.status === 'Completed' ? (
+                       formData.signatorySignature ? (
+                         <img src={formData.signatorySignature} alt="Authorized Signature" className="max-h-full max-w-full object-contain p-2" />
+                       ) : (
+                         <span className="text-[9px] font-bold text-slate-300 uppercase">Seal Metadata Missing</span>
+                       )
+                     ) : (
+                       <div className="flex flex-col items-center gap-2 opacity-30">
+                          <Lock className="h-6 w-6 text-slate-400" />
+                          <span className="text-[8px] font-black uppercase tracking-[0.2em]">Signature Locked Pending Approval</span>
+                       </div>
+                     )}
+                  </div>
+                  <div className="space-y-1">
+                     <p className="text-[12px] font-black uppercase text-[#001F3D] dark:text-white">{formData.signatoryName || '---'}</p>
+                     <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">{formData.signatoryDesignation || '---'}</p>
                   </div>
                </Card>
             </div>

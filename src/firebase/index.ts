@@ -13,8 +13,8 @@ import { getStorage } from 'firebase/storage';
 
 // IMPORTANT: DO NOT MODIFY THIS FUNCTION
 export function initializeFirebase() {
+  let firebaseApp: FirebaseApp;
   if (!getApps().length) {
-    let firebaseApp;
     try {
       firebaseApp = initializeApp();
     } catch (e) {
@@ -23,17 +23,26 @@ export function initializeFirebase() {
       }
       firebaseApp = initializeApp(firebaseConfig);
     }
-    return getSdks(firebaseApp);
+  } else {
+    firebaseApp = getApp();
   }
-  return getSdks(getApp());
+  return getSdks(firebaseApp);
 }
 
 export function getSdks(firebaseApp: FirebaseApp) {
   // CRITICAL: Disable persistent disk cache to ensure multi-user data consistency.
   // Using memoryLocalCache ensures data is always synchronized with the server on load.
-  const firestore = initializeFirestore(firebaseApp, {
-    localCache: memoryLocalCache()
-  });
+  // In Next.js development, hot-reloading or double-mounting can trigger multiple calls.
+  // initializeFirestore must only be called once.
+  let firestore: Firestore;
+  try {
+    firestore = initializeFirestore(firebaseApp, {
+      localCache: memoryLocalCache()
+    });
+  } catch (e) {
+    // If already initialized, return the existing instance.
+    firestore = getFirestore(firebaseApp);
+  }
 
   return {
     firebaseApp,

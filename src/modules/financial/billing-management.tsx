@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -38,8 +37,8 @@ import {
   BrainCircuit,
   Printer,
   Copy,
-  MoreHorizontal,
   MoreVertical,
+  MoreVertical as Dots,
   ArrowDownLeft,
   ArrowUpRight,
   FileCheck,
@@ -54,7 +53,6 @@ import {
   RotateCcw,
   Settings2,
   RefreshCw,
-  MoreHorizontal as Dots,
   Maximize2,
   Send,
   User,
@@ -118,6 +116,17 @@ const DOCUMENT_TYPES = [
 ];
 
 const IMAGE_SIZE_LIMIT = 200000;
+
+const DEFAULT_NUMBER_SERIES: NumberSeries = {
+  prefix: '',
+  startingNumber: 1,
+  currentNumber: 0,
+  length: 3,
+  fyFormat: 'YY-YY',
+  separator: '-',
+  resetEveryFY: true,
+  manualOverride: false,
+};
 
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
@@ -228,7 +237,7 @@ export function BillingManagement({
       if (!isTab) return false;
       const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                            (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesSearch && matchesFilter;
+      return matchesSearch;
     });
   }, [records, activeTab, searchTerm]);
 
@@ -1155,4 +1164,3 @@ export function BillingManagement({
     </div>
   );
 }
-    

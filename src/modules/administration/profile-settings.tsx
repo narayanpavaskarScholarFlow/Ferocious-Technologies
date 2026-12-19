@@ -98,12 +98,13 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, setDocumentNonBlocking, useMemoFirebase } from '@/firebase';
+import { useFirestore, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
@@ -192,40 +193,6 @@ const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
 const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
   view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
   assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
-};
-
-const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
-  'orders': [
-    { id: 'orders-ledger', label: 'Master Ledger' },
-    { id: 'orders-initialize', label: 'Initialize Order' },
-    { id: 'orders-view', label: 'View Work Order' },
-    { id: 'orders-edit', label: 'Edit Work Order' },
-  ],
-  'operations': [
-    { id: 'operations-status', label: 'Operations Status' },
-    { id: 'operations-matrix', label: 'Execution Control Matrix' },
-    { id: 'operations-routing', label: 'Routing & Sequential Planning' },
-  ],
-  'quality': [
-    { id: 'quality-assigned', label: 'Assigned QC Tasks' },
-    { id: 'quality-inspection', label: 'Inspection Views' },
-    { id: 'quality-review', label: 'Review Sections' },
-  ],
-  'operational-quick-links': [
-    { id: 'quick-quotation', label: 'Quotation Workspace' },
-    { id: 'quick-jobwork', label: 'Matrix Node / Job Work' },
-    { id: 'quick-docs', label: 'Commercial Documents' },
-  ],
-  'settings': [
-    { id: 'settings-profile', label: 'My Identity' },
-    { id: 'settings-users', label: 'Identity Ledger' },
-    { id: 'settings-matrix', label: 'Access Matrix Hub' },
-    { id: 'settings-numbering', label: 'Sequence Matrix' },
-    { id: 'settings-dropdowns', label: 'Dropdown Master' },
-    { id: 'settings-branding', label: 'Institutional Branding' },
-    { id: 'settings-templates', label: 'Commercial Templates' },
-    { id: 'settings-designer', label: 'Print Layout Designer' },
-  ],
 };
 
 const PROTECTED_MODULES = [
@@ -475,26 +442,33 @@ export function ProfileSettings({
     }
 
     let updatedTemplates = [...(localUI.commercialTemplates || [])];
-    const isDuplicateCode = editingTemplate.code && updatedTemplates.some(t => 
-      t.code === editingTemplate.code && t.id !== editingTemplate.id
+    
+    // Ensure code exists for internal logic (preserve existing or generate new)
+    const templateToSave = { ...editingTemplate };
+    if (!templateToSave.code) {
+      templateToSave.code = templateToSave.name.trim().toUpperCase().replace(/\W+/g, '_').substring(0, 15);
+    }
+
+    const isDuplicateCode = updatedTemplates.some(t => 
+      t.code === templateToSave.code && t.id !== templateToSave.id && t.documentGroup === templateToSave.documentGroup
     );
 
     if (isDuplicateCode) {
-      toast({ variant: "destructive", title: "Validation Error", description: "A template with this code already exists." });
+      toast({ variant: "destructive", title: "Validation Error", description: "A template with this code already exists in this group." });
       return;
     }
 
-    if (editingTemplate.isDefault) {
+    if (templateToSave.isDefault) {
       updatedTemplates = updatedTemplates.map(t => 
-        t.documentGroup === editingTemplate.documentGroup ? { ...t, isDefault: false } : t
+        t.documentGroup === templateToSave.documentGroup ? { ...t, isDefault: false } : t
       );
     }
 
-    const existsIdx = updatedTemplates.findIndex(t => t.id === editingTemplate.id);
+    const existsIdx = updatedTemplates.findIndex(t => t.id === templateToSave.id);
     if (existsIdx > -1) {
-      updatedTemplates[existsIdx] = editingTemplate as BillingTemplate;
+      updatedTemplates[existsIdx] = templateToSave as BillingTemplate;
     } else {
-      updatedTemplates.push(editingTemplate as BillingTemplate);
+      updatedTemplates.push(templateToSave as BillingTemplate);
     }
 
     const newUI = { ...localUI, commercialTemplates: updatedTemplates };
@@ -777,7 +751,7 @@ export function ProfileSettings({
                                   <TableRow key={node.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-900/30 h-20 border-b border-slate-50 dark:border-border transition-colors">
                                     <TableCell className="px-10">
                                       <div className="flex items-center gap-4">
-                                        <div className="p-2 bg-slate-50 dark:bg-slate-900 rounded-lg text-slate-400"><node.icon className="h-4 w-4" /></div>
+                                        <div className="p-2 bg-slate-50 rounded-lg text-slate-400"><node.icon className="h-4 w-4" /></div>
                                         <span className="text-[12px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-tight">{node.label}</span>
                                       </div>
                                     </TableCell>
@@ -1247,23 +1221,17 @@ export function ProfileSettings({
                    <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Terms Matrix Editor</DialogTitle>
                 </div>
              </div>
-             <Button variant="ghost" size="icon" onClick={() => setIsTemplateModalOpen(false)} className="text-white hover:text-red-400"><X className="h-6 w-6" /></Button>
+             <button onClick={() => setIsTemplateModalOpen(false)} className="text-white hover:text-red-400"><X className="h-6 w-6" /></button>
           </DialogHeader>
           <ScrollArea className="flex-1 p-10">
              <div className="max-w-3xl mx-auto space-y-10">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                   <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase text-slate-400">Template Name *</Label>
-                      <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingTemplate?.name || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, name: e.target.value }))} />
-                   </div>
-                   <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase text-slate-400">Unique Code</Label>
-                      <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold font-code uppercase" value={editingTemplate?.code || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, code: e.target.value }))} />
-                   </div>
+                <div className="space-y-2">
+                   <Label className="text-[10px] font-bold uppercase text-slate-400">Template Name *</Label>
+                   <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingTemplate?.name || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, name: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
                    <Label className="text-[10px] font-bold uppercase text-slate-400">Content *</Label>
-                   <Textarea className="min-h-[300px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none" value={editingTemplate?.content || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))} />
+                   <Textarea className="h-[400px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none p-6" value={editingTemplate?.content || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))} />
                 </div>
              </div>
           </ScrollArea>

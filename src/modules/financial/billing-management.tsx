@@ -55,6 +55,7 @@ import {
   Settings2,
   RefreshCw,
   Maximize2,
+  Maximize,
   Send,
   User,
   History,
@@ -67,7 +68,12 @@ import {
   Lock,
   History as RevisionIcon,
   Loader2,
-  FileDown
+  FileDown,
+  AlignLeft,
+  AlignCenter,
+  Type,
+  Columns,
+  QrCode
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -116,8 +122,6 @@ const DOCUMENT_TYPES = [
   { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
 ];
 
-const IMAGE_SIZE_LIMIT = 200000;
-
 const DEFAULT_NUMBER_SERIES: NumberSeries = {
   prefix: '',
   startingNumber: 1,
@@ -137,8 +141,8 @@ function numberToWords(num: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
     if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
+    if (n < 100000) convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
+    if (n < 10000000) convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
     return convert(Math.floor(num)) + " RUPEES ONLY";
   }
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
@@ -288,7 +292,7 @@ export function BillingManagement({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         number: generatedNumber, status: 'Draft', 
         items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
-        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '',
+        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', termsTemplateId: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0, shippingSameAsBilling: true,
         revisionNumber: '00', parentNumber: '', dueDate: '',
@@ -635,6 +639,13 @@ export function BillingManagement({
       setFormData({ ...formData, items: [...(formData.items || []), newItem] });
     };
 
+    const handleRemoveItem = (idx: number) => {
+      if (window.confirm("Are you sure you want to remove this item from the quotation?")) {
+        const newItems = (formData.items || []).filter((_, i) => i !== idx);
+        setFormData({ ...formData, items: newItems });
+      }
+    };
+
     const handleImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) {
@@ -880,7 +891,8 @@ export function BillingManagement({
                     <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
                     <th className="py-3 px-4 w-24 text-center border-r dark:border-border">DISCOUNT (%)</th>
                     <th className="py-3 px-4 w-32 text-center border-r dark:border-border">TAX (IGST)</th>
-                    <th className="py-3 px-4 w-32 text-right">TOTAL</th>
+                    <th className="py-3 px-4 w-32 text-right border-r dark:border-border">TOTAL</th>
+                    <th className="py-3 px-4 w-16 text-center no-print">ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -957,7 +969,15 @@ export function BillingManagement({
                          </Select>
                       </td>
                       
-                      <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6">₹ {item.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6 border-r dark:border-border">₹ {item.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      
+                      <td className="p-4 text-center no-print">
+                         {!readOnly && (
+                           <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500 transition-all" onClick={() => handleRemoveItem(idx)}>
+                              <Trash2 className="h-4 w-4" />
+                           </Button>
+                         )}
+                      </td>
                     </tr>
                   ))}
                   <tr className="bg-[#FFFDE7] dark:bg-slate-800/80 border-t-2 border-[#001F3D] dark:border-primary font-black text-[10px] uppercase text-[#001F3D] dark:text-primary">
@@ -966,7 +986,8 @@ export function BillingManagement({
                     <td className="border-r dark:border-border"></td>
                     <td className="border-r dark:border-border"></td>
                     <td className="text-center border-r dark:border-border">---</td>
-                    <td className="text-right px-6">₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                    <td className="text-right px-6 border-r dark:border-border">₹ {totalQuotationVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                    <td className="no-print"></td>
                   </tr>
                 </tbody>
               </table>

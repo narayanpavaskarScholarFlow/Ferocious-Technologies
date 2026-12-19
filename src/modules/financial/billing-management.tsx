@@ -436,12 +436,12 @@ const FullPageEditor = ({
                 <div className="space-y-2">
                   <Label className="text-[10px] font-black uppercase text-slate-400">Status</Label>
                   <Select disabled={readOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
-                    <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-sm", val === 'REVISION CHANGE' && 'bg-amber-50 text-amber-700 border-amber-200')}>
+                    <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-sm", formData.status === 'REVISION CHANGE' && 'bg-amber-50 text-amber-700 border-amber-200')}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                        <SelectItem value="Draft">Draft</SelectItem>
-                       {!isNew && <SelectItem value="REVISION CHANGE" className="text-amber-600 font-bold">REVISION CHANGE</SelectItem>}
+                       {formData.number && (formData.revisionNumber || formData.parentNumber) && <SelectItem value="REVISION CHANGE" className="text-amber-600 font-bold">REVISION CHANGE</SelectItem>}
                        <SelectItem value="Pending Approval">Pending Approval</SelectItem>
                        <SelectItem value="Completed" disabled={!canApprove}>Completed</SelectItem>
                     </SelectContent>

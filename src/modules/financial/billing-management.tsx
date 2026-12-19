@@ -163,7 +163,9 @@ const FullPageEditor = ({
   uiSettings,
   activeTab,
   canApprove,
-  printRef
+  printRef,
+  setIsHistoryOpen,
+  setHistoryBaseNumber
 }: {
   formData: Partial<BillingRecord>;
   setFormData: (d: any) => void;
@@ -177,8 +179,14 @@ const FullPageEditor = ({
   activeTab: string;
   canApprove: boolean;
   printRef: React.RefObject<HTMLDivElement | null>;
+  setIsHistoryOpen: (b: boolean) => void;
+  setHistoryBaseNumber: (n: string) => void;
 }) => {
   const { toast } = useToast();
+
+  const isRevisionMode = useMemo(() => {
+    return (formData.revisionNumber && parseInt(formData.revisionNumber) > 0) || formData.status === 'REVISION CHANGE';
+  }, [formData.revisionNumber, formData.status]);
 
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
@@ -206,7 +214,7 @@ const FullPageEditor = ({
   const calculateLineTotal = (item: Partial<BillingLineItem>) => {
     const qty = item.qty || 0;
     const price = item.price || 0;
-    const disc = item.discount || 0;
+    const disc = isRevisionMode ? (item.discount || 0) : 0;
     const gross = qty * price;
     const discountAmt = item.discountType === 'percentage' ? (gross * disc / 100) : disc;
     return gross - discountAmt;
@@ -274,10 +282,6 @@ const FullPageEditor = ({
     }
   };
 
-  const isRevision = useMemo(() => {
-    return formData.revisionNumber && parseInt(formData.revisionNumber) > 0;
-  }, [formData.revisionNumber]);
-
   const logo = formData.companyLogo || uiSettings.brandLogo;
   const cName = formData.companyName || uiSettings.erpCompanyName;
   const tagline = formData.companyTagline || uiSettings.erpTagline;
@@ -296,10 +300,20 @@ const FullPageEditor = ({
         <div className="flex items-center gap-4">
           <div className="flex flex-col">
             <span className="text-[10px] font-black uppercase tracking-widest text-primary">
-              {formData.parentNumber ? `Revision ${formData.revisionNumber}` : 'Original Protocol R00'}
+              {formData.revisionNumber && parseInt(formData.revisionNumber) > 0 ? `REVISION R${formData.revisionNumber}` : 'ORIGINAL PROTOCOL R00'}
             </span>
             <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} Editor</h2>
           </div>
+          {(formData.parentNumber || (formData.revisionNumber && parseInt(formData.revisionNumber) > 0)) && (
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="h-8 bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-lg text-[9px] font-bold uppercase tracking-widest gap-2"
+              onClick={() => { setHistoryBaseNumber(formData.parentNumber || formData.number!); setIsHistoryOpen(true); }}
+            >
+              <RevisionIcon className="h-3 w-3" /> Protocol History
+            </Button>
+          )}
         </div>
         <div className="flex gap-3">
            <Button disabled={isGeneratingPDF} className="bg-[#00E5A8] hover:bg-emerald-600 text-[#001F3D] h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={handleExportPDF}>
@@ -422,9 +436,12 @@ const FullPageEditor = ({
                 <div className="space-y-2">
                   <Label className="text-[10px] font-black uppercase text-slate-400">Status</Label>
                   <Select disabled={readOnly} value={formData.status} onValueChange={(val)=>setFormData({...formData, status: val})}>
-                    <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className={cn("h-10 border-none rounded-xl text-[10px] font-black uppercase shadow-sm", val === 'REVISION CHANGE' && 'bg-amber-50 text-amber-700 border-amber-200')}>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                        <SelectItem value="Draft">Draft</SelectItem>
+                       {!isNew && <SelectItem value="REVISION CHANGE" className="text-amber-600 font-bold">REVISION CHANGE</SelectItem>}
                        <SelectItem value="Pending Approval">Pending Approval</SelectItem>
                        <SelectItem value="Completed" disabled={!canApprove}>Completed</SelectItem>
                     </SelectContent>
@@ -451,7 +468,7 @@ const FullPageEditor = ({
                   <th className="py-3 px-4 w-32 border-r dark:border-border">HSN/SAC</th>
                   <th className="py-3 px-4 w-24 text-center border-r dark:border-border">QTY.</th>
                   <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
-                  {isRevision && <th className="py-3 px-4 w-24 text-center border-r dark:border-border">DISCOUNT (%)</th>}
+                  {isRevisionMode && <th className="py-3 px-4 w-24 text-center border-r dark:border-border">DISC %</th>}
                   <th className="py-3 px-4 w-32 text-center border-r dark:border-border">TAX (IGST)</th>
                   <th className="py-3 px-4 w-32 text-right border-r dark:border-border">TOTAL</th>
                   <th className="py-3 px-4 w-16 text-center no-print">ACTIONS</th>
@@ -507,7 +524,7 @@ const FullPageEditor = ({
                     <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black shadow-inner" value={item.qty} onChange={(e) => handleUpdateItem(idx, { qty: Number(e.target.value) })} /></td>
                     <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black shadow-inner" value={item.price} onChange={(e) => handleUpdateItem(idx, { price: Number(e.target.value) })} /></td>
                     
-                    {isRevision && (
+                    {isRevisionMode && (
                       <td className="p-4 border-r dark:border-border">
                         <Input readOnly={readOnly} type="number" className="h-10 bg-emerald-50 border-none rounded-lg text-center text-[11px] font-black shadow-inner text-emerald-700" value={item.discount} onChange={(e) => handleUpdateItem(idx, { discount: Number(e.target.value) })} />
                       </td>
@@ -708,7 +725,7 @@ const FullPageEditor = ({
                  <div className="text-[9px] font-bold text-slate-400 uppercase space-y-1">
                     <p>Issue Date: <span className="text-slate-900 font-code">{formData.date}</span></p>
                     <p>Validity Node: <span className="text-slate-900 font-code">{formData.dueDate || '---'}</span></p>
-                    {isRevision && <p>Revision Node: <span className="text-primary font-code">R{formData.revisionNumber}</span></p>}
+                    {isRevisionMode && <p>Revision Node: <span className="text-primary font-code">R{formData.revisionNumber}</span></p>}
                  </div>
               </div>
            </header>
@@ -742,7 +759,7 @@ const FullPageEditor = ({
                        <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
                        <th className="p-2 border-r border-white/10 text-center w-[12mm]">UOM</th>
                        <th className="p-2 border-r border-white/10 text-right w-[25mm]">RATE (₹)</th>
-                       {isRevision && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISC%</th>}
+                       {isRevisionMode && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISC%</th>}
                        <th className="p-2 border-r border-white/10 text-center w-[15mm]">GST%</th>
                        <th className="p-2 text-right w-[30mm]">TOTAL (₹)</th>
                     </tr>
@@ -764,7 +781,7 @@ const FullPageEditor = ({
                           <td className="p-2 border-r border-slate-200 text-center text-[10px] font-black">{item.qty}</td>
                           <td className="p-2 border-r border-slate-200 text-center text-[9px] font-bold text-slate-400 uppercase">{item.unit}</td>
                           <td className="p-2 border-r border-slate-200 text-right text-[10px] font-bold">{item.price?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                          {isRevision && <td className="p-2 border-r border-slate-200 text-center text-[9px] font-black text-emerald-600">{item.discount}%</td>}
+                          {isRevisionMode && <td className="p-2 border-r border-slate-200 text-center text-[9px] font-black text-emerald-600">{item.discount}%</td>}
                           <td className="p-2 border-r border-slate-200 text-center text-[9px] font-bold text-slate-500">{item.gstRate}%</td>
                           <td className="p-2 text-right text-[10px] font-black text-[#001F3D]">{item.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                        </tr>
@@ -899,9 +916,20 @@ export function BillingManagement({
   }, [records, uiSettings.monthlyBillingTargets]);
 
   const filteredRecords = useMemo(() => {
-    return records.filter(r => {
-      const isTab = r.type === activeTab;
-      if (!isTab) return false;
+    const tabRecords = records.filter(r => r.type === activeTab);
+    
+    // Group by base number and find latest revision
+    const latestRevs: Record<string, BillingRecord> = {};
+    tabRecords.forEach(r => {
+      const baseNumber = r.parentNumber || r.number;
+      const currentRev = parseInt(r.revisionNumber || '0');
+      
+      if (!latestRevs[baseNumber] || parseInt(latestRevs[baseNumber].revisionNumber || '0') < currentRev) {
+        latestRevs[baseNumber] = r;
+      }
+    });
+
+    return Object.values(latestRevs).filter(r => {
       const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                            (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
       return matchesSearch;
@@ -986,33 +1014,50 @@ export function BillingManagement({
     setIsRecordFormOpen(true);
   };
 
-  const handleCreateRevision = async (source: BillingRecord) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Lock" }); return; }
-    try {
-      await runTransaction(db, async (transaction) => {
-        const baseNumber = source.parentNumber || source.number;
-        const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
-        const snapshots = await getDocs(q);
-        let maxRev = parseInt(source.revisionNumber || '0');
-        snapshots.forEach(doc => { const revNum = parseInt(doc.data().revisionNumber || '0'); if (revNum > maxRev) maxRev = revNum; });
-        const nextRev = (maxRev + 1).toString().padStart(2, '0');
-        const newNumber = `${baseNumber}/R${nextRev}`;
-        const newId = `REC-REV-${Date.now()}`;
-        const newRecord: BillingRecord = { ...source, id: newId, number: newNumber, revisionNumber: nextRev, parentNumber: baseNumber, status: 'Draft', date: new Date().toISOString().split('T')[0], previousGrandTotal: source.amount, revisionReason: 'Commercial Negotiation' };
-        transaction.set(doc(db, 'billing', newId), newRecord);
-      });
-      toast({ title: "Revision Created" });
-    } catch (error) { toast({ variant: "destructive", title: "Revision Fault" }); }
-  };
-
-  const handleSave = () => {
+  const handleSave = async () => {
     if (readOnly) return;
-    if (!formData.customerId || !formData.number) { toast({ variant: "destructive", title: "Missing ID" }); return; }
+    if (!formData.customerId || !formData.number) { toast({ variant: "destructive", title: "Protocol Refused" }); return; }
+    
     const totalAdd = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
     const finalData = { ...formData, additionalCharges: totalAdd };
-    onSaveRecord(finalData as BillingRecord);
-    toast({ title: "Ledger Sync'd" });
-    setIsRecordFormOpen(false);
+
+    if (finalData.status === 'REVISION CHANGE') {
+      if (!isOnline) { toast({ variant: "destructive", title: "Offline Matrix Locked" }); return; }
+      try {
+        await runTransaction(db, async (transaction) => {
+          const baseNumber = finalData.parentNumber || finalData.number!;
+          const q = query(collection(db, 'billing'), where('parentNumber', '==', baseNumber));
+          const snapshots = await getDocs(q);
+          let maxRev = parseInt(finalData.revisionNumber || '0');
+          snapshots.forEach(doc => { const revNum = parseInt(doc.data().revisionNumber || '0'); if (revNum > maxRev) maxRev = revNum; });
+          
+          const nextRev = (maxRev + 1).toString().padStart(2, '0');
+          const newNumber = `${baseNumber}/R${nextRev}`;
+          const newId = `REC-REV-${Date.now()}`;
+          
+          const newRecord: BillingRecord = {
+            ...finalData,
+            id: newId,
+            number: newNumber,
+            revisionNumber: nextRev,
+            parentNumber: baseNumber,
+            status: 'REVISION CHANGE',
+            date: new Date().toISOString().split('T')[0],
+            previousGrandTotal: finalData.amount,
+            updatedAt: new Date().toISOString()
+          };
+          transaction.set(doc(db, 'billing', newId), newRecord);
+        });
+        toast({ title: "Revision Protocol Committed" });
+        setIsRecordFormOpen(false);
+      } catch (error) {
+        toast({ variant: "destructive", title: "Revision Matrix Collision" });
+      }
+    } else {
+      onSaveRecord(finalData as BillingRecord);
+      toast({ title: "Ledger Synchronized" });
+      setIsRecordFormOpen(false);
+    }
   };
 
   const handleExportPDF = async () => {
@@ -1056,61 +1101,56 @@ export function BillingManagement({
           activeTab={activeTab}
           canApprove={canApprove}
           printRef={printRef}
+          setIsHistoryOpen={setIsHistoryOpen}
+          setHistoryBaseNumber={setHistoryBaseNumber}
         />
       ) : (
         <div className="space-y-8">
-          {activeTab === 'dashboard' ? <AnalyticsView biMetrics={biMetrics} /> : (
-            <div className="space-y-8">
-              <div className="flex justify-between items-end gap-4">
-                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
-                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
-                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
-                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status !== 'Paid' && r.status !== 'Completed').length}</p></Card>
-                    <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Completed').length}</p></Card>
-                 </div>
-                 {!readOnly && (
-                   <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" onClick={() => handleOpenForm(activeTab)}>
-                      <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
-                   </Button>
-                 )}
+          <div className="flex justify-between items-end gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{filteredRecords.length}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {filteredRecords.reduce((acc, r) => acc + (r.amount || 0), 0).toLocaleString()}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{filteredRecords.filter(r => r.status !== 'Paid' && r.status !== 'Completed').length}</p></Card>
+                <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{filteredRecords.filter(r => r.status === 'Paid' || r.status === 'Completed').length}</p></Card>
               </div>
+              {!readOnly && (
+                <Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" onClick={() => handleOpenForm(activeTab)}>
+                  <Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}
+                </Button>
+              )}
+          </div>
 
-              <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-2xl flex gap-4">
-                 <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH NUMBER OR CUSTOMER..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-[10px] font-black uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
-              </Card>
+          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-2xl flex gap-4">
+              <div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH NUMBER OR CUSTOMER..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-[10px] font-black uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+          </Card>
 
-              <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-2xl">
-                <Table>
-                  <TableHeader className="bg-slate-50 dark:bg-slate-900">
-                    <TableRow className="hover:bg-transparent"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase">Action</TableHead></TableRow>
-                  </TableHeader>
-                  <TableBody>{filteredRecords.map(r => (
-                    <TableRow key={r.id} className="h-20 border-b border-slate-50 dark:border-border hover:bg-slate-50/30 transition-all group">
-                      <TableCell className="px-8"><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code">{r.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{r.date}</span></div></TableCell>
-                      <TableCell><span className="text-sm font-black text-[#001F3D] dark:text-white uppercase tracking-tight">{r.customerName}</span></TableCell>
-                      <TableCell className="text-right font-display font-black text-sm px-6">₹ {r.amount?.toLocaleString()}</TableCell>
-                      <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-4 py-1.5 rounded-full border-slate-100">{r.status}</Badge></TableCell>
-                      <TableCell className="text-right px-8">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                             <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem>
-                             {r.type === 'quotation' && (
-                               <>
-                                 <DropdownMenuItem onClick={() => handleCreateRevision(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><RefreshCw className="h-4 w-4" /> Create Revision</DropdownMenuItem>
-                                 <DropdownMenuItem onClick={() => { setHistoryBaseNumber(r.parentNumber || r.number); setIsHistoryOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><RevisionIcon className="h-4 w-4" /> Revision History</DropdownMenuItem>
-                               </>
-                             )}
-                             <DropdownMenuItem onClick={() => onDeleteRecord(r.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}</TableBody>
-                </Table>
-              </Card>
-            </div>
-          )}
+          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-2xl">
+            <Table>
+              <TableHeader className="bg-slate-50 dark:bg-slate-900">
+                <TableRow className="hover:bg-transparent"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase">Action</TableHead></TableRow>
+              </TableHeader>
+              <TableBody>{filteredRecords.map(r => (
+                <TableRow key={r.id} className="h-20 border-b border-slate-50 dark:border-border hover:bg-slate-50/30 transition-all group">
+                  <TableCell className="px-8"><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code">{r.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{r.date}</span></div></TableCell>
+                  <TableCell><span className="text-sm font-black text-[#001F3D] dark:text-white uppercase tracking-tight">{r.customerName}</span></TableCell>
+                  <TableCell className="text-right font-display font-black text-sm px-6">₹ {r.amount?.toLocaleString()}</TableCell>
+                  <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-4 py-1.5 rounded-full border-slate-100">{r.status}</Badge></TableCell>
+                  <TableCell className="text-right px-8">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                          <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem>
+                          {r.type === 'quotation' && (
+                            <DropdownMenuItem onClick={() => { setHistoryBaseNumber(r.parentNumber || r.number); setIsHistoryOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><RevisionIcon className="h-4 w-4" /> Protocol History</DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onClick={() => onDeleteRecord(r.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          </Card>
         </div>
       )}
       <RevisionHistoryDialog 
@@ -1145,7 +1185,7 @@ const RevisionHistoryDialog = ({
 
   return (
     <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-4xl bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
+      <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden">
         <DialogHeader className="p-8 bg-slate-900 text-white shrink-0">
            <div className="flex items-center gap-4">
               <RevisionIcon className="h-8 w-8 text-primary" />
@@ -1187,47 +1227,3 @@ const RevisionHistoryDialog = ({
     </Dialog>
   );
 };
-
-const AnalyticsView = ({ biMetrics }: { biMetrics: any }) => (
-  <div className="space-y-8 animate-in fade-in duration-500">
-    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-[2rem] flex flex-col justify-between relative overflow-hidden group">
-        <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '40px 40px' }} />
-        <div>
-          <p className="text-[9px] font-black text-white/40 uppercase tracking-[0.4em] mb-3">Global Health Node</p>
-          <h3 className="text-3xl font-display font-black uppercase tracking-tight">Institutional Yield</h3>
-        </div>
-        <div className="flex items-center gap-6 mt-10">
-          <div className="relative h-24 w-24 flex items-center justify-center">
-            <svg className="w-full h-full transform -rotate-90">
-              <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.05)" strokeWidth="8" fill="transparent" />
-              <circle cx="48" cy="48" r="40" stroke="#00E5A8" strokeWidth="8" fill="transparent" strokeDasharray="251.2" strokeDashoffset={251.2 - (251.2 * biMetrics.healthScore / 100)} strokeLinecap="round" />
-            </svg>
-            <span className="absolute text-2xl font-display font-black">{biMetrics.healthScore}%</span>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-[#00E5A8]" /><span className="text-[10px] font-bold text-white/60">Performance</span></div>
-            <div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-blue-400" /><span className="text-[10px] font-bold text-white/60">Reliability</span></div>
-          </div>
-        </div>
-      </Card>
-      
-      <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
-         {[
-           { label: 'MTD Billing', val: `₹ ${(biMetrics.actualBillingAchieved / 100000).toFixed(1)}L`, percent: biMetrics.achievementPercent, color: 'text-emerald-500' },
-           { label: 'Collection Rate', val: `₹ ${(biMetrics.collected / 100000).toFixed(1)}L`, percent: biMetrics.collectionAchievement, color: 'text-blue-500' },
-           { label: 'Target Deficit', val: `₹ ${((biMetrics.monthlyBillingTarget - biMetrics.actualBillingAchieved) / 100000).toFixed(1)}L`, percent: 100 - biMetrics.achievementPercent, color: 'text-orange-500' },
-         ].map(item => (
-           <Card key={item.label} className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-2xl flex flex-col justify-between group hover:border-primary/20 transition-all">
-              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{item.label}</p>
-              <p className={cn("text-2xl font-display font-black mt-1", item.color)}>{item.val}</p>
-              <div className="mt-4 space-y-1.5">
-                 <div className="flex justify-between items-center text-[7px] font-black uppercase"><span className="text-slate-400">Achievement</span><span className="text-slate-600">{Math.round(item.percent)}%</span></div>
-                 <div className="h-1 bg-slate-50 dark:bg-slate-800 rounded-full overflow-hidden"><div className={cn("h-full", item.color.replace('text-', 'bg-'))} style={{ width: `${Math.min(item.percent, 100)}%` }} /></div>
-              </div>
-           </Card>
-         ))}
-      </div>
-    </div>
-  </div>
-);

@@ -73,7 +73,8 @@ import {
   AlignCenter,
   Type,
   Columns,
-  QrCode
+  QrCode,
+  Eye
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, InventoryItem, ViewType, NumberSeries, ProductMaster, JobWork, BillingTemplate, AdditionalCharge } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -929,7 +930,6 @@ export function BillingManagement({
         ...record, 
         additionalChargesList: record.additionalChargesList || [],
         shippingSameAsBilling: record.shippingSameAsBilling ?? (record.shipTo === record.address),
-        // Ensure latest signatory/branding info is merged for Drafts/Pending if missing with empty string fallbacks for Firestore compliance
         signatoryName: record.signatoryName || uiSettings.signatoryName || '',
         signatoryDesignation: record.signatoryDesignation || uiSettings.signatoryDesignation || '',
         signatorySignature: record.signatorySignature || (uiSettings.autoApplySignature ? (uiSettings.signatorySignature || '') : ''),
@@ -1021,11 +1021,8 @@ export function BillingManagement({
   const handleSave = () => {
     if (readOnly) return;
     if (!formData.customerId || !formData.number) { toast({ variant: "destructive", title: "Missing ID" }); return; }
-    
-    // Sync single additionalCharges field with the sum of list for backward compatibility in analytics
     const totalAdd = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
     const finalData = { ...formData, additionalCharges: totalAdd };
-    
     onSaveRecord(finalData as BillingRecord);
     toast({ title: "Ledger Sync'd" });
     setIsRecordFormOpen(false);

@@ -1128,10 +1128,10 @@ export function BillingManagement({
                 </div>
               </div>
             </div>
-            <div className="text-right space-y-6 shrink-0">
-              <div className="space-y-1">
-                <h2 className="text-3xl font-black uppercase text-[#001F3D] tracking-tight">{formData.type?.replace('_', ' ').toUpperCase()}</h2>
-                <p className="text-sm font-bold text-primary font-code uppercase">#{formData.number?.split(' (PRO')[0]}</p>
+            <div className="text-right space-y-5 shrink-0">
+              <div className="space-y-0.5 bg-transparent">
+                <h2 className="text-3xl font-black uppercase text-[#001F3D] tracking-tight leading-none">{formData.type?.replace('_', ' ').toUpperCase()}</h2>
+                <p className="text-sm font-bold text-primary font-code uppercase mt-1">#{formData.number?.split(' (PRO')[0]}</p>
               </div>
               <div className="space-y-1 text-[9px] font-bold uppercase text-slate-400">
                 <p>ISSUE DATE: <span className="text-slate-900 font-code">{formData.date}</span></p>

@@ -986,47 +986,32 @@ export function BillingManagement({
     
     try {
       // --- INSTITUTIONAL IDENTITY RESOLUTION HUB ---
-      // Resolve the current identity from the active Firebase session and identity ledger
       const currentIdentity = users.find(u => u.id === user.uid) || users.find(u => u.id === currentUser);
-      
       let isVerified = false;
 
-      // Identify if the active node possesses administrative authority
       const isNodeAdmin = isMasterAdmin || 
                           currentUser === 'admin-master-node' || 
                           currentIdentity?.role === 'Master Admin' ||
                           currentIdentity?.role === 'Super Master Admin';
 
       if (isNodeAdmin) {
-        // Administrative Protocol: Validate against institutional key OR specific ledger password
         isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
       } else if (currentIdentity) {
-        // Standard Personnel Protocol: Validate against ledger-recorded security key
         isVerified = passwordAttempt === (currentIdentity.password || 'user123');
       }
 
-      if (!isVerified) {
-        throw new Error("Identity security key mismatch.");
-      }
+      if (!isVerified) throw new Error("Identity security key mismatch.");
 
-      // Authorization Node Verification
       const deletePerm = permissions['billing-delete'] || permissions['billing'] || 'none';
-      if (deletePerm !== 'full' && !isNodeAdmin) {
-        throw new Error("Authorization level [FULL] required for deletion node.");
-      }
+      if (deletePerm !== 'full' && !isNodeAdmin) throw new Error("Authorization level [FULL] required.");
       
       setDeleteStep(3);
     } catch (error: any) {
       console.error('Delete Auth Protocol Failure:', error?.message || error?.code || error);
-      toast({ 
-        variant: "destructive", 
-        title: "Authentication Failed", 
-        description: error.message || "Unable to verify your credentials." 
-      });
+      toast({ variant: "destructive", title: "Authentication Failed", description: error.message || "Unable to verify credentials." });
     } finally {
       setIsVerifyingPassword(false);
       setPasswordAttempt('');
-      setShowDeletePassword(false);
     }
   };
 
@@ -1070,7 +1055,17 @@ export function BillingManagement({
                     <TableCell className="text-right font-display font-black text-sm px-6">₹ {r.amount?.toLocaleString()}</TableCell>
                     <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-4 py-1.5 rounded-full border-slate-100">{r.status}</Badge></TableCell>
                     <TableCell className="text-right px-8">
-                      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100"><DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenForm(r.type, r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem><DropdownMenuItem onSelect={(e) => { e.preventDefault(); executePDFExport(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem><DropdownMenuItem onSelect={(e) => { e.preventDefault(); executePrint(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={(e) => { e.preventDefault(); setRecordToDelete(r); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+                      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenForm(r.type, r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); executePDFExport(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); executePrint(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={(e) => { 
+                          e.preventDefault(); 
+                          setRecordToDelete(r); 
+                          setTimeout(() => setIsDeleteModalOpen(true), 100); 
+                        }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
+                      </DropdownMenuContent></DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}</TableBody>
@@ -1081,7 +1076,13 @@ export function BillingManagement({
       )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
       
-      <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); } }}>
+      <Dialog open={isDeleteModalOpen} onOpenChange={open => { 
+        if (!open) { 
+          setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); 
+          document.body.style.pointerEvents = 'auto'; 
+          document.body.style.overflow = 'auto';
+        } 
+      }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
            <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
               {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
@@ -1099,42 +1100,26 @@ export function BillingManagement({
                         <p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p>
                       </div>
                       <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span>
-                          <p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p>
-                        </div>
-                        <div>
-                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span>
-                          <p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p>
-                        </div>
+                        <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p></div>
+                        <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span><p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p></div>
                       </div>
                    </div>
                    <div className="space-y-4">
                       <Label className="text-[10px] font-black uppercase text-slate-500 ml-1">ENTER YOUR LOGIN PASSWORD</Label>
                       <div className="relative">
-                        <Input 
-                          type={showDeletePassword ? "text" : "password"} 
-                          className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" 
-                          placeholder="••••••••" 
-                          value={passwordAttempt} 
-                          onChange={e => setPasswordAttempt(e.target.value)} 
-                        />
-                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">
-                          {showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
+                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                       </div>
                    </div>
                    <div className="flex gap-4">
                       <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button>
-                      <Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>
-                        {isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}
-                      </Button>
+                      <Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}</Button>
                    </div>
                 </div>
               )}
               {deleteStep === 3 && recordToDelete && (
                 <div className="space-y-8 text-center animate-in zoom-in-95 duration-500">
-                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Are you sure you want to delete <br/> {recordToDelete.number}?</p>
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of <br/> {recordToDelete.number}?</p>
                    <div className="flex gap-4">
                       <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button>
                       <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
@@ -1152,7 +1137,7 @@ export function BillingManagement({
             <div className="flex gap-6 items-start">
               {(formData.companyLogo || uiSettings.brandLogo) && (
                 <div className="w-24 h-24 flex items-center justify-center bg-white p-2 border">
-                  <img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Branding Logo" />
+                  <img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" />
                 </div>
               )}
               <div className="space-y-1">
@@ -1221,7 +1206,6 @@ export function BillingManagement({
           </div>
 
           <div className="grid grid-cols-12 gap-8 relative z-10 pt-6 flex-1 items-start">
-            {/* TWO-COLUMN FOOTER GRID: QR-39 Implementation */}
             <div className="col-span-7 space-y-6">
               <div className="border border-slate-200 p-4 rounded-none space-y-2 min-h-[80px]">
                 <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-3 mb-4">COMMERCIAL TERMS</h4>
@@ -1238,7 +1222,6 @@ export function BillingManagement({
             </div>
             
             <div className="col-span-5 space-y-10">
-              {/* REPOSITIONED BILLING DETAILS: QR-39 Implementation */}
               <div className="border border-slate-200 overflow-hidden flex flex-col">
                 <div className="bg-slate-50/50 p-4 border-b border-slate-200"><h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
                 <div className="p-4 space-y-3">
@@ -1246,7 +1229,6 @@ export function BillingManagement({
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Taxable Value</span><span className="text-slate-700">₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>GST Matrix</span><span className="text-slate-700">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   
-                  {/* ADDITIONAL CHARGES: QR-36 Implementation */}
                   {(formData.additionalChargesList || []).length > 0 && (
                     <div className="pt-3 border-t border-slate-100 space-y-2">
                       {(formData.additionalChargesList || []).map((charge, idx) => (
@@ -1262,7 +1244,6 @@ export function BillingManagement({
                 <div className="p-4 space-y-2"><p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em]">TRANSCRIPTION PROTOCOL</p><p className="text-[9pt] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(grandTotal)}</p></div>
               </div>
 
-              {/* AUTHORIZED SIGNATORY: QR-33 Implementation */}
               <div className="flex flex-col items-center gap-4">
                 {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
                     <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply mb-2" alt="Seal" />

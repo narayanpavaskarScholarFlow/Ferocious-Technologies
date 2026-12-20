@@ -504,7 +504,7 @@ const FullPageEditor = ({
                    <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase">
                       <SelectValue />
                    </SelectTrigger>
-                   <SelectContent className="rounded-xl">
+                   <SelectContent className="rounded-xl shadow-2xl border-slate-100">
                       {STATUS_OPTIONS.map(opt => <SelectItem key={opt.label} value={opt.label} className="text-[10px] font-bold uppercase py-2">{opt.label}</SelectItem>)}
                    </SelectContent>
                 </Select>
@@ -580,7 +580,7 @@ const FullPageEditor = ({
                     <td className="p-4 border-r dark:border-border">
                        <Select disabled={readOnly} value={item.gstRate.toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}>
                           <SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger>
-                          <SelectContent className="rounded-xl"><SelectItem value="0" className="text-[10px] font-bold uppercase">0%</SelectItem><SelectItem value="5" className="text-[10px] font-bold uppercase">5%</SelectItem><SelectItem value="12" className="text-[10px] font-bold uppercase">12%</SelectItem><SelectItem value="18" className="text-[10px] font-bold uppercase">18%</SelectItem><SelectItem value="28" className="text-[10px] font-bold uppercase">28%</SelectItem></SelectContent>
+                          <SelectContent className="rounded-xl shadow-2xl border-slate-100"><SelectItem value="0" className="text-[10px] font-bold uppercase">0%</SelectItem><SelectItem value="5" className="text-[10px] font-bold uppercase">5%</SelectItem><SelectItem value="12" className="text-[10px] font-bold uppercase">12%</SelectItem><SelectItem value="18" className="text-[10px] font-bold uppercase">18%</SelectItem><SelectItem value="28" className="text-[10px] font-bold uppercase">28%</SelectItem></SelectContent>
                        </Select>
                     </td>
                     {showDiscount && (
@@ -797,30 +797,16 @@ export function BillingManagement({
 }: BillingManagementProps) {
   const {firestore: db, isOnline, user} = useFirebase();
   const {toast} = useToast();
-  const [activeTab, setActiveTab] = useState(initialTab);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const printRef = useRef<HTMLDivElement>(null);
 
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
-
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [deleteStep, setDeleteStep] = useState(1);
-  const [passwordAttempt, setPasswordAttempt] = useState('');
-  const [showDeletePassword, setShowDeletePassword] = useState(false);
-  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
-  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
+  // --- INSTITUTIONAL SCOPE INITIALIZATION (Hoisted Definitions) ---
+  const isMasterAdmin = useMemo(() => {
+    return currentUser === 'admin-master-node' || 
+           currentUser === 'Master Admin' || 
+           users.find(u => u.id === currentUser)?.role === 'Master Admin' ||
+           users.find(u => u.id === currentUser)?.role === 'Super Master Admin';
+  }, [currentUser, users]);
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
-
-  // 1. Hoisted High-Fidelity Data Matrix Nodes
-  const isMasterAdmin = useMemo(() => {
-    return currentUser === 'admin-master-node' || currentUser === 'Master Admin' || users.find(u => u.id === currentUser)?.role === 'Master Admin';
-  }, [currentUser, users]);
 
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
@@ -840,6 +826,24 @@ export function BillingManagement({
     total -= formData.discountTotal || 0;
     return formData.isRoundOffActive ? Math.round(total) : total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
+
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
+
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteStep, setDeleteStep] = useState(1);
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
 
   const currentTabPermission = useMemo(() => {
     const mapping: Record<string, string> = {
@@ -981,21 +985,24 @@ export function BillingManagement({
     setIsVerifyingPassword(true);
     
     try {
-      // Resolve Target Identity Node
-      const targetUser = users.find(u => u.id === currentUser);
-      let isVerified = false;
+      // --- INSTITUTIONAL IDENTITY RESOLUTION HUB ---
+      // Resolve the current identity from the active Firebase session and identity ledger
+      const currentIdentity = users.find(u => u.id === user.uid) || users.find(u => u.id === currentUser);
       
-      // Determine if the identity is a Master Admin node
-      const isAdminNode = currentUser === 'admin-master-node' || 
-                          currentUser === 'Master Admin' || 
-                          isMasterAdmin;
+      let isVerified = false;
 
-      if (isAdminNode) {
-        // Protocol: Admin nodes verify against institutional key OR ledger-recorded password
-        isVerified = passwordAttempt === 'admin123' || (targetUser && targetUser.password === passwordAttempt);
-      } else if (targetUser) {
-        // Protocol: Standard nodes verify against recorded key OR default baseline
-        isVerified = passwordAttempt === (targetUser.password || 'user123');
+      // Identify if the active node possesses administrative authority
+      const isNodeAdmin = isMasterAdmin || 
+                          currentUser === 'admin-master-node' || 
+                          currentIdentity?.role === 'Master Admin' ||
+                          currentIdentity?.role === 'Super Master Admin';
+
+      if (isNodeAdmin) {
+        // Administrative Protocol: Validate against institutional key OR specific ledger password
+        isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
+      } else if (currentIdentity) {
+        // Standard Personnel Protocol: Validate against ledger-recorded security key
+        isVerified = passwordAttempt === (currentIdentity.password || 'user123');
       }
 
       if (!isVerified) {
@@ -1004,8 +1011,8 @@ export function BillingManagement({
 
       // Authorization Node Verification
       const deletePerm = permissions['billing-delete'] || permissions['billing'] || 'none';
-      if (deletePerm !== 'full') {
-        throw new Error("Authorization Level [FULL] required for deletion node.");
+      if (deletePerm !== 'full' && !isNodeAdmin) {
+        throw new Error("Authorization level [FULL] required for deletion node.");
       }
       
       setDeleteStep(3);
@@ -1161,7 +1168,7 @@ export function BillingManagement({
             <div className="text-right space-y-6">
               <div className="space-y-1">
                 <h2 className="text-3xl font-black uppercase text-[#001F3D] tracking-tight">{formData.type?.replace('_', ' ').toUpperCase()}</h2>
-                <p className="text-sm font-bold text-primary font-code uppercase">#{formData.number}</p>
+                <p className="text-sm font-bold text-primary font-code uppercase">#{formData.number?.split(' (PRO')[0]}</p>
               </div>
               <p className="text-[10px] font-bold text-slate-400 uppercase">ISSUE DATE: <span className="text-slate-900 font-code">{formData.date}</span></p>
             </div>
@@ -1214,6 +1221,7 @@ export function BillingManagement({
           </div>
 
           <div className="grid grid-cols-12 gap-8 relative z-10 pt-6 flex-1 items-start">
+            {/* TWO-COLUMN FOOTER GRID: QR-39 Implementation */}
             <div className="col-span-7 space-y-6">
               <div className="border border-slate-200 p-4 rounded-none space-y-2 min-h-[80px]">
                 <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-3 mb-4">COMMERCIAL TERMS</h4>
@@ -1228,13 +1236,17 @@ export function BillingManagement({
                 </div>
               </div>
             </div>
+            
             <div className="col-span-5 space-y-10">
+              {/* REPOSITIONED BILLING DETAILS: QR-39 Implementation */}
               <div className="border border-slate-200 overflow-hidden flex flex-col">
                 <div className="bg-slate-50/50 p-4 border-b border-slate-200"><h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
                 <div className="p-4 space-y-3">
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Sub Total (Excl. Tax)</span><span className="text-slate-700">₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Taxable Value</span><span className="text-slate-700">₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>GST Matrix</span><span className="text-slate-700">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
+                  
+                  {/* ADDITIONAL CHARGES: QR-36 Implementation */}
                   {(formData.additionalChargesList || []).length > 0 && (
                     <div className="pt-3 border-t border-slate-100 space-y-2">
                       {(formData.additionalChargesList || []).map((charge, idx) => (
@@ -1249,6 +1261,8 @@ export function BillingManagement({
                 <div className="border-y border-slate-200 p-6 flex justify-between items-center bg-[#FFFDE7]"><span className="text-[10pt] font-black uppercase text-[#001F3D] tracking-[0.2em]">GRAND TOTAL</span><span className="text-3xl font-display font-black text-[#001F3D] tracking-tighter">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                 <div className="p-4 space-y-2"><p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em]">TRANSCRIPTION PROTOCOL</p><p className="text-[9pt] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(grandTotal)}</p></div>
               </div>
+
+              {/* AUTHORIZED SIGNATORY: QR-33 Implementation */}
               <div className="flex flex-col items-center gap-4">
                 {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
                     <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply mb-2" alt="Seal" />

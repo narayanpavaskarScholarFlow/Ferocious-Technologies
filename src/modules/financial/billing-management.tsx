@@ -888,8 +888,7 @@ export function BillingManagement({
       setEditingRecordId(null);
       const fy = getFinancialYear();
       const seriesKey = `${type}_${fy}`;
-      const series = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC' };
-      const nextNum = (series.currentNumber || 0) + 1;
+      const nextNum = (uiSettings.numberSeries?.[seriesKey]?.currentNumber || 0) + 1;
       const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC' };
       const generatedNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
@@ -984,11 +983,18 @@ export function BillingManagement({
     try {
       // Resolve Target Identity Node
       const targetUser = users.find(u => u.id === currentUser);
-      
       let isVerified = false;
-      if (currentUser === 'admin-master-node' || isMasterAdmin) {
-        isVerified = passwordAttempt === 'admin123';
+      
+      // Determine if the identity is a Master Admin node
+      const isAdminNode = currentUser === 'admin-master-node' || 
+                          currentUser === 'Master Admin' || 
+                          isMasterAdmin;
+
+      if (isAdminNode) {
+        // Protocol: Admin nodes verify against institutional key OR ledger-recorded password
+        isVerified = passwordAttempt === 'admin123' || (targetUser && targetUser.password === passwordAttempt);
       } else if (targetUser) {
+        // Protocol: Standard nodes verify against recorded key OR default baseline
         isVerified = passwordAttempt === (targetUser.password || 'user123');
       }
 
@@ -1260,4 +1266,3 @@ export function BillingManagement({
     </div>
   );
 }
-

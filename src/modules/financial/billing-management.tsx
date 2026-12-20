@@ -216,7 +216,8 @@ const FullPageEditor = ({
   totalAdditionalChargesValue,
   grandTotal,
   setIsHistoryOpen,
-  setHistoryBaseNumber
+  setHistoryBaseNumber,
+  printRef
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -236,6 +237,7 @@ const FullPageEditor = ({
   grandTotal: number;
   setIsHistoryOpen: (b: boolean) => void;
   setHistoryBaseNumber: (s: string | null) => void;
+  printRef: React.RefObject<HTMLDivElement | null>;
 }) => {
   const {toast} = useToast();
 
@@ -888,7 +890,7 @@ export function BillingManagement({
       const seriesKey = `${type}_${fy}`;
       const series = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC' };
       const nextNum = (series.currentNumber || 0) + 1;
-      const generatedNumber = formatDocNumber(series.prefix, nextNum, series.length, fy);
+      const generatedNumber = formatDocNumber(series.prefix, nextNum, seriesConfig.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
       setFormData({
         id: '', type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0], number: `${generatedNumber} (PROVISIONAL)`, status: 'Draft',
@@ -979,11 +981,9 @@ export function BillingManagement({
     setIsVerifyingPassword(true);
     
     try {
-      // 1. Resolve Target Identity Node from Matrix Ledger
+      // Resolve Target Identity Node
       const targetUser = users.find(u => u.id === currentUser);
       
-      // 2. Prototype Re-authentication Protocol
-      // In the prototype's Anonymous Matrix session, we verify against the recorded identity ledger password.
       let isVerified = false;
       if (currentUser === 'admin-master-node' || isMasterAdmin) {
         isVerified = passwordAttempt === 'admin123';
@@ -995,7 +995,7 @@ export function BillingManagement({
         throw new Error("Identity security key mismatch.");
       }
 
-      // 3. Authorization Node Verification
+      // Authorization Node Verification
       const deletePerm = permissions['billing-delete'] || permissions['billing'] || 'none';
       if (deletePerm !== 'full') {
         throw new Error("Authorization Level [FULL] required for deletion node.");
@@ -1031,7 +1031,7 @@ export function BillingManagement({
         <FullPageEditor
           formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => executePDFExport(formData as BillingRecord)} handleSave={handleSave}
           customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} canApprove={isMasterAdmin || (activeTab === 'quotation' ? permissions['approve-quotation'] === 'full' : permissions['billing'] === 'full')}
-          setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal}
+          setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} printRef={printRef}
         />
       ) : (
         <div className="space-y-8">

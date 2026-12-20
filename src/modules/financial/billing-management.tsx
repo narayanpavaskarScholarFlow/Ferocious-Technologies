@@ -890,7 +890,8 @@ export function BillingManagement({
       const seriesKey = `${type}_${fy}`;
       const series = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC' };
       const nextNum = (series.currentNumber || 0) + 1;
-      const generatedNumber = formatDocNumber(series.prefix, nextNum, seriesConfig.length, fy);
+      const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC' };
+      const generatedNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
       const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
       setFormData({
         id: '', type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0], number: `${generatedNumber} (PROVISIONAL)`, status: 'Draft',
@@ -1221,7 +1222,7 @@ export function BillingManagement({
                 </div>
               </div>
             </div>
-            <div className="col-span-5">
+            <div className="col-span-5 space-y-10">
               <div className="border border-slate-200 overflow-hidden flex flex-col">
                 <div className="bg-slate-50/50 p-4 border-b border-slate-200"><h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
                 <div className="p-4 space-y-3">
@@ -1242,21 +1243,20 @@ export function BillingManagement({
                 <div className="border-y border-slate-200 p-6 flex justify-between items-center bg-[#FFFDE7]"><span className="text-[10pt] font-black uppercase text-[#001F3D] tracking-[0.2em]">GRAND TOTAL</span><span className="text-3xl font-display font-black text-[#001F3D] tracking-tighter">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                 <div className="p-4 space-y-2"><p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em]">TRANSCRIPTION PROTOCOL</p><p className="text-[9pt] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(grandTotal)}</p></div>
               </div>
-            </div>
-          </div>
-          <div className="mt-auto pt-16 flex justify-end pr-4 relative z-10">
-            <div className="w-[80mm] flex flex-col items-center gap-4">
-              {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
-                  <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply mb-2" alt="Seal" />
-                ) : (<div className="h-24 flex items-center justify-center opacity-10"><p className="text-[8px] font-black uppercase tracking-widest">AWAITING AUTHORIZATION</p></div>)}
-              <div className="w-full border-t-2 border-slate-900 pt-2 text-center">
-                <p className="text-[12px] font-black uppercase text-[#001F3D] tracking-[0.2em] leading-none">AUTHORIZED SIGNATORY</p>
-                <p className="text-[9px] font-bold text-slate-400 uppercase mt-1 tracking-widest">{formData.signatoryName || uiSettings.signatoryName}</p>
+              <div className="flex flex-col items-center gap-4">
+                {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
+                    <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply mb-2" alt="Seal" />
+                  ) : (<div className="h-24 flex items-center justify-center opacity-10"><p className="text-[8px] font-black uppercase tracking-widest">AWAITING AUTHORIZATION</p></div>)}
+                <div className="w-full border-t-2 border-slate-900 pt-2 text-center">
+                  <p className="text-[12px] font-black uppercase text-[#001F3D] tracking-[0.2em] leading-none">AUTHORIZED SIGNATORY</p>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase mt-1 tracking-widest">{formData.signatoryName || uiSettings.signatoryName}</p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+      <Toaster />
     </div>
   );
 }

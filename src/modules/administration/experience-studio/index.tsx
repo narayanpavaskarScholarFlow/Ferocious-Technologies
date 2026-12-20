@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -52,7 +53,7 @@ import {
   FileBarChart,
   PlusCircle
 } from 'lucide-react';
-import { SystemUser, ExperienceStudioConfig } from '@/lib/types';
+import { SystemUser, ExperienceStudioConfig, PrintLayout, UISettings } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -68,6 +69,9 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DocumentTemplateManager } from '@/components/document-template-manager';
+import { useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
+import { collection, doc } from 'firebase/firestore';
 
 const MODULE_NODES = [
   { id: 'customers', label: 'Customers', icon: Building2 },
@@ -90,11 +94,63 @@ const VIEWPORT_MODES = [
 ];
 
 export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | null }) {
+  const db = useFirestore();
   const { toast } = useToast();
-  const [activeStudioTab, setActiveStudioTab] = useState('layout');
+  const [activeStudioTab, setActiveStudioTab] = useState('print-designer');
   const [selectedModule, setSelectedModule] = useState('quotations');
   const [viewport, setViewport] = useState('desktop');
   const [isLocked, setIsLocked] = useState(false);
+
+  // Identity Sync
+  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
+  const { data: usersData } = useCollection<SystemUser>(usersQuery);
+  
+  const masterAdmin = useMemo(() => 
+    usersData?.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'),
+    [usersData]
+  );
+
+  const localUI = useMemo(() => 
+    masterAdmin?.uiSettings || {} as UISettings,
+    [masterAdmin]
+  );
+
+  const isSystemOwner = currentUser?.role === 'Master Admin' || currentUser?.id === 'admin-master-node';
+
+  const handleSaveLayout = (layout: PrintLayout) => {
+    if (!isSystemOwner || !masterAdmin) return;
+    const currentLayouts = localUI.allLayouts || [];
+    const existsIdx = currentLayouts.findIndex(l => l.id === layout.id);
+    let updated;
+    if (existsIdx > -1) {
+      updated = [...currentLayouts];
+      updated[existsIdx] = layout;
+    } else {
+      updated = [...currentLayouts, layout];
+    }
+    
+    setDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
+      uiSettings: { ...localUI, allLayouts: updated }
+    }, { merge: true });
+    
+    toast({ title: "Draft Matrix Synchronized" });
+  };
+
+  const handlePublishLayout = (layout: PrintLayout) => {
+    if (!isSystemOwner || !masterAdmin) return;
+    const published = { ...layout, isPublished: true, isDraft: false, version: (layout.version || 0) + 1 };
+    handleSaveLayout(published);
+    toast({ title: "Architecture Published", description: "Design protocol approved for A4 matrix production." });
+  };
+
+  const handleDeleteLayout = (id: string) => {
+    if (!isSystemOwner || !masterAdmin) return;
+    const updated = (localUI.allLayouts || []).filter(l => l.id !== id);
+    setDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
+      uiSettings: { ...localUI, allLayouts: updated }
+    }, { merge: true });
+    toast({ title: "Layout Purged", variant: "destructive" });
+  };
 
   // Mock State for Studio Controls
   const [sections, setSections] = useState([
@@ -112,8 +168,6 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     [newSections[idx], newSections[targetIdx]] = [newSections[targetIdx], newSections[idx]];
     setSections(newSections);
   };
-
-  const isSystemOwner = currentUser?.role === 'Master Admin' || currentUser?.name === 'Master Admin';
 
   return (
     <div className="flex flex-col h-[calc(100vh-120px)] bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-2xl animate-in fade-in duration-700 font-body">
@@ -193,8 +247,11 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
         <div className="flex-1 flex flex-col bg-slate-100/50 p-10 overflow-hidden">
            <Tabs value={activeStudioTab} onValueChange={setActiveStudioTab} className="flex-1 flex flex-col overflow-hidden">
               <TabsList className="bg-white p-1.5 rounded-full mb-10 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit mx-auto">
+                 <TabsTrigger value="print-designer" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                    <Printer className="h-4 w-4 mr-2" /> Print Layout Designer
+                 </TabsTrigger>
                  <TabsTrigger value="layout" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <Layout className="h-4 w-4 mr-2" /> ERP Layout Designer
+                    <Layout className="h-4 w-4 mr-2" /> Screen Layouts
                  </TabsTrigger>
                  <TabsTrigger value="field" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
                     <Type className="h-4 w-4 mr-2" /> Field Protocol
@@ -202,15 +259,21 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                  <TabsTrigger value="dashboard" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
                     <LayoutGrid className="h-4 w-4 mr-2" /> Dash Matrix
                  </TabsTrigger>
-                 <TabsTrigger value="document" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <FileSignature className="h-4 w-4 mr-2" /> Document Logic
-                 </TabsTrigger>
                  <TabsTrigger value="history" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
                     <History className="h-4 w-4 mr-2" /> Version Hub
                  </TabsTrigger>
               </TabsList>
 
               <div className="flex-1 overflow-hidden relative">
+                 <TabsContent value="print-designer" className="m-0 h-full">
+                    <DocumentTemplateManager 
+                      uiSettings={localUI}
+                      onSaveLayout={handleSaveLayout}
+                      onDeleteLayout={handleDeleteLayout}
+                      onPublishLayout={handlePublishLayout}
+                    />
+                 </TabsContent>
+
                  <TabsContent value="layout" className="m-0 h-full">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 h-full">
                        <Card className="lg:col-span-8 bg-white border-slate-200 shadow-2xl rounded-[3rem] overflow-hidden flex flex-col">

@@ -1,4 +1,5 @@
 
+
 // ACCESS NODES MASTER REGISTRY
 import { 
   LayoutDashboard, 
@@ -1006,3 +1007,4 @@ export const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'settings-designer', label: 'Print Layout Designer' },
   ],
 };
+

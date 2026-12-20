@@ -6,8 +6,8 @@ This document serves as the master authority for maintaining the connection betw
 Status check performed at the industrial gateway. 
 
 - **Local Path**: `/home/user/studio`
-- **Active Branch**: `main`
-- **Protection Status**: LOCKED
+- **Active Branch**: `develop`
+- **Protection Status**: UNLOCKED_FOR_DEV
 
 ## 02. Safe Synchronization Sequence
 To prevent "Matrix Collisions" (merge conflicts), execute this sequence strictly:
@@ -19,7 +19,7 @@ To prevent "Matrix Collisions" (merge conflicts), execute this sequence strictly
 
 2. **Pull Baseline Reference**:
    ```bash
-   git pull origin main
+   git pull origin develop
    ```
 
 3. **Stage Authorized Mutations ONLY**:
@@ -34,7 +34,7 @@ To prevent "Matrix Collisions" (merge conflicts), execute this sequence strictly
 
 5. **Transmit to Remote Node**:
    ```bash
-   git push origin main
+   git push origin develop
    ```
 
 ## 03. Maintenance Rules
@@ -43,4 +43,4 @@ To prevent "Matrix Collisions" (merge conflicts), execute this sequence strictly
 - **Commit History** must be preserved to maintain the industrial audit trail.
 
 ---
-**Status**: LOCAL_HEALTHY | REMOTE_CONNECTED | CORE_PROTECTED
+**Status**: LOCAL_HEALTHY | REMOTE_CONNECTED | DEVELOP_ACTIVE

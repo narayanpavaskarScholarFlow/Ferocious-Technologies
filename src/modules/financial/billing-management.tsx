@@ -400,7 +400,12 @@ const FullPageEditor = ({
                   <p>
                     {formData.companyCity || uiSettings.erpCity}, {formData.companyState || uiSettings.erpState} {formData.companyPinCode || uiSettings.erpPinCode}
                   </p>
-                  {(formData.companyGst || uiSettings.erpGstNumber) && <p className="font-black text-[#001F3D] pt-2">GSTIN: {formData.companyGst || uiSettings.erpGstNumber}</p>}
+                  <div className="pt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                     {(formData.companyGst || uiSettings.erpGstNumber) && <p className="font-black text-[#001F3D]">GSTIN: {formData.companyGst || uiSettings.erpGstNumber}</p>}
+                     <p className="text-slate-600">PHONE: {formData.companyPhone || uiSettings.erpContactNumber}</p>
+                     {(formData.companyEmail || uiSettings.erpEmail) && <p className="text-slate-600">EMAIL: {formData.companyEmail || uiSettings.erpEmail}</p>}
+                     {(formData.companyWebsite || uiSettings.erpWebsite) && <p className="text-slate-600">WEB: {formData.companyWebsite || uiSettings.erpWebsite}</p>}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1121,7 +1126,7 @@ export function BillingManagement({
             </div>
           )}
 
-          <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-6 relative z-10">
+          <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5 relative z-10">
             <div className="flex gap-6 items-start">
               {(formData.companyLogo || uiSettings.brandLogo) && (
                 <div className="w-20 h-20 flex items-center justify-center bg-white p-1 border shadow-sm shrink-0">
@@ -1129,14 +1134,16 @@ export function BillingManagement({
                 </div>
               )}
               <div className="space-y-1">
-                <h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName}</h1>
+                <h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
                 <p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{formData.companyTagline || uiSettings.erpTagline}</p>
-                <div className="text-[8px] text-slate-500 max-w-[110mm] mt-3 font-medium uppercase leading-relaxed space-y-0.5">
+                <div className="text-[8px] text-slate-500 max-w-[110mm] mt-2 font-medium uppercase leading-relaxed space-y-0.5">
                   <p className="font-bold text-slate-800">{formData.companyAddress || uiSettings.erpAddress}</p>
                   <p>{formData.companyCity || uiSettings.erpCity}, {formData.companyState || uiSettings.erpState} {formData.companyPinCode || uiSettings.erpPinCode}</p>
-                  <div className="pt-1.5 grid grid-cols-2 gap-x-4">
-                     <p className="font-black text-[#001F3D]">GSTIN: {formData.companyGst || uiSettings.erpGstNumber}</p>
-                     <p className="text-slate-600">PAN: {formData.companyPan || uiSettings.erpPanNumber}</p>
+                  <div className="pt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+                     {(formData.companyGst || uiSettings.erpGstNumber) && <p className="font-black text-[#001F3D]">GSTIN: {formData.companyGst || uiSettings.erpGstNumber}</p>}
+                     <p className="text-slate-600">PHONE: {formData.companyPhone || uiSettings.erpContactNumber}</p>
+                     {(formData.companyEmail || uiSettings.erpEmail) && <p className="text-slate-600">EMAIL: {formData.companyEmail || uiSettings.erpEmail}</p>}
+                     {(formData.companyWebsite || uiSettings.erpWebsite) && <p className="text-slate-600">WEB: {formData.companyWebsite || uiSettings.erpWebsite}</p>}
                   </div>
                 </div>
               </div>
@@ -1287,7 +1294,7 @@ export function BillingManagement({
            <div className="p-10 space-y-8">
               {deleteStep === 1 && recordToDelete && (
                 <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                   <div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4 shadow-inner">
+                   <div className="p-8 bg-slate-50 border-slate-100 rounded-none space-y-4 shadow-inner">
                       <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span><p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p></div>
                       <div className="grid grid-cols-2 gap-4"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p></div><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span><p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p></div></div>
                    </div>

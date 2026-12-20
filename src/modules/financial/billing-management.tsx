@@ -791,10 +791,10 @@ export function BillingManagement({
   initialTab = 'invoice',
   onNavigateToWorkOrder
 }: BillingManagementProps) {
-  const {firestore: db, isOnline, user} = useFirebase();
+  const {firestore: db, isOnline} = useFirebase();
   const {toast} = useToast();
 
-  // --- HOISTED INSTITUTIONAL SCOPE (QR-41/QR-43 FIX) ---
+  // --- INSTITUTIONAL SCOPE ---
   const isMasterAdmin = useMemo(() => {
     return currentUser === 'admin-master-node' || 
            currentUser === 'Master Admin' || 
@@ -821,7 +821,7 @@ export function BillingManagement({
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
 
-  // Financial Calculations (QR-41/QR-43 FIX)
+  // Financial Calculations
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
   }, [formData.items]);
@@ -955,13 +955,16 @@ export function BillingManagement({
     if (!passwordAttempt) return;
     setIsVerifyingPassword(true);
     try {
-      const currentIdentity = users.find(u => u.id === currentUser) || users.find(u => u.name === currentUser);
+      // Identity Matrix Resolution
+      const currentIdentity = users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser);
       let isVerified = false;
+      
       if (isMasterAdmin || currentUser === 'admin-master-node') {
         isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
       } else if (currentIdentity) {
         isVerified = passwordAttempt === (currentIdentity.password || 'user123');
       }
+      
       if (!isVerified) throw new Error("Identity security key mismatch.");
       setDeleteStep(3);
     } catch (error: any) {
@@ -1072,7 +1075,10 @@ export function BillingManagement({
                         <DropdownMenuItem onSelect={(e) => { 
                           e.preventDefault(); 
                           setRecordToDelete(r); 
-                          setTimeout(() => { setIsDeleteModalOpen(true); }, 150); 
+                          setTimeout(() => { 
+                            setIsDeleteModalOpen(true); 
+                            setDeleteStep(1);
+                          }, 150); 
                         }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                       </DropdownMenuContent></DropdownMenu>
                     </TableCell>
@@ -1084,7 +1090,7 @@ export function BillingManagement({
         </div>
       )}
 
-      {/* QR-43 FIX: Globally accessible hidden print matrix */}
+      {/* Hidden PDF/Print Matrix with QR-44 Adjustments */}
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[-1]">
         <div className="p-[10mm] space-y-10 relative bg-white min-h-[297mm] flex flex-col">
           <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-10 relative z-10">
@@ -1159,56 +1165,65 @@ export function BillingManagement({
             </table>
           </div>
 
-          <div className="flex gap-8 relative z-10 pt-6 flex-1 items-start">
-            <div className="w-[58%] space-y-6">
-              <div className="border border-slate-200 p-4 rounded-none space-y-2 min-h-[80px]">
-                <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-3 mb-4">COMMERCIAL TERMS</h4>
-                <div className="text-[10px] text-slate-700 font-bold leading-relaxed whitespace-pre-wrap">{formData.terms}</div>
+          <div className="flex gap-4 relative z-10 pt-4 flex-1 items-start">
+            {/* QR-44: Left Column Reduced by 10% (58 -> 52) */}
+            <div className="w-[52%] space-y-4">
+              <div className="border border-slate-200 p-3 rounded-none space-y-2 min-h-[60px]">
+                <h4 className="text-[11px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-2 mb-2">COMMERCIAL TERMS</h4>
+                <div className="text-[9px] text-slate-700 font-bold leading-relaxed whitespace-pre-wrap">{formData.terms}</div>
               </div>
-              <div className="border border-slate-200 p-4 rounded-none space-y-6">
-                <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-3 mb-4">SETTLEMENT MATRIX</h4>
-                <div className="grid grid-cols-2 gap-x-8 gap-y-6 px-2">
-                  <div className="space-y-1"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">BANK NAME</p><p className="text-xs font-black text-slate-800 uppercase">{formData.erpBankName}</p></div>
-                  <div className="space-y-1"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">A/C IDENTIFIER</p><p className="text-xs font-black text-slate-800 uppercase">{formData.erpBankAccountNumber}</p></div>
-                  <div className="space-y-1"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">IFSC PROTOCOL</p><p className="text-xs font-black text-slate-800 uppercase">{formData.erpBankIFSC}</p></div>
+              <div className="border border-slate-200 p-3 rounded-none space-y-3">
+                <h4 className="text-[11px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-2 mb-2">SETTLEMENT MATRIX</h4>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 px-1">
+                  <div className="space-y-0.5"><p className="text-[7px] font-black text-slate-400 uppercase tracking-widest">BANK NAME</p><p className="text-[9px] font-black text-slate-800 uppercase">{formData.erpBankName}</p></div>
+                  <div className="space-y-0.5"><p className="text-[7px] font-black text-slate-400 uppercase tracking-widest">A/C IDENTIFIER</p><p className="text-[9px] font-black text-slate-800 uppercase">{formData.erpBankAccountNumber}</p></div>
+                  <div className="space-y-0.5"><p className="text-[7px] font-black text-slate-400 uppercase tracking-widest">IFSC PROTOCOL</p><p className="text-[9px] font-black text-slate-800 uppercase">{formData.erpBankIFSC}</p></div>
                 </div>
               </div>
             </div>
             
-            <div className="w-[42%] space-y-10">
-              <div className="border border-slate-200 overflow-hidden flex flex-col">
-                <div className="bg-slate-50/50 p-4 border-b border-slate-200"><h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
-                <div className="p-4 space-y-3">
-                  <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Sub Total (Excl. Tax)</span><span className="text-slate-700">₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
-                  <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Taxable Value</span><span className="text-slate-700">₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
-                  <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>GST Matrix</span><span className="text-slate-700">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
+            {/* QR-44: Right Column Increased by 15% (42 -> 48) */}
+            <div className="w-[48%] space-y-4">
+              {/* QR-44: Reduced height by 20% through padding/spacing reduction */}
+              <div className="border border-slate-200 overflow-hidden flex flex-col shadow-sm">
+                <div className="bg-slate-50/50 p-3 border-b border-slate-200"><h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
+                <div className="p-3 space-y-1.5">
+                  <div className="flex justify-between items-center text-[8.5pt] font-bold text-slate-400 uppercase tracking-widest"><span>Sub Total (Excl. Tax)</span><span className="text-slate-700">₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
+                  <div className="flex justify-between items-center text-[8.5pt] font-bold text-slate-400 uppercase tracking-widest"><span>Taxable Value</span><span className="text-slate-700">₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
+                  <div className="flex justify-between items-center text-[8.5pt] font-bold text-slate-400 uppercase tracking-widest"><span>GST Matrix</span><span className="text-slate-700">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   
                   {(formData.additionalChargesList || []).length > 0 && (
-                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="pt-2 border-t border-slate-100 space-y-1">
                       {(formData.additionalChargesList || []).map((charge, idx) => (
-                        <div key={idx} className="flex justify-between items-center text-[8.5pt] font-medium text-slate-600 uppercase">
-                          <span>{charge.type} {charge.description ? `(${charge.description})` : ''}</span>
+                        <div key={idx} className="flex justify-between items-center text-[8pt] font-medium text-slate-600 uppercase">
+                          <span>{charge.type}</span>
                           <span className="text-slate-800">₹ {charge.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                         </div>
                       ))}
-                      <div className="flex justify-between items-center text-[9pt] font-black text-[#001F3D] uppercase pt-2 border-t border-dotted border-slate-200">
+                      <div className="flex justify-between items-center text-[8.5pt] font-black text-[#001F3D] uppercase pt-1.5 border-t border-dotted border-slate-200">
                         <span>TOTAL ADD. CHARGES</span>
                         <span>₹ {totalAdditionalChargesValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                       </div>
                     </div>
                   )}
                 </div>
-                <div className="border-y border-slate-200 p-6 flex justify-between items-center bg-[#FFFDE7]"><span className="text-[10pt] font-black uppercase text-[#001F3D] tracking-[0.2em]">GRAND TOTAL</span><span className="text-3xl font-display font-black text-[#001F3D] tracking-tighter">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
-                <div className="p-4 space-y-2"><p className="text-[8px] font-black uppercase text-slate-300 tracking-[0.3em]">TRANSCRIPTION PROTOCOL</p><p className="text-[9pt] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(grandTotal)}</p></div>
+                <div className="border-y border-slate-200 p-4 flex justify-between items-center bg-[#FFFDE7]"><span className="text-[9.5pt] font-black uppercase text-[#001F3D] tracking-[0.2em]">GRAND TOTAL</span><span className="text-2xl font-display font-black text-[#001F3D] tracking-tighter">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
+                <div className="p-3 space-y-1"><p className="text-[7px] font-black text-slate-300 tracking-[0.3em]">TRANSCRIPTION PROTOCOL</p><p className="text-[8.5pt] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(grandTotal)}</p></div>
               </div>
 
-              <div className="flex flex-col items-center gap-4">
+              {/* QR-44: Signature placed directly below Billing Details in Right Column */}
+              <div className="flex flex-col items-center gap-2 pt-2 animate-in fade-in duration-700">
                 {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'REVISION CHANGE') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
-                    <img src={formData.signatorySignature || uiSettings.signatorySignature} className="max-h-24 object-contain mix-blend-multiply mb-2" alt="Seal" />
-                  ) : (<div className="h-24 flex items-center justify-center opacity-10"><p className="text-[8px] font-black uppercase tracking-widest">AWAITING AUTHORIZATION</p></div>)}
-                <div className="w-full border-t-2 border-slate-900 pt-2 text-center">
-                  <p className="text-[12px] font-black uppercase text-[#001F3D] tracking-[0.2em] leading-none">AUTHORIZED SIGNATORY</p>
-                  <p className="text-[9px] font-bold text-slate-400 uppercase mt-1 tracking-widest">{formData.signatoryName || uiSettings.signatoryName}</p>
+                    <img 
+                      src={formData.signatorySignature || uiSettings.signatorySignature} 
+                      className="max-w-[151px] max-h-[68px] object-contain mix-blend-multiply mb-1" 
+                      alt="Seal" 
+                    />
+                  ) : (<div className="h-14 flex items-center justify-center opacity-10"><p className="text-[7px] font-black uppercase tracking-widest">AWAITING AUTHORIZATION</p></div>)}
+                <div className="w-full border-t border-slate-900 pt-1 text-center">
+                  <p className="text-[11px] font-black uppercase text-[#001F3D] tracking-[0.2em] leading-none">AUTHORIZED SIGNATORY</p>
+                  <p className="text-[8px] font-bold text-slate-400 uppercase mt-1 tracking-widest">{formData.signatoryName || uiSettings.signatoryName}</p>
+                  <p className="text-[7px] font-bold text-slate-300 uppercase tracking-tighter">{formData.signatoryDesignation || uiSettings.signatoryDesignation}</p>
                 </div>
               </div>
             </div>
@@ -1221,7 +1236,6 @@ export function BillingManagement({
       <Dialog open={isDeleteModalOpen} onOpenChange={open => { 
         if (!open) { 
           setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); 
-          // QR-41 CLEANUP: Ensure body pointer events are restored immediately
           document.body.style.pointerEvents = 'auto';
         } 
       }}>

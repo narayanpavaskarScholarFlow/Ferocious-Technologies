@@ -1,5 +1,4 @@
 
-
 // ACCESS NODES MASTER REGISTRY
 import { 
   LayoutDashboard, 
@@ -856,10 +855,15 @@ export interface LayoutElement {
   textAlign: 'left' | 'center' | 'right';
   visible: boolean;
   color?: string;
+  backgroundColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
   lineHeight?: number;
   letterSpacing?: number;
-  padding?: number;
-  margin?: number;
+  padding?: { top: number; right: number; bottom: number; left: number };
+  margin?: { top: number; right: number; bottom: number; left: number };
+  locked?: boolean;
+  opacity?: number;
 }
 
 export interface PrintLayout {
@@ -871,6 +875,7 @@ export interface PrintLayout {
   isPublished: boolean;
   isDraft: boolean;
   version: number;
+  margins?: { top: number; right: number; bottom: number; left: number };
   dateScale?: 'daily' | 'weekly' | 'monthly';
   fitToOnePage?: boolean;
   columnWidths?: Record<string, number>;
@@ -1007,4 +1012,3 @@ export const STAGE2_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'settings-designer', label: 'Print Layout Designer' },
   ],
 };
-

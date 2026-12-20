@@ -198,6 +198,7 @@ const FullPageEditor = ({
   totalTax,
   totalAdditionalChargesValue,
   grandTotal,
+  showDiscount,
   setIsHistoryOpen,
   setHistoryBaseNumber,
 }: {
@@ -216,6 +217,7 @@ const FullPageEditor = ({
   totalTax: number;
   totalAdditionalChargesValue: number;
   grandTotal: number;
+  showDiscount: boolean;
   setIsHistoryOpen: (b: boolean) => void;
   setHistoryBaseNumber: (s: string | null) => void;
 }) => {
@@ -305,11 +307,6 @@ const FullPageEditor = ({
       reader.readAsDataURL(file);
     }
   };
-
-  // QR-49: Show discount only for revisions (R01 and later)
-  const showDiscount = useMemo(() => {
-    return parseInt(formData.revisionNumber || '0') > 0;
-  }, [formData.revisionNumber]);
 
   const activeQuotationTemplates = useMemo(() => {
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === activeTab && t.type === 'terms' && t.isActive !== false);
@@ -851,6 +848,11 @@ export function BillingManagement({
     return formData.isRoundOffActive ? Math.round(total) : total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
+  // QR-49: Show discount only for revisions (R01 and later)
+  const showDiscount = useMemo(() => {
+    return parseInt(formData.revisionNumber || '0') > 0;
+  }, [formData.revisionNumber]);
+
   const currentTabPermission = useMemo(() => {
     const mapping: Record<string, string> = {
       quotation: 'billing-quotation', invoice: 'billing-invoice', purchase_order: 'billing-po', delivery_challan: 'billing-dc', proforma: 'billing-proforma', inward_payment: 'billing-inward', outward_payment: 'billing-outward',
@@ -968,17 +970,28 @@ export function BillingManagement({
     if (!passwordAttempt) return;
     setIsVerifyingPassword(true);
     try {
+      // Identity resolution protocol (QR-40 definitive repair)
       const currentIdentity = users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser);
+      
       let isVerified = false;
       if (isMasterAdmin || currentUser === 'admin-master-node') {
         isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
       } else if (currentIdentity) {
         isVerified = passwordAttempt === (currentIdentity.password || 'user123');
       }
-      if (!isVerified) throw new Error("Identity security key mismatch.");
+
+      if (!isVerified) {
+        throw new Error("Identity security key mismatch.");
+      }
+
       setDeleteStep(3);
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Authentication Failed", description: error.message });
+      console.error('Delete Auth Protocol Failure:', error?.message || error?.code || error);
+      toast({ 
+        variant: "destructive", 
+        title: "Authentication Failed", 
+        description: "Unable to verify your credentials. Protocol rejected." 
+      });
     } finally {
       setIsVerifyingPassword(false);
       setPasswordAttempt('');
@@ -1048,7 +1061,7 @@ export function BillingManagement({
         <FullPageEditor
           formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => executePDFExport(formData as BillingRecord)} handleSave={handleSave}
           customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal}
-          setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
+          showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
         />
       ) : (
         <div className="space-y-8">
@@ -1117,7 +1130,7 @@ export function BillingManagement({
         </div>
       )}
 
-      {/* PDF PRINT MATRIX */}
+      {/* PDF PRINT MATRIX (Hoisted to root level for global visibility) */}
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[-1]">
         <div className="p-[8mm] space-y-6 relative bg-white min-h-[297mm] flex flex-col">
           {(formData.companyLogo || uiSettings.brandLogo) && (
@@ -1148,7 +1161,7 @@ export function BillingManagement({
                 </div>
               </div>
             </div>
-            <div className="text-right space-y-4 shrink-0">
+            <div className="text-right space-y-4 shrink-0 bg-transparent h-fit rounded-none mt-0">
               <div className="space-y-0.5 bg-transparent h-fit">
                 <h2 className="text-2xl font-black uppercase text-[#001F3D] tracking-tight leading-none">QUOTATION</h2>
                 <p className="text-xs font-bold text-primary font-code uppercase mt-1">#{formData.number?.split(' (PRO')[0]}</p>
@@ -1216,6 +1229,7 @@ export function BillingManagement({
             </table>
           </div>
 
+          {/* Corrected Bottom Two-Column Grid (45/55 Split) */}
           <div className="grid grid-cols-[45fr_55fr] gap-6 relative z-10 pt-2 flex-1 items-start">
             <div className="space-y-5">
               <div className="space-y-3">
@@ -1234,11 +1248,11 @@ export function BillingManagement({
             
             <div className="space-y-5">
               <Card className="border border-slate-200 rounded-none overflow-hidden shadow-sm">
-                <div className="bg-slate-50 p-2 border-b border-slate-100"><h4 className="text-[8px] font-black uppercase tracking-widest text-[#001F3D] text-center">BILLING SUMMARY</h4></div>
+                <div className="bg-slate-50 p-2 border-b border-slate-100"><h4 className="text-[8px] font-black uppercase tracking-widest text-[#001F3D] text-center">BILLING DETAILS</h4></div>
                 <div className="p-3 space-y-1">
                   <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase">
-                    <span>Sub Total</span>
-                    <span className="text-slate-800">₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                    <span>Sub Total (Excl. Tax)</span>
+                    <span className="text-slate-800 whitespace-nowrap">₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                   </div>
                   {formData.discountTotal && formData.discountTotal > 0 && (
                     <div className="flex justify-between items-center text-[9px] font-bold text-rose-500 uppercase">
@@ -1248,25 +1262,26 @@ export function BillingManagement({
                   )}
                   <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase">
                     <span>GST Matrix</span>
-                    <span className="text-slate-800">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                    <span className="text-slate-800 whitespace-nowrap">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                   </div>
                   {(formData.additionalChargesList || []).map((charge, idx) => (
                     <div key={idx} className="flex justify-between items-center text-[9px] font-medium text-slate-500 uppercase italic">
-                      <span>{charge.type}</span>
-                      <span className="text-slate-800">₹ {charge.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                      <span className="truncate pr-2">{charge.type}</span>
+                      <span className="text-slate-800 whitespace-nowrap">₹ {charge.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                     </div>
                   ))}
                 </div>
-                <div className="border-y-2 border-[#001F3D] p-3 flex justify-between items-center bg-[#FFFDE7]">
+                <div className="border-y-2 border-[#001F3D] p-2 flex justify-between items-center bg-[#FFFDE7]">
                   <span className="text-[10px] font-black uppercase text-[#001F3D] tracking-widest">GRAND TOTAL</span>
-                  <span className="text-2xl font-display font-black text-[#001F3D] tracking-tighter">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                  <span className="text-2xl font-display font-black text-[#001F3D] tracking-tighter whitespace-nowrap">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                 </div>
-                <div className="p-3 space-y-1 bg-slate-50/50">
+                <div className="p-2 space-y-1 bg-slate-50/50">
                   <p className="text-[6px] font-black text-slate-300 tracking-[0.4em]">TRANSCRIPTION</p>
                   <p className="text-[8px] font-black uppercase text-[#001F3D] leading-tight">{numberToWords(grandTotal)}</p>
                 </div>
               </Card>
 
+              {/* Repositioned Authorized Signatory Block */}
               <div className="flex flex-col items-center gap-2 pt-2">
                 {(formData.status === 'Completed' || formData.status === 'Authorized' || formData.status === 'Revised') && (formData.signatorySignature || uiSettings.signatorySignature) ? (
                     <div className="flex flex-col items-center gap-2 animate-in zoom-in-95 duration-700">

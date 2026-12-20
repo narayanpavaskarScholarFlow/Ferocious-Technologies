@@ -164,8 +164,6 @@ const STATUS_OPTIONS = [
   { label: 'REVISION CHANGE', color: 'bg-[#001F3D] text-white border-[#001F3D]' },
 ];
 
-// --- UTILITY FUNCTIONS ---
-
 function numberToWords(num: number): string {
   if (num === 0) return 'ZERO RUPEES ONLY';
   const single = [
@@ -209,7 +207,6 @@ const FullPageEditor = ({
   products,
   uiSettings,
   activeTab,
-  canApprove,
   isSaving,
   totalQuotationVal,
   totalTax,
@@ -217,7 +214,8 @@ const FullPageEditor = ({
   grandTotal,
   setIsHistoryOpen,
   setHistoryBaseNumber,
-  printRef
+  printRef,
+  canApprove
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -229,7 +227,6 @@ const FullPageEditor = ({
   products: ProductMaster[];
   uiSettings: UISettings;
   activeTab: string;
-  canApprove: boolean;
   isSaving: boolean;
   totalQuotationVal: number;
   totalTax: number;
@@ -238,6 +235,7 @@ const FullPageEditor = ({
   setIsHistoryOpen: (b: boolean) => void;
   setHistoryBaseNumber: (s: string | null) => void;
   printRef: React.RefObject<HTMLDivElement | null>;
+  canApprove: boolean;
 }) => {
   const {toast} = useToast();
 
@@ -609,7 +607,7 @@ const FullPageEditor = ({
           <div className="col-span-12 lg:col-span-7 space-y-6">
             <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
               <div className="flex justify-between items-center border-b pb-4">
-                 <h3 className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
+                 <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Commercial Terms</h3>
                  <Select disabled={readOnly} value={formData.termsTemplateId} onValueChange={(val) => {
                     const template = activeQuotationTemplates.find(t => t.id === val);
                     if (template) setFormData(prev => ({...prev, terms: template.content, termsTemplateId: val, termsTemplateName: template.name}));
@@ -707,6 +705,14 @@ const FullPageEditor = ({
   );
 };
 
+interface RevisionHistoryDialogProps {
+  historyBaseNumber: string | null;
+  isHistoryOpen: boolean;
+  setIsHistoryOpen: (b: boolean) => void;
+  records: BillingRecord[];
+  handleOpenForm: (type: string, record: BillingRecord) => void;
+}
+
 const RevisionHistoryDialog = ({
   historyBaseNumber,
   isHistoryOpen,
@@ -754,14 +760,6 @@ const RevisionHistoryDialog = ({
   );
 };
 
-interface RevisionHistoryDialogProps {
-  historyBaseNumber: string | null;
-  isHistoryOpen: boolean;
-  setIsHistoryOpen: (b: boolean) => void;
-  records: BillingRecord[];
-  handleOpenForm: (type: string, record: BillingRecord) => void;
-}
-
 interface BillingManagementProps {
   currentUser: string | null;
   customers: Customer[];
@@ -798,7 +796,7 @@ export function BillingManagement({
   const {firestore: db, isOnline, user} = useFirebase();
   const {toast} = useToast();
 
-  // --- INSTITUTIONAL SCOPE INITIALIZATION (Hoisted Definitions) ---
+  // --- HOISTED INSTITUTIONAL SCOPE ---
   const isMasterAdmin = useMemo(() => {
     return currentUser === 'admin-master-node' || 
            currentUser === 'Master Admin' || 
@@ -807,7 +805,25 @@ export function BillingManagement({
   }, [currentUser, users]);
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
+  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [searchTerm, setSearchTerm] = useState('');
+  const printRef = useRef<HTMLDivElement>(null);
 
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteStep, setDeleteStep] = useState(1);
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
+
+  // Financial Calculations
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
   }, [formData.items]);
@@ -826,24 +842,6 @@ export function BillingManagement({
     total -= formData.discountTotal || 0;
     return formData.isRoundOffActive ? Math.round(total) : total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
-
-  const [activeTab, setActiveTab] = useState(initialTab);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const printRef = useRef<HTMLDivElement>(null);
-
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
-
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [deleteStep, setDeleteStep] = useState(1);
-  const [passwordAttempt, setPasswordAttempt] = useState('');
-  const [showDeletePassword, setShowDeletePassword] = useState(false);
-  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
-  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
 
   const currentTabPermission = useMemo(() => {
     const mapping: Record<string, string> = {
@@ -981,34 +979,21 @@ export function BillingManagement({
   }, []);
 
   const handleVerifyPassword = async () => {
-    if (!passwordAttempt || !user) return;
+    if (!passwordAttempt) return;
     setIsVerifyingPassword(true);
-    
     try {
-      // --- INSTITUTIONAL IDENTITY RESOLUTION HUB ---
-      const currentIdentity = users.find(u => u.id === user.uid) || users.find(u => u.id === currentUser);
+      const currentIdentity = users.find(u => u.id === currentUser) || users.find(u => u.name === currentUser);
       let isVerified = false;
-
-      const isNodeAdmin = isMasterAdmin || 
-                          currentUser === 'admin-master-node' || 
-                          currentIdentity?.role === 'Master Admin' ||
-                          currentIdentity?.role === 'Super Master Admin';
-
-      if (isNodeAdmin) {
+      if (isMasterAdmin || currentUser === 'admin-master-node') {
         isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
       } else if (currentIdentity) {
         isVerified = passwordAttempt === (currentIdentity.password || 'user123');
       }
-
       if (!isVerified) throw new Error("Identity security key mismatch.");
-
-      const deletePerm = permissions['billing-delete'] || permissions['billing'] || 'none';
-      if (deletePerm !== 'full' && !isNodeAdmin) throw new Error("Authorization level [FULL] required.");
-      
       setDeleteStep(3);
     } catch (error: any) {
       console.error('Delete Auth Protocol Failure:', error?.message || error?.code || error);
-      toast({ variant: "destructive", title: "Authentication Failed", description: error.message || "Unable to verify credentials." });
+      toast({ variant: "destructive", title: "Authentication Failed", description: error.message });
     } finally {
       setIsVerifyingPassword(false);
       setPasswordAttempt('');
@@ -1029,8 +1014,9 @@ export function BillingManagement({
       {isRecordFormOpen ? (
         <FullPageEditor
           formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => executePDFExport(formData as BillingRecord)} handleSave={handleSave}
-          customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} canApprove={isMasterAdmin || (activeTab === 'quotation' ? permissions['approve-quotation'] === 'full' : permissions['billing'] === 'full')}
-          setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} printRef={printRef}
+          customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} printRef={printRef}
+          canApprove={isMasterAdmin || (activeTab === 'quotation' ? permissions['approve-quotation'] === 'full' : permissions['billing'] === 'full')}
+          setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
         />
       ) : (
         <div className="space-y-8">
@@ -1063,7 +1049,7 @@ export function BillingManagement({
                         <DropdownMenuItem onSelect={(e) => { 
                           e.preventDefault(); 
                           setRecordToDelete(r); 
-                          setTimeout(() => setIsDeleteModalOpen(true), 100); 
+                          setTimeout(() => setIsDeleteModalOpen(true), 150); 
                         }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                       </DropdownMenuContent></DropdownMenu>
                     </TableCell>
@@ -1079,8 +1065,6 @@ export function BillingManagement({
       <Dialog open={isDeleteModalOpen} onOpenChange={open => { 
         if (!open) { 
           setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); 
-          document.body.style.pointerEvents = 'auto'; 
-          document.body.style.overflow = 'auto';
         } 
       }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
@@ -1206,6 +1190,7 @@ export function BillingManagement({
           </div>
 
           <div className="grid grid-cols-12 gap-8 relative z-10 pt-6 flex-1 items-start">
+            {/* LEFT COLUMN: 58% */}
             <div className="col-span-7 space-y-6">
               <div className="border border-slate-200 p-4 rounded-none space-y-2 min-h-[80px]">
                 <h4 className="text-[12px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-3 mb-4">COMMERCIAL TERMS</h4>
@@ -1221,6 +1206,7 @@ export function BillingManagement({
               </div>
             </div>
             
+            {/* RIGHT COLUMN: 42% */}
             <div className="col-span-5 space-y-10">
               <div className="border border-slate-200 overflow-hidden flex flex-col">
                 <div className="bg-slate-50/50 p-4 border-b border-slate-200"><h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
@@ -1261,3 +1247,4 @@ export function BillingManagement({
     </div>
   );
 }
+

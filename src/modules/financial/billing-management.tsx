@@ -669,10 +669,10 @@ const FullPageEditor = ({
                 )}
 
                 <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
-                  <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">Grand Total</span>
+                  <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                   <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                 </div>
-                <div className="pt-4 space-y-1"><p className="text-[9px] font-black uppercase text-slate-300 tracking-widest">Transcription Protocol</p><p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p></div>
+                <div className="pt-4 space-y-1"><p className="text-[7px] font-black text-slate-300 tracking-[0.4em]">TRANSCRIPTION PROTOCOL</p><p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p></div>
               </div>
             </Card>
 
@@ -942,21 +942,17 @@ export function BillingManagement({
     } finally { setIsSaving(false); }
   };
 
-  // IDENTITY PROTOCOL REPAIR (QR-40 & QR-41)
   const handleVerifyPassword = async () => {
     if (!passwordAttempt) return;
     setIsVerifyingPassword(true);
     try {
-      // Identity Matrix Resolution
       const currentIdentity = users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser);
       let isVerified = false;
-      
       if (isMasterAdmin || currentUser === 'admin-master-node') {
         isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
       } else if (currentIdentity) {
         isVerified = passwordAttempt === (currentIdentity.password || 'user123');
       }
-      
       if (!isVerified) throw new Error("Identity security key mismatch.");
       setDeleteStep(3);
     } catch (error: any) {
@@ -977,12 +973,10 @@ export function BillingManagement({
     } 
   };
 
-  // PDF ENGINE UPGRADE (QR-43, QR-45, QR-46)
   const executePDFExport = useCallback(async (record: BillingRecord) => {
     setIsGeneratingPDF(true);
     setFormData({...record, additionalChargesList: record.additionalChargesList || []});
     
-    // QR-43 FIX: Provide temporal buffer for React to mount/sync the hidden print node
     setTimeout(async () => {
       const element = printRef.current;
       if (!element) { 
@@ -1038,14 +1032,35 @@ export function BillingManagement({
         />
       ) : (
         <div className="space-y-8">
-          <div className="flex flex-col sm:flex-row justify-between items-end gap-6 px-1">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1 w-full">
-              <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D] dark:text-white">{summaryStats.total}</p></Card>
-              <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {summaryStats.valuation.toLocaleString()}</p></Card>
-              <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{summaryStats.pending}</p></Card>
-              <Card className="p-6 bg-white dark:bg-card border-none shadow-sm rounded-none"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{summaryStats.settled}</p></Card>
+          <div className="flex flex-col lg:flex-row justify-between items-center gap-6 px-1 no-print">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 flex-1 w-full">
+              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
+                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
+                <p className="text-2xl font-display font-black text-[#001F3D] dark:text-white leading-none">{summaryStats.total}</p>
+              </Card>
+              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
+                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
+                <p className="text-2xl font-display font-black text-emerald-600 leading-none">₹ {summaryStats.valuation.toLocaleString()}</p>
+              </Card>
+              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
+                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
+                <p className="text-2xl font-display font-black text-orange-500 leading-none">{summaryStats.pending}</p>
+              </Card>
+              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
+                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
+                <p className="text-2xl font-display font-black text-blue-500 leading-none">{summaryStats.settled}</p>
+              </Card>
             </div>
-            {!readOnly && <div className="w-full sm:w-auto flex justify-end"><Button className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-5" onClick={() => handleOpenForm(activeTab)}><Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button></div>}
+            {!readOnly && (
+              <div className="w-full lg:w-auto flex justify-end shrink-0">
+                <Button 
+                  className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" 
+                  onClick={() => handleOpenForm(activeTab)}
+                >
+                  <Plus className="h-4 w-4" /> NEW {activeTab.replace('_', ' ').toUpperCase()}
+                </Button>
+              </div>
+            )}
           </div>
           <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4"><div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div></Card>
           <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
@@ -1082,18 +1097,15 @@ export function BillingManagement({
         </div>
       )}
 
-      {/* QR-46 RESTORED MASTER PDF MATRIX */}
+      {/* PDF MATRIX RESTORATION (QR-46) */}
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[-1]">
         <div className="p-[10mm] space-y-8 relative bg-white min-h-[297mm] flex flex-col">
-          
-          {/* Centered Institutional Watermark */}
           {(formData.companyLogo || uiSettings.brandLogo) && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0">
                <img src={formData.companyLogo || uiSettings.brandLogo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="" />
             </div>
           )}
 
-          {/* Restored Company Header (Left-Info, Right-Meta) */}
           <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-8 relative z-10">
             <div className="flex gap-6 items-start">
               {(formData.companyLogo || uiSettings.brandLogo) && (
@@ -1128,7 +1140,6 @@ export function BillingManagement({
             </div>
           </header>
 
-          {/* Customer Detail Matrix */}
           <div className="grid grid-cols-2 gap-10 relative z-10">
             <div className="space-y-4">
               <div className="bg-[#001F3D] text-white px-4 py-1.5 w-fit"><h3 className="text-[9px] font-black uppercase tracking-widest">BILL TO / CUSTOMER DETAILS</h3></div>
@@ -1149,7 +1160,6 @@ export function BillingManagement({
             </div>
           </div>
 
-          {/* Technical Yield Matrix (Table) */}
           <div className="relative z-10 overflow-hidden border-2 border-[#001F3D]">
             <table className="w-full border-collapse">
               <thead className="bg-[#001F3D] text-white">
@@ -1187,8 +1197,7 @@ export function BillingManagement({
             </table>
           </div>
 
-          {/* Restored Two-Column Bottom Structure */}
-          <div className="grid grid-cols-[52fr_48fr] gap-8 relative z-10 pt-4 flex-1 items-start">
+          <div className="grid grid-cols-[45fr_55fr] gap-8 relative z-10 pt-4 flex-1 items-start">
             <div className="space-y-6">
               <div className="space-y-4">
                 <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-3 mb-2">COMMERCIAL TERMS</h4>
@@ -1263,7 +1272,6 @@ export function BillingManagement({
         </div>
       </div>
 
-      {/* SECURE PURGE DIALOG */}
       <Dialog open={isDeleteModalOpen} onOpenChange={open => { 
         if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); document.body.style.pointerEvents = 'auto'; } 
       }}>
@@ -1293,7 +1301,7 @@ export function BillingManagement({
                 <div className="space-y-8 text-center animate-in zoom-in-95 duration-500">
                    <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of <br/> {recordToDelete.number}?</p>
                    <div className="flex gap-4">
-                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button>
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Cancel Deletion</Button>
                       <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
                    </div>
                 </div>

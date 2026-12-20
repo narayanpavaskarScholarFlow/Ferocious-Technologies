@@ -127,6 +127,7 @@ import {
 } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import {jsPDF} from 'jspdf';
+import {Toaster} from '@/components/ui/toaster';
 
 // --- INSTITUTIONAL CONSTANTS ---
 
@@ -527,7 +528,7 @@ const FullPageEditor = ({
         <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl overflow-hidden">
           <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center no-print">
             <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product Matrix</h3>
-            <Button disabled={readOnly} variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase text-primary gap-2" onClick={handleAddItem}><Plus className="h-3 w-3" /> Append Item</Button>
+            <Button disabled={readOnly} variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase text-primary gap-2" onClick={handleAddItem}><Plus className="h-3.5 w-3.5" /> Append Item</Button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -917,7 +918,7 @@ export function BillingManagement({
   uiSettings,
   initialTab = 'invoice',
 }: BillingManagementProps) {
-  const {firestore: db, isOnline} = useFirebase();
+  const {firestore: db, isOnline, user} = useFirebase();
   const {toast} = useToast();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
@@ -1102,22 +1103,80 @@ export function BillingManagement({
   }, []);
 
   const handleVerifyPassword = async () => {
-    if (!passwordAttempt) return;
+    if (!passwordAttempt || !user) return;
     setIsVerifyingPassword(true);
-    await new Promise(resolve => setTimeout(resolve, 800));
-    const isMasterAdmin = currentUser === 'admin-master-node' || currentUser === 'Master Admin';
-    let isAuthorized = false;
-    if (isMasterAdmin && passwordAttempt === 'admin123') isAuthorized = true;
-    else { const userRecord = users.find(u => u.name === currentUser); if (userRecord && userRecord.password === passwordAttempt) isAuthorized = true; }
-    if (isAuthorized) {
-      if ((permissions['billing-delete'] || permissions['billing'] || 'none') !== 'full') { toast({variant: 'destructive', title: 'Access Matrix Restriction'}); setIsDeleteModalOpen(false); }
-      else if (orders.some(o => o.quotationId === recordToDelete?.number || o.id === recordToDelete?.orderId)) { toast({variant: 'destructive', title: 'Protocol Blocked'}); setIsDeleteModalOpen(false); }
-      else setDeleteStep(3);
-    } else toast({variant: 'destructive', title: 'Authentication Failed'});
-    setIsVerifyingPassword(false);
+    
+    try {
+      // 1. Provider validation: Ensure the user has an email for credential-based re-auth
+      if (!user.email) {
+        throw { code: 'auth/unsupported-provider' };
+      }
+
+      // 2. Firebase Secure Re-authentication Protocol
+      const { EmailAuthProvider, reauthenticateWithCredential } = await import('firebase/auth');
+      const credential = EmailAuthProvider.credential(user.email, passwordAttempt);
+      await reauthenticateWithCredential(user, credential);
+
+      // 3. Post-Auth Authorization Sequence
+      // Check for 'full' level delete permission in Access Matrix
+      const deletePerm = permissions['billing-delete'] || permissions['billing'] || 'none';
+      
+      // Check for operational dependencies (Work Orders or Job Work)
+      const hasDependencies = orders.some(o => 
+        o.quotationId === recordToDelete?.number || 
+        o.id === recordToDelete?.orderId ||
+        (recordToDelete?.number && o.id.includes(recordToDelete.number.split('/')[0]))
+      );
+
+      if (deletePerm !== 'full') {
+        toast({ 
+          variant: "destructive", 
+          title: "Access Matrix Restriction", 
+          description: "Authorization Level [FULL] required for data destruction." 
+        });
+        setIsDeleteModalOpen(false);
+      } else if (hasDependencies) {
+        toast({ 
+          variant: "destructive", 
+          title: "Protocol Blocked", 
+          description: "Active business thread detected. Purge restricted to preserve audit integrity." 
+        });
+        setIsDeleteModalOpen(false);
+      } else {
+        // Transition to Final Confirmation Step
+        setDeleteStep(3);
+      }
+    } catch (error: any) {
+      console.error('Delete Auth Protocol Failure:', error);
+      
+      let message = "Unable to verify your credentials.";
+      if (error.code === 'auth/wrong-password') message = "Identity security key mismatch.";
+      if (error.code === 'auth/invalid-credential') message = "Invalid security token provided.";
+      if (error.code === 'auth/user-disabled') message = "Identity node suspended.";
+      if (error.code === 'auth/too-many-requests') message = "Too many attempts. Temporal lock active.";
+      if (error.code === 'auth/network-request-failed') message = "Matrix offline. Check connection.";
+      if (error.code === 'auth/unsupported-provider') message = "Please complete secure reauthentication using your configured login method.";
+
+      toast({ 
+        variant: "destructive", 
+        title: "Authentication Failed", 
+        description: message 
+      });
+    } finally {
+      setIsVerifyingPassword(false);
+      setPasswordAttempt(''); // Institutional cleanup: Clear sensitive input
+      setShowDeletePassword(false);
+    }
   };
 
-  const handleFinalDelete = () => { if (recordToDelete) { onDeleteRecord(recordToDelete.id); setIsDeleteModalOpen(false); setRecordToDelete(null); toast({title: 'Ledger Node Purged'}); } };
+  const handleFinalDelete = () => { 
+    if (recordToDelete) { 
+      onDeleteRecord(recordToDelete.id); 
+      setIsDeleteModalOpen(false); 
+      setRecordToDelete(null); 
+      toast({title: 'Ledger Node Purged'}); 
+    } 
+  };
 
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
@@ -1160,19 +1219,75 @@ export function BillingManagement({
         </div>
       )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
-      <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); } }}>
+      
+      <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); } }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
-          <DialogHeader className={cn('p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0', deleteStep === 3 ? 'bg-red-600' : 'bg-[#001F3D]')}>{deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}<div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection</DialogDescription></div></DialogHeader>
-          <div className="p-10 space-y-8">
-            {deleteStep === 1 && recordToDelete && (
-              <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500"><div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4 shadow-inner"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span><p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p></div><div className="grid grid-cols-2 gap-4"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p></div><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span><p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p></div></div></div><div className="space-y-4"><Label className="text-[10px] font-black uppercase text-slate-500 ml-1">ENTER YOUR LOGIN PASSWORD</Label><div className="relative"><Input type={showDeletePassword ? 'text' : 'password'} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} /><button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div><div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}</Button></div></div>
-            )}
-            {deleteStep === 3 && recordToDelete && (
-              <div className="space-y-8 text-center animate-in zoom-in-95 duration-500"><p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Are you sure you want to delete <br/> Quotation {recordToDelete.number}?</p><div className="flex gap-4"><Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button><Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button></div></div>
-            )}
-          </div>
+           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
+              {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
+              <div>
+                <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle>
+                <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription>
+              </div>
+           </DialogHeader>
+           <div className="p-10 space-y-8">
+              {deleteStep === 1 && recordToDelete && (
+                <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                   <div className="p-8 bg-slate-50 border border-slate-100 rounded-none space-y-4 shadow-inner">
+                      <div>
+                        <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span>
+                        <p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span>
+                          <p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p>
+                        </div>
+                        <div>
+                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span>
+                          <p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p>
+                        </div>
+                        <div>
+                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Status</span>
+                          <p className="text-xs font-bold text-slate-600 uppercase">{recordToDelete.status || 'Draft'}</p>
+                        </div>
+                      </div>
+                   </div>
+                   <div className="space-y-4">
+                      <Label className="text-[10px] font-black uppercase text-slate-500 ml-1">ENTER YOUR LOGIN PASSWORD</Label>
+                      <div className="relative">
+                        <Input 
+                          type={showDeletePassword ? "text" : "password"} 
+                          className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" 
+                          placeholder="••••••••" 
+                          value={passwordAttempt} 
+                          onChange={e => setPasswordAttempt(e.target.value)} 
+                        />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">
+                          {showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                   </div>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button>
+                      <Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>
+                        {isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}
+                      </Button>
+                   </div>
+                </div>
+              )}
+              {deleteStep === 3 && recordToDelete && (
+                <div className="space-y-8 text-center animate-in zoom-in-95 duration-500">
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Are you sure you want to delete <br/> Quotation {recordToDelete.number}?</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button>
+                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
+                   </div>
+                </div>
+              )}
+           </div>
         </DialogContent>
       </Dialog>
+      <Toaster />
     </div>
   );
 }

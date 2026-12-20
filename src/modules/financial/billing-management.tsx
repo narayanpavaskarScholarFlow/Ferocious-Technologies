@@ -695,7 +695,7 @@ const FullPageEditor = ({
                 <div className="bg-slate-50/50 p-4 border-b border-slate-200"><h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D]">BILLING DETAILS</h4></div>
                 <div className="p-4 space-y-3">
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Sub Total (Excl. Tax)</span><span className="text-slate-700">₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
-                  {formData.discountTotal && formData.discountTotal > 0 && (<div className="flex justify-between items-center text-[9pt] font-bold text-rose-400 uppercase tracking-widest"><span>Total Discount</span><span>- ₹ {formData.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>)}
+                  {formData.discountTotal && formData.discountTotal > 0 && (<div className="flex justify-between items-center text-[9pt] font-bold text-rose-400 uppercase tracking-widest"><span>Total Discount</span><span className="text-slate-700">- ₹ {formData.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>)}
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>Taxable Value</span><span className="text-slate-700">₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   <div className="flex justify-between items-center text-[9pt] font-bold text-slate-400 uppercase tracking-widest"><span>GST Matrix</span><span className="text-slate-700">₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>
                   
@@ -842,6 +842,10 @@ export function BillingManagement({
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
+
+  const isMasterAdmin = useMemo(() => {
+    return currentUser === 'admin-master-node' || currentUser === 'Master Admin';
+  }, [currentUser]);
 
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);

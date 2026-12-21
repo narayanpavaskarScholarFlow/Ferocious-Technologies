@@ -44,7 +44,10 @@ import {
   ImageIcon,
   Zap,
   Check,
-  ChevronLeft
+  ChevronLeft,
+  Bold,
+  Italic,
+  Baseline
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -90,6 +93,17 @@ const SECTION_LIBRARY = [
   { id: 'signature', label: 'Authorized Signature' },
   { id: 'watermark', label: 'Company Watermark' },
   { id: 'footer', label: 'Footer' },
+];
+
+const FONT_FAMILIES = [
+  { name: 'Standard Sans', value: 'Inter' },
+  { name: 'Space Grotesk', value: 'Space Grotesk' },
+  { name: 'Source Code', value: 'Source Code Pro' },
+  { name: 'Serif', value: 'serif' },
+  { name: 'Monospace', value: 'monospace' },
+  { name: 'Arial', value: 'Arial' },
+  { name: 'Calibri', value: 'Calibri' },
+  { name: 'Times New Roman', value: 'Times New Roman' },
 ];
 
 function numberToWords(num: number): string {
@@ -193,10 +207,10 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         <div className="space-y-1">
            <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK SETTLEMENT MATRIX</h4>
            <div className="text-[9px] text-slate-700 font-bold uppercase">
-              <p>{record.erpBankName}</p>
-              <p>A/C: {record.erpBankAccountNumber}</p>
-              <p>IFSC: {record.erpBankIFSC}</p>
-              <p>Branch: {record.erpBankBranch}</p>
+              <p>{record.erpBankName || uiSettings.erpBankName}</p>
+              <p>A/C: {record.erpBankAccountNumber || uiSettings.erpBankAccountNumber}</p>
+              <p>IFSC: {record.erpBankIFSC || uiSettings.erpBankIFSC}</p>
+              <p>Branch: {record.erpBankBranch || uiSettings.erpBankBranch}</p>
            </div>
         </div>
       );
@@ -214,7 +228,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" />
         </div>
       );
-      case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
+      case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName || uiSettings.erpCompanyName} • Institutional Fidelity v2.4</p></div>;
       default: return null;
     }
   };
@@ -226,10 +240,25 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            key={section.id} 
            className="absolute overflow-hidden"
            style={{ 
-             left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.id === 'watermark' ? 1 : (section.opacity ?? 1)
+             left: `${section.x}mm`, 
+             top: `${section.y}mm`, 
+             width: `${section.width}mm`, 
+             height: `${section.height || 10}mm`,
+             textAlign: section.textAlign, 
+             fontSize: `${section.fontSize}pt`, 
+             fontWeight: section.fontWeight,
+             fontFamily: section.fontFamily || 'Inter',
+             fontStyle: section.fontStyle || 'normal',
            }}
          >
+            {/* Background Layer with isolated transparency control */}
+            <div 
+               className="absolute inset-0 -z-10" 
+               style={{ 
+                  backgroundColor: section.backgroundColor || 'transparent',
+                  opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : (1 - (section.bgOpacity || 0) / 100)
+               }} 
+            />
             {getSectionContent(section.id)}
          </div>
        ))}
@@ -275,11 +304,9 @@ export function DocumentTemplateManager({
   // ES-16: Dynamic Preview Matrix Resolver
   const previewQuery = useMemoFirebase(() => {
     if (!db) return null;
-    // Route to correct collection based on document type node
     if (selectedDocType === 'order' || selectedDocType === 'timeline') {
       return query(collection(db, 'orders'), orderBy('endDate', 'desc'));
     }
-    // All other financial types resolve from the billing matrix
     return query(collection(db, 'billing'), where('type', '==', selectedDocType), orderBy('date', 'desc'));
   }, [db, selectedDocType]);
 
@@ -293,7 +320,6 @@ export function DocumentTemplateManager({
   // ES-16: Automated Preview Record Allocation
   useEffect(() => {
     if (previewRecords && previewRecords.length > 0) {
-      // Pick the first available node if current selection is invalid for this source
       const isStillValid = previewRecords.some(r => r.id === selectedQuoteId);
       if (!isStillValid) {
         setSelectedQuoteId(previewRecords[0].id);
@@ -301,7 +327,7 @@ export function DocumentTemplateManager({
     } else {
       setSelectedQuoteId(null);
     }
-  }, [previewRecords, selectedDocType]);
+  }, [previewRecords, selectedDocType, selectedQuoteId]);
 
   const docLayouts = useMemo(() => {
     return uiSettings.allLayouts?.filter(l => l.documentType === selectedDocType) || [];
@@ -438,8 +464,8 @@ export function DocumentTemplateManager({
   }, [localLayout]);
 
   const handleTestPDF = async () => {
-    if (!selectedQuoteId) {
-      toast({ variant: "destructive", title: "Identity Node Missing", description: "Please identify a record for live preview." });
+    if (!selectedQuoteId || !activeQuoteData) {
+      toast({ variant: "destructive", title: "Identity Node Missing", description: "Please select a quotation from Live Data Sync." });
       return;
     }
     setIsGeneratingTest(true);
@@ -492,7 +518,10 @@ export function DocumentTemplateManager({
         textAlign: 'left' as const, 
         visible: true, 
         locked: false,
-        opacity: item.id === 'watermark' ? 0.05 : 1
+        opacity: item.id === 'watermark' ? 0.05 : 1,
+        fontFamily: 'Inter',
+        fontStyle: 'normal',
+        bgOpacity: 0
       };
       const newLayout = {
         ...localLayout, 
@@ -524,7 +553,7 @@ export function DocumentTemplateManager({
 
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative" onClick={() => setActiveElementId(null)}>
-      {/* SIDEBAR: Optimized for ES-09 15% Additional Width Increase */}
+      {/* SIDEBAR */}
       <aside className="w-full md:w-[280px] bg-white border-r border-slate-200 flex flex-col shrink-0 no-print" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
@@ -586,7 +615,97 @@ export function DocumentTemplateManager({
                     </div>
                   </div>
                 </header>
+
                 <div className="space-y-6">
+                  {/* POSITION & DIMENSIONS */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos X (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos Y (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Width (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.width} onChange={(e) => handleUpdateElementFinal(activeElement.id, { width: Number(e.target.value) })} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Height (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.height} onChange={(e) => handleUpdateElementFinal(activeElement.id, { height: Number(e.target.value) })} /></div>
+                  </div>
+
+                  {/* FONT STYLE */}
+                  <div className="space-y-3 pt-4 border-t">
+                    <Label className="text-[9px] font-black uppercase text-slate-400">Typography Node</Label>
+                    <Select value={activeElement.fontFamily || 'Inter'} onValueChange={(v) => handleUpdateElementFinal(activeElement.id, { fontFamily: v })}>
+                      <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-2xl">
+                        {FONT_FAMILIES.map(f => <SelectItem key={f.value} value={f.value} className="text-xs font-bold uppercase">{f.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <div className="flex gap-2">
+                       <Button 
+                         variant="outline" 
+                         size="sm" 
+                         className={cn("flex-1 h-9 rounded-xl font-black uppercase text-[8px] gap-2 transition-all", activeElement.fontWeight === 'bold' ? "bg-slate-900 text-white border-slate-900" : "bg-white border-slate-200 text-slate-400")}
+                         onClick={() => handleUpdateElementFinal(activeElement.id, { fontWeight: activeElement.fontWeight === 'bold' ? 'normal' : 'bold' })}
+                       >
+                         <Bold className="h-3 w-3" /> BOLD
+                       </Button>
+                       <Button 
+                         variant="outline" 
+                         size="sm" 
+                         className={cn("flex-1 h-9 rounded-xl font-black uppercase text-[8px] gap-2 transition-all", activeElement.fontStyle === 'italic' ? "bg-slate-900 text-white border-slate-900" : "bg-white border-slate-200 text-slate-400")}
+                         onClick={() => handleUpdateElementFinal(activeElement.id, { fontStyle: activeElement.fontStyle === 'italic' ? 'normal' : 'italic' })}
+                       >
+                         <Italic className="h-3 w-3" /> ITALIC
+                       </Button>
+                    </div>
+                  </div>
+
+                  {/* FONT SIZE */}
+                  <div className="space-y-3 pt-2">
+                    <Label className="text-[9px] font-black uppercase text-slate-400">Scale Node (PT)</Label>
+                    <div className="flex items-center bg-slate-100 p-1 rounded-xl border">
+                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { fontSize: Math.max(6, activeElement.fontSize - 1) })} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg text-[#001F3D] transition-colors"><X className="h-3 w-3 rotate-45" /></button>
+                       <Input 
+                         type="number" 
+                         className="flex-1 border-none bg-transparent h-8 text-center text-xs font-black p-0 focus-visible:ring-0" 
+                         value={activeElement.fontSize} 
+                         onChange={(e) => handleUpdateElementFinal(activeElement.id, { fontSize: Number(e.target.value) })} 
+                       />
+                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { fontSize: Math.min(36, activeElement.fontSize + 1) })} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg text-primary transition-colors"><Plus className="h-3 w-3" /></button>
+                    </div>
+                  </div>
+
+                  {/* TEXT ALIGNMENT */}
+                  <div className="space-y-3 pt-4 border-t">
+                    <Label className="text-[9px] font-black uppercase text-slate-400">Alignment Node</Label>
+                    <div className="flex bg-slate-100 p-1 rounded-xl border gap-1">
+                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { textAlign: 'left' })} className={cn("flex-1 h-8 flex items-center justify-center rounded-lg transition-all", activeElement.textAlign === 'left' ? "bg-white shadow-sm text-primary" : "text-slate-400 hover:bg-white/50")}><AlignLeft className="h-4 w-4" /></button>
+                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { textAlign: 'center' })} className={cn("flex-1 h-8 flex items-center justify-center rounded-lg transition-all", activeElement.textAlign === 'center' ? "bg-white shadow-sm text-primary" : "text-slate-400 hover:bg-white/50")}><AlignCenter className="h-4 w-4" /></button>
+                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { textAlign: 'right' })} className={cn("flex-1 h-8 flex items-center justify-center rounded-lg transition-all", activeElement.textAlign === 'right' ? "bg-white shadow-sm text-primary" : "text-slate-400 hover:bg-white/50")}><AlignRight className="h-4 w-4" /></button>
+                    </div>
+                  </div>
+
+                  {/* BACKGROUND TRANSPARENCY */}
+                  {activeElement.id !== 'watermark' && (
+                    <div className="space-y-4 pt-6 border-t">
+                       <div className="flex justify-between items-center px-1">
+                          <Label className="text-[9px] font-black uppercase text-slate-400">Background Transparency</Label>
+                          <span className="text-[10px] font-code font-bold text-primary">{activeElement.bgOpacity || 0}%</span>
+                       </div>
+                       <div className="flex items-center gap-4">
+                          <Slider 
+                            className="flex-1"
+                            value={[activeElement.bgOpacity || 0]} 
+                            min={0} max={100} step={1} 
+                            onValueChange={(val) => handleUpdateElementFinal(activeElement.id, { bgOpacity: val[0] })} 
+                          />
+                          <Input 
+                            type="number" 
+                            className="w-16 h-8 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold shadow-inner" 
+                            value={activeElement.bgOpacity || 0}
+                            onChange={(e) => handleUpdateElementFinal(activeElement.id, { bgOpacity: Number(e.target.value) })}
+                          />
+                       </div>
+                    </div>
+                  )}
+
+                  {/* WATERMARK SPECIFIC */}
                   {activeElement.id === 'watermark' && (
                     <div className="space-y-4 p-4 bg-slate-50 rounded-2xl border">
                       <div className="flex justify-between items-center">
@@ -603,22 +722,6 @@ export function DocumentTemplateManager({
                       <p className="text-[8px] font-bold text-slate-400 uppercase text-center mt-2 italic">Subtle visibility (3-7% recommended)</p>
                     </div>
                   )}
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos X (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos Y (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} /></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Width (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.width} onChange={(e) => handleUpdateElementFinal(activeElement.id, { width: Number(e.target.value) })} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Height (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.height} onChange={(e) => handleUpdateElementFinal(activeElement.id, { height: Number(e.target.value) })} /></div>
-                  </div>
-                  <div className="space-y-4 pt-6 border-t">
-                    <Label className="text-[9px] font-black uppercase text-slate-400">Typography</Label>
-                    <Select value={activeElement.fontSize.toString()} onValueChange={(v) => handleUpdateElementFinal(activeElement.id, { fontSize: Number(v) })}>
-                      <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{[8, 9, 10, 11, 12, 14, 16, 18, 24].map(s => <SelectItem key={s} value={s.toString()}>{s}pt</SelectItem>)}</SelectContent>
-                    </Select>
-                  </div>
                 </div>
               </div>
             ) : (
@@ -676,7 +779,7 @@ export function DocumentTemplateManager({
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50">
+      <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50" onClick={() => setActiveElementId(null)}>
         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20 no-print" onClick={(e) => e.stopPropagation()}>
           <div className="flex bg-slate-100 p-1 rounded-xl border">
              <button onClick={(e) => { e.stopPropagation(); setZoom(Math.max(0.2, zoom - 0.1)); }} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomOut className="h-4 w-4" /></button>
@@ -715,14 +818,30 @@ export function DocumentTemplateManager({
                  onClick={(e) => { e.stopPropagation(); setActiveElementId(section.id); }}
                  className={cn(
                    "absolute border-2 transition-all overflow-hidden",
-                   activeElementId === section.id ? "border-primary ring-8 ring-primary/5 bg-primary/5 z-40" : "border-slate-100 hover:border-primary/40 bg-white",
+                   activeElementId === section.id ? "border-primary ring-8 ring-primary/5 z-40" : "border-slate-100 hover:border-primary/40 bg-white",
                    section.locked ? "cursor-not-allowed" : "cursor-move"
                  )}
                  style={{ 
-                   left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-                   textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : (section.opacity ?? 1)
+                   left: `${section.x}mm`, 
+                   top: `${section.y}mm`, 
+                   width: `${section.width}mm`, 
+                   height: `${section.height || 10}mm`,
+                   textAlign: section.textAlign, 
+                   fontSize: `${section.fontSize}pt`, 
+                   fontWeight: section.fontWeight,
+                   fontFamily: section.fontFamily || 'Inter',
+                   fontStyle: section.fontStyle || 'normal',
                  }}
                >
+                  {/* Background Layer with isolated transparency control */}
+                  <div 
+                    className="absolute inset-0 -z-10" 
+                    style={{ 
+                        backgroundColor: section.backgroundColor || 'transparent',
+                        opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : (1 - (section.bgOpacity || 0) / 100)
+                    }} 
+                  />
+
                   {!section.locked && activeElementId === section.id && (
                     <div onMouseDown={(e) => onMouseDown(e, section.id, 'resize')} className="absolute bottom-0 right-0 h-4 w-4 bg-primary cursor-nwse-resize flex items-center justify-center text-white"><div className="w-1.5 h-1.5 border-b border-r border-white" /></div>
                   )}
@@ -748,7 +867,7 @@ export function DocumentTemplateManager({
         ) : (
           <div className="p-20 text-center opacity-30 h-full flex flex-col items-center justify-center">
              <ShieldAlert className="h-10 w-10 mb-4" />
-             <p className="text-sm font-bold uppercase">No Preview Data Identified</p>
+             <p className="text-sm font-bold uppercase">Please select a quotation for print preview.</p>
           </div>
         )}
       </div>

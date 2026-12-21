@@ -851,11 +851,14 @@ export interface LayoutElement {
   width: number;
   height?: number;
   fontSize: number;
+  fontFamily?: string;
   fontWeight: string;
+  fontStyle?: string;
   textAlign: 'left' | 'center' | 'right';
   visible: boolean;
   color?: string;
   backgroundColor?: string;
+  bgOpacity?: number;
   borderColor?: string;
   borderWidth?: number;
   lineHeight?: number;

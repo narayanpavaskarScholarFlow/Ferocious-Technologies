@@ -215,34 +215,40 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'productMatrix': return (
-        <div className="w-full border-2 border-[#001F3D]">
-           <div className="bg-[#001F3D] text-white flex text-[8px] font-black p-1">
-              <span className="w-10 text-center shrink-0">SR.</span>
-              <span className="flex-1 px-2">IDENTITY PROTOCOL & DESCRIPTION</span>
-              <span className="w-20 text-center shrink-0">HSN</span>
-              <span className="w-12 text-center shrink-0">QTY</span>
-              <span className="w-24 text-right pr-2 shrink-0">RATE</span>
-           </div>
-           {(record.items || []).map((item, idx) => (
-             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold min-h-[15mm]">
-                <span className="text-center text-slate-300 w-10 shrink-0">{idx+1}</span>
-                <div className="flex-1 flex gap-4 min-w-0 px-2">
-                  {item.imageUrl && (
-                    <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
-                      <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
-                    </div>
-                  )}
-                  <div className="flex flex-col min-w-0 flex-1 space-y-1">
-                    <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
-                    {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
-                  </div>
-                </div>
-                <span className="w-20 text-center font-code shrink-0 text-slate-500">{item.hsn}</span>
-                <span className="w-12 text-center shrink-0 text-[#001F3D]">{item.qty}</span>
-                <span className="w-24 text-right pr-2 shrink-0 text-[#001F3D]">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-             </div>
-           ))}
-        </div>
+        <table className="w-full border-2 border-[#001F3D] border-collapse">
+           <thead className="bg-[#001F3D] text-white">
+              <tr className="text-[7px] font-black uppercase tracking-wider">
+                 <th className="p-2 border-r border-white/10 text-center w-[10mm]">SR.</th>
+                 <th className="p-2 border-r border-white/10 text-left">IDENTITY PROTOCOL & DESCRIPTION</th>
+                 <th className="p-2 border-r border-white/10 text-center w-[20mm]">HSN/SAC</th>
+                 <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
+                 <th className="p-2 text-right w-[24mm] pr-4">RATE (₹)</th>
+              </tr>
+           </thead>
+           <tbody>
+              {(record.items || []).map((item, idx) => (
+                <tr key={idx} className="border-t border-slate-100 text-[9px] font-bold break-inside-avoid">
+                   <td className="text-center py-4 border-r border-slate-100 align-top text-slate-300">{idx+1}</td>
+                   <td className="p-2 border-r border-slate-100">
+                      <div className="flex gap-4 items-start">
+                        {item.imageUrl && (
+                          <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                            <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                          </div>
+                        )}
+                        <div className="flex flex-col min-w-0 flex-1 space-y-1">
+                          <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
+                          {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
+                        </div>
+                      </div>
+                   </td>
+                   <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
+                   <td className="text-center py-4 border-r border-slate-100 text-[#001F3D] align-top">{item.qty}</td>
+                   <td className="text-right pr-4 py-4 text-[#001F3D] align-top">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                </tr>
+              ))}
+           </tbody>
+        </table>
       );
       case 'billingDetails': return (
         <div className="space-y-2 text-right">
@@ -275,26 +281,100 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
         </div>
       );
-      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" /></div>;
+      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[120mm]" /></div>;
       case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
       default: return null;
     }
   };
 
+  // PIVOT FLOW LOGIC: Handle dynamic height shifts for multi-page documents
+  const matrixSection = layout.sections.find(s => s.id === 'productMatrix');
+  const pivotY = matrixSection?.y || 120;
+  const matrixOrigHeight = matrixSection?.height || 50;
+  const matrixBottom = pivotY + matrixOrigHeight;
+
+  const topSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y < pivotY);
+  const bottomSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y >= pivotY);
+  const staticSections = layout.sections.filter(s => (s.id === 'watermark' || s.id === 'footer') && s.visible);
+
   return (
-    <div className={cn("relative bg-white mx-auto", layout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]")}>
-       {layout.sections.filter(s => s.visible).map(section => (
+    <div className={cn("relative bg-white mx-auto flex flex-col", layout.orientation === 'landscape' ? "w-[297mm]" : "w-[210mm]")} style={{ minHeight: layout.orientation === 'landscape' ? '210mm' : '297mm' }}>
+       <style dangerouslySetInnerHTML={{ __html: `
+         @media print {
+           table { width: 100%; border-collapse: collapse; }
+           thead { display: table-header-group; }
+           tr { break-inside: avoid; }
+           .absolute { position: absolute !important; }
+           .relative { position: relative !important; }
+         }
+       `}} />
+
+       {/* Background / Static Nodes */}
+       {staticSections.map(section => (
          <div 
            key={section.id} 
            className="absolute overflow-hidden"
            style={{ 
              left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
+             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight,
+             opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : 1, zIndex: section.id === 'watermark' ? 0 : 50
            }}
          >
             {getSectionContent(section.id)}
          </div>
        ))}
+
+       {/* HEADER MATRIX (Static position block) */}
+       <div className="relative w-full shrink-0" style={{ height: `${pivotY}mm` }}>
+          {topSections.map(section => (
+            <div 
+              key={section.id} 
+              className="absolute overflow-hidden"
+              style={{ 
+                left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
+                textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight
+              }}
+            >
+              {getSectionContent(section.id)}
+            </div>
+          ))}
+       </div>
+
+       {/* DYNAMIC PRODUCT MATRIX (Relative flow block) */}
+       {matrixSection && (
+         <div 
+           className="relative shrink-0" 
+           style={{ 
+             marginLeft: `${matrixSection.x}mm`, 
+             width: `${matrixSection.width}mm`,
+             minHeight: `${matrixSection.height}mm`,
+             marginBottom: '10mm'
+           }}
+         >
+            {getSectionContent('productMatrix')}
+         </div>
+       )}
+
+       {/* FOOTER MATRIX (Follows dynamic matrix in flow) */}
+       <div className="relative w-full flex-1">
+          {bottomSections.map(section => (
+            <div 
+              key={section.id} 
+              className="absolute overflow-hidden"
+              style={{ 
+                left: `${section.x}mm`, 
+                top: `${section.y - matrixBottom}mm`, // Relative offset from original design matrix end
+                width: `${section.width}mm`, 
+                height: `${section.height || 10}mm`,
+                textAlign: section.textAlign, 
+                fontSize: `${section.fontSize}pt`, 
+                fontWeight: section.fontWeight 
+              }}
+            >
+              {getSectionContent(section.id)}
+            </div>
+          ))}
+       </div>
     </div>
   );
 };
@@ -1517,4 +1597,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-}
+};

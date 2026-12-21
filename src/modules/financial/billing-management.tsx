@@ -332,9 +332,12 @@ const RevisionHistoryDialog = ({
                       <p className="text-xs font-bold text-slate-700 uppercase">Valuation: ₹ {rev.amount?.toLocaleString()}</p>
                       <p className="text-[8px] text-slate-400 font-bold uppercase mt-1">Sync Date: {rev.date}</p>
                    </div>
-                   <Button variant="outline" size="sm" className="h-9 px-4 rounded-none font-black uppercase text-[8px] gap-2 opacity-0 group-hover:opacity-100" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}>
+                   <button 
+                    className="h-9 px-4 rounded-none font-black uppercase text-[8px] gap-2 opacity-0 group-hover:opacity-100 border border-slate-200 flex items-center hover:bg-slate-50 transition-all" 
+                    onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}
+                   >
                       Restore Matrix <ChevronRight className="h-3 w-3" />
-                   </Button>
+                   </button>
                 </div>
               ))}
            </div>
@@ -364,6 +367,8 @@ const FullPageEditor = ({
   showDiscount,
   setIsHistoryOpen,
   setHistoryBaseNumber,
+  printRef,
+  activeDesignerTemplate,
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -384,6 +389,8 @@ const FullPageEditor = ({
   showDiscount: boolean;
   setIsHistoryOpen: (b: boolean) => void;
   setHistoryBaseNumber: (s: string | null) => void;
+  printRef: React.RefObject<HTMLDivElement | null>;
+  activeDesignerTemplate: PrintLayout | undefined;
 }) => {
   const {toast} = useToast();
 
@@ -1036,74 +1043,18 @@ const FullPageEditor = ({
           </div>
         )}
       </div>
-
-      <Dialog open={isDeleteModalOpen} onOpenChange={open => { 
-        if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); document.body.style.pointerEvents = 'auto'; } 
-      }}>
-        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
-           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
-              {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
-              <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription></div>
-           </DialogHeader>
-           <div className="p-10 space-y-8">
-              {deleteStep === 1 && recordToDelete && (
-                <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                   <div className="p-8 bg-slate-50 border-slate-100 rounded-none space-y-4 shadow-inner">
-                      <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span><p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p></div>
-                      <div className="grid grid-cols-2 gap-4"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p></div><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span><p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p></div></div>
-                   </div>
-                   <div className="space-y-4">
-                      <Label className="text-[10px] font-black uppercase text-slate-500 ml-1">ENTER YOUR LOGIN PASSWORD</Label>
-                      <div className="relative">
-                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} />
-                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-                      </div>
-                   </div>
-                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}</Button></div>
-                </div>
-              )}
-              {deleteStep === 3 && recordToDelete && (
-                <div className="space-y-8 text-center animate-in zoom-in-95 duration-500">
-                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of <br/> {recordToDelete.number}?</p>
-                   <div className="flex gap-4">
-                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Cancel Deletion</Button>
-                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
-                   </div>
-                </div>
-              )}
-           </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };
 
-interface BillingManagementProps {
-  currentUser: string | null;
-  customers: Customer[];
-  vendors: Vendor[];
-  records: BillingRecord[];
-  orders: Order[];
-  users: SystemUser[];
-  inventory: InventoryItem[];
-  products: ProductMaster[];
-  permissions: Record<string, PermissionLevel>;
-  onSaveRecord: (record: BillingRecord) => void;
-  onDeleteRecord: (id: string) => void;
-  uiSettings: UISettings;
-  initialTab?: string;
-  jobWorks?: JobWork[];
-  onNavigateToJobWork?: (id: string) => void;
-  onNavigateToWorkOrder?: (data: any) => void;
-}
-
 export function BillingManagement({ 
-  customers, vendors, records, orders, users, inventory, products, permissions, 
+  currentUser, customers, vendors, records, orders, users, inventory, products, permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
   jobWorks = [], onNavigateToJobWork, onNavigateToWorkOrder
 }: BillingManagementProps) {
   const db = useFirestore();
   const { toast } = useToast();
+  const printRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
@@ -1112,6 +1063,13 @@ export function BillingManagement({
   const [isSaving, setIsSaving] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
+  const [deleteStep, setDeleteStep] = useState(1);
+  const [passwordAttempt, setPasswordAttempt] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({
     id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
@@ -1175,7 +1133,7 @@ export function BillingManagement({
   };
 
   const handleExportPDF = async () => {
-    const element = document.getElementById('quotation-print-matrix');
+    const element = printRef.current;
     if (!element) return;
     setIsGeneratingPDF(true);
     element.classList.remove('hidden');
@@ -1193,11 +1151,61 @@ export function BillingManagement({
     }
   };
 
+  const handleVerifyPassword = () => {
+    setIsVerifyingPassword(true);
+    // Simple verification simulation
+    setTimeout(() => {
+       if (passwordAttempt === 'admin123') {
+          setDeleteStep(3);
+       } else {
+          toast({ variant: "destructive", title: "Auth Failed" });
+       }
+       setIsVerifyingPassword(false);
+    }, 500);
+  };
+
+  const handleFinalDelete = () => {
+    if (recordToDelete) {
+       onDeleteRecord(recordToDelete.id);
+       setIsDeleteModalOpen(false);
+    }
+  };
+
+  const filteredRecords = useMemo(() => {
+    return records.filter(r => {
+      const isTab = r.type === activeTab;
+      if (!isTab) return false;
+      const matchesSearch = r.number.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                           r.customerName.toLowerCase().includes(searchTerm.toLowerCase());
+      return matchesSearch;
+    });
+  }, [records, activeTab, searchTerm]);
+
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
       {isRecordFormOpen ? (
         <FullPageEditor 
-          formData={formData} setFormData={setFormData} readOnly={permissions[activeTab] === 'read'} isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={executeSave} handleSaveAndPrint={() => { executeSave().then(handleExportPDF); }} customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
+          formData={formData} 
+          setFormData={setFormData} 
+          readOnly={permissions[activeTab] === 'read'} 
+          isGeneratingPDF={isGeneratingPDF} 
+          handleExportPDF={handleExportPDF} 
+          handleSave={executeSave} 
+          handleSaveAndPrint={() => { executeSave().then(handleExportPDF); }} 
+          customers={customers} 
+          products={products} 
+          uiSettings={uiSettings} 
+          activeTab={activeTab} 
+          isSaving={isSaving} 
+          totalQuotationVal={totalQuotationVal} 
+          totalTax={totalTax} 
+          totalAdditionalChargesValue={totalAdditionalChargesValue} 
+          grandTotal={grandTotal} 
+          showDiscount={showDiscount} 
+          setIsHistoryOpen={setIsHistoryOpen} 
+          setHistoryBaseNumber={setHistoryBaseNumber}
+          printRef={printRef}
+          activeDesignerTemplate={activeDesignerTemplate}
         />
       ) : (
         <div className="p-8 space-y-8 no-print">
@@ -1208,10 +1216,16 @@ export function BillingManagement({
           <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
              <Table>
                 <TableHeader className="bg-slate-50/50">
-                   <TableRow><TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Identity Node</TableHead><TableHead className="text-[10px] font-bold uppercase">Customer</TableHead><TableHead className="text-right text-[10px] font-bold uppercase">Amount</TableHead><TableHead className="text-center text-[10px] font-bold uppercase">Status</TableHead><TableHead className="text-right px-8"></TableHead></TableRow>
+                   <TableRow>
+                    <TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Identity Node</TableHead>
+                    <TableHead className="text-[10px] font-bold uppercase">Customer</TableHead>
+                    <TableHead className="text-right text-[10px] font-bold uppercase">Amount</TableHead>
+                    <TableHead className="text-center text-[10px] font-bold uppercase">Status</TableHead>
+                    <TableHead className="text-right px-8"></TableHead>
+                  </TableRow>
                 </TableHeader>
                 <TableBody>
-                   {records.filter(r => r.type === activeTab).map(r => (
+                   {filteredRecords.map(r => (
                      <TableRow key={r.id} className="h-20 hover:bg-slate-50/50 transition-all cursor-pointer group" onClick={() => handleOpenForm(r.type, r)}>
                         <TableCell className="px-8 font-code font-bold text-primary">{r.number}</TableCell>
                         <TableCell className="font-bold text-slate-700 uppercase">{r.customerName}</TableCell>
@@ -1226,6 +1240,44 @@ export function BillingManagement({
         </div>
       )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
+      
+      <Dialog open={isDeleteModalOpen} onOpenChange={open => { 
+        if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); document.body.style.pointerEvents = 'auto'; } 
+      }}>
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
+           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
+              {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
+              <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription></div>
+           </DialogHeader>
+           <div className="p-10 space-y-8">
+              {deleteStep === 1 && recordToDelete && (
+                <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                   <div className="p-8 bg-slate-50 border-slate-100 rounded-none space-y-4 shadow-inner">
+                      <div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span><p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p></div>
+                      <div className="grid grid-cols-2 gap-4"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p></div><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span><p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p></div></div>
+                   </div>
+                   <div className="space-y-4">
+                      <Label className="text-[10px] font-black uppercase text-slate-500 ml-1">ENTER YOUR LOGIN PASSWORD</Label>
+                      <div className="relative">
+                        <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} />
+                        <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                      </div>
+                   </div>
+                   <div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}</Button></div>
+                </div>
+              )}
+              {deleteStep === 3 && recordToDelete && (
+                <div className="space-y-8 text-center animate-in zoom-in-95 duration-500">
+                   <p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of <br/> {recordToDelete.number}?</p>
+                   <div className="flex gap-4">
+                      <Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Cancel Deletion</Button>
+                      <Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
+                   </div>
+                </div>
+              )}
+           </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

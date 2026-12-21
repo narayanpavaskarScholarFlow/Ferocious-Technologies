@@ -41,7 +41,8 @@ import {
   Loader2,
   AlertTriangle,
   ImageIcon,
-  Zap
+  Zap,
+  Check
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -71,13 +72,6 @@ const DOCUMENT_TYPES = [
   { id: 'timeline', label: 'Production Timeline' },
 ];
 
-const FONT_FAMILIES = [
-  { name: 'Standard Sans', value: 'Inter' },
-  { name: 'Space Grotesk', value: 'Space Grotesk' },
-  { name: 'Source Code', value: 'Source Code Pro' },
-  { name: 'Serif', value: 'serif' },
-];
-
 const SECTION_LIBRARY = [
   { id: 'logo', label: 'Company Logo' },
   { id: 'companyInfo', label: 'Company Information' },
@@ -100,12 +94,11 @@ const DEFAULT_ELEMENTS: LayoutElement[] = [
   { id: 'title', label: 'Document Title', x: 150, y: 10, width: 50, height: 10, fontSize: 18, fontWeight: 'bold', textAlign: 'right', visible: true, locked: false },
 ];
 
-// Mapping for Governance Node IDs to Document Type IDs
 const MODULE_TO_DOCTYPE_MAP: Record<string, string> = {
   'quotations': 'quotation',
   'orders': 'order',
   'billing': 'invoice',
-  'customers': 'quotation', // Default to quotation if no direct doc mapping
+  'customers': 'quotation',
   'vendors': 'purchase_order',
   'products': 'quotation',
   'production': 'order',
@@ -139,19 +132,17 @@ export function DocumentTemplateManager({
   const [zoom, setZoom] = useState(0.6);
   const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
-  
-  // LIVE DATA SYNC STATE
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
   const [isGeneratingTest, setIsGeneratingTest] = useState(false);
+  const [history, setHistory] = useState<PrintLayout[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
 
-  // Sync internal doc type with external governance module
   useEffect(() => {
     if (activeModule && MODULE_TO_DOCTYPE_MAP[activeModule]) {
       setSelectedDocType(MODULE_TO_DOCTYPE_MAP[activeModule]);
     }
   }, [activeModule]);
 
-  // DATA FETCHING
   const quoteQuery = useMemoFirebase(() => {
     if (!db) return null;
     return query(collection(db, 'billing'), where('type', '==', 'quotation'), orderBy('date', 'desc'));
@@ -161,10 +152,6 @@ export function DocumentTemplateManager({
   const activeQuoteData = useMemo(() => {
     return allQuotes?.find(q => q.id === selectedQuoteId) || null;
   }, [allQuotes, selectedQuoteId]);
-
-  // Undo/Redo Stack
-  const [history, setHistory] = useState<PrintLayout[]>([]);
-  const [historyIndex, setHistoryIndex] = useState(-1);
 
   const docLayouts = useMemo(() => {
     return uiSettings.allLayouts?.filter(l => l.documentType === selectedDocType) || [];
@@ -216,7 +203,6 @@ export function DocumentTemplateManager({
       setHistory([JSON.parse(JSON.stringify(layout))]);
       setHistoryIndex(0);
     } else {
-        // Reset to default for new doc type
         const newDefault = {
             id: `layout-${selectedDocType}-${Date.now()}`,
             name: `New ${selectedDocType} Template`,
@@ -262,24 +248,17 @@ export function DocumentTemplateManager({
     pushToHistory(newLayout);
   };
 
-  // Drag and Resize State
   const [isInteracting, setIsInteracting] = useState<{ type: 'drag' | 'resize'; id: string; startX: number; startY: number; startValX: number; startValY: number; startW: number; startH: number } | null>(null);
 
   const onMouseDown = (e: React.MouseEvent, id: string, type: 'drag' | 'resize') => {
     e.stopPropagation();
     const section = localLayout.sections.find(s => s.id === id);
     if (section?.locked) return;
-
     setActiveElementId(id);
     setIsInteracting({
-      type,
-      id,
-      startX: e.clientX,
-      startY: e.clientY,
-      startValX: section?.x || 0,
-      startValY: section?.y || 0,
-      startW: section?.width || 0,
-      startH: section?.height || 0
+      type, id, startX: e.clientX, startY: e.clientY,
+      startValX: section?.x || 0, startValY: section?.y || 0,
+      startW: section?.width || 0, startH: section?.height || 0
     });
   };
 
@@ -291,7 +270,6 @@ export function DocumentTemplateManager({
     const dy = (e.clientY - startY) * mmPerPx;
     const snap = 1;
     const roundToSnap = (val: number) => Math.round(val / snap) * snap;
-
     if (type === 'drag') {
       handleUpdateElement(id, { x: roundToSnap(startValX + dx), y: roundToSnap(startValY + dy) });
     } else if (type === 'resize') {
@@ -357,7 +335,6 @@ export function DocumentTemplateManager({
   const getSectionContent = (id: string) => {
     if (!activeQuoteData) return <div className="p-4 border-2 border-dashed opacity-20">Awaiting_Data_Sync</div>;
     const q = activeQuoteData;
-    
     switch (id) {
       case 'logo': return <div className="w-full h-full flex items-center justify-center p-2"><img src={q.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" /></div>;
       case 'companyInfo': return (
@@ -423,6 +400,54 @@ export function DocumentTemplateManager({
     onActivateLayout?.(localLayout);
   };
 
+  const handleAddOrSelectSection = (item: typeof SECTION_LIBRARY[0]) => {
+    const existingSection = localLayout.sections.find(s => s.id === item.id);
+    
+    if (existingSection) {
+      setActiveElementId(item.id);
+      toast({ title: "Focus Transfer", description: `${item.label} matrix node selected on canvas.` });
+    } else {
+      const ns: LayoutElement = {
+        id: item.id, 
+        label: item.label, 
+        x: 20, 
+        y: 20, 
+        width: 100, 
+        height: 20, 
+        fontSize: 10, 
+        fontWeight: 'normal', 
+        textAlign: 'left' as const, 
+        visible: true, 
+        locked: false
+      };
+      const newLayout = {
+        ...localLayout, 
+        sections: [...localLayout.sections, ns]
+      };
+      setLocalLayout(newLayout);
+      setActiveElementId(item.id);
+      pushToHistory(newLayout);
+      toast({ title: "Node Appended", description: `${item.label} successfully initialized on A4 matrix.` });
+    }
+  };
+
+  const handleRemoveSection = (id: string) => {
+    const isRequired = ['logo', 'title', 'companyInfo'].includes(id);
+    if (isRequired) {
+      toast({ variant: "destructive", title: "Core Node Lock", description: "Institutional identity nodes are mandatory for this document matrix." });
+      return;
+    }
+
+    const newLayout = {
+      ...localLayout,
+      sections: localLayout.sections.filter(s => s.id !== id)
+    };
+    setLocalLayout(newLayout);
+    setActiveElementId(null);
+    pushToHistory(newLayout);
+    toast({ title: "Node Purged", description: "Section removed from current draft matrix." });
+  };
+
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
       <aside className="w-full md:w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
@@ -462,6 +487,12 @@ export function DocumentTemplateManager({
                     <h3 className="text-xs font-black uppercase text-slate-900">{activeElement.label}</h3>
                   </div>
                   <div className="flex items-center gap-2">
+                    <button 
+                      className="p-2 rounded-lg text-slate-300 hover:text-red-500 transition-all"
+                      onClick={() => handleRemoveSection(activeElement.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                     <button className={cn("p-2 rounded-lg transition-all", activeElement.locked ? "text-red-500 bg-red-50" : "text-slate-300")} onClick={() => handleUpdateElementFinal(activeElement.id, { locked: !activeElement.locked })}>
                       {activeElement.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
                     </button>
@@ -500,8 +531,21 @@ export function DocumentTemplateManager({
                     {SECTION_LIBRARY.map(item => {
                       const exists = localLayout.sections.some(s => s.id === item.id);
                       return (
-                        <button key={item.id} onClick={() => { if(!exists) { const ns = {id: item.id, label: item.label, x: 20, y: 20, width: 60, height: 20, fontSize: 10, fontWeight: 'normal', textAlign: 'left' as const, visible: true, locked: false}; setLocalLayout({...localLayout, sections: [...localLayout.sections, ns]}); pushToHistory({...localLayout, sections: [...localLayout.sections, ns]}); } }} className={cn("w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all", exists ? "bg-slate-50 border-slate-50 opacity-40" : "bg-white border-slate-50 hover:border-primary/20")}>
-                          <div className="flex items-center gap-3"><div className={cn("p-2 rounded-xl", exists ? "bg-slate-100" : "bg-primary/5")}><Plus className="h-3.5 w-3.5" /></div><span className="text-11px font-bold uppercase text-slate-600">{item.label}</span></div>
+                        <button 
+                          key={item.id} 
+                          onClick={() => handleAddOrSelectSection(item)} 
+                          className={cn(
+                            "w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all", 
+                            exists ? "bg-primary/5 border-primary/20 shadow-sm" : "bg-white border-slate-50 hover:border-primary/20"
+                          )}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className={cn("p-2 rounded-xl transition-all", exists ? "bg-primary text-white" : "bg-primary/5 text-primary")}>
+                              {exists ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                            </div>
+                            <span className="text-[11px] font-bold uppercase text-slate-700">{item.label}</span>
+                          </div>
+                          {exists && <Badge className="bg-primary/10 text-primary border-none text-[7px] font-black uppercase px-2 tracking-tighter">ON_CANVAS</Badge>}
                         </button>
                       );
                     })}
@@ -586,7 +630,6 @@ export function DocumentTemplateManager({
         </div>
       </main>
 
-      {/* HIDDEN PRINT NODE FOR TEST PDF (REPLICATES CANVAS WITHOUT CONTROLS) */}
       <div id="designer-test-print-node" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-0 m-0 z-[-1]">
         <div className={cn("relative bg-white", localLayout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]")}>
            {localLayout.sections.filter(s => s.visible).map(section => (

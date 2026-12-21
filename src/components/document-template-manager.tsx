@@ -84,10 +84,27 @@ const SECTION_LIBRARY = [
   { id: 'shipTo', label: 'Ship To Details' },
   { id: 'productMatrix', label: 'Product Matrix' },
   { id: 'billingDetails', label: 'Financial Summary' },
+  { id: 'commercialTerms', label: 'Terms & Conditions' },
+  { id: 'bankDetails', label: 'Bank Details' },
   { id: 'signature', label: 'Authorized Signature' },
   { id: 'watermark', label: 'Company Watermark' },
   { id: 'footer', label: 'Footer' },
 ];
+
+function numberToWords(num: number): string {
+  if (num === 0) return "ZERO RUPEES ONLY";
+  const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
+  const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
+  function convert(n: number): string {
+    if (n < 20) return single[n];
+    if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
+    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
+    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
+    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
+    return convert(Math.floor(num)) + " RUPEES ONLY";
+  }
+  return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
+}
 
 const DEFAULT_ELEMENTS: LayoutElement[] = [
   { id: 'logo', label: 'Company Logo', x: 10, y: 10, width: 40, height: 40, fontSize: 12, fontWeight: 'normal', textAlign: 'left', visible: true, locked: false },
@@ -162,6 +179,24 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString()}</span></div>
            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString()}</span></div>
            <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString()}</span></div>
+           <div className="pt-2"><p className="text-[8px] font-black uppercase text-slate-300">In Words: {numberToWords(record.amount || 0)}</p></div>
+        </div>
+      );
+      case 'commercialTerms': return (
+        <div className="space-y-1">
+           <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-2 mb-1">TERMS & CONDITIONS</h4>
+           <div className="text-[9px] text-slate-500 whitespace-pre-wrap leading-relaxed">{record.terms || 'Standard industrial terms apply.'}</div>
+        </div>
+      );
+      case 'bankDetails': return (
+        <div className="space-y-1">
+           <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK SETTLEMENT MATRIX</h4>
+           <div className="text-[9px] text-slate-700 font-bold uppercase">
+              <p>{record.erpBankName}</p>
+              <p>A/C: {record.erpBankAccountNumber}</p>
+              <p>IFSC: {record.erpBankIFSC}</p>
+              <p>Branch: {record.erpBankBranch}</p>
+           </div>
         </div>
       );
       case 'signature': return (
@@ -170,7 +205,14 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
         </div>
       );
-      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" /></div>;
+      case 'watermark': return (
+        <div 
+          className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
+          style={{ opacity: layout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}
+        >
+          <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" />
+        </div>
+      );
       case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
       default: return null;
     }
@@ -184,7 +226,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            className="absolute overflow-hidden"
            style={{ 
              left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
+             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.id === 'watermark' ? 1 : (section.opacity ?? 1)
            }}
          >
             {getSectionContent(section.id)}
@@ -402,7 +444,7 @@ export function DocumentTemplateManager({
   };
 
   const getSectionPreviewContent = (id: string) => {
-    if (!activeQuoteData) return <div className="p-4 border-2 border-dashed opacity-20">Awaiting_Data_Sync</div>;
+    if (!activeQuoteData) return <div className="p-4 border-2 border-dashed opacity-20 flex items-center justify-center h-full text-[8px] uppercase tracking-tighter">Awaiting_Data_Sync</div>;
     const q = activeQuoteData;
     switch (id) {
       case 'logo': return <div className="w-full h-full flex items-center justify-center p-2"><img src={q.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" /></div>;
@@ -414,7 +456,7 @@ export function DocumentTemplateManager({
            <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {q.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">QUOTATION</h2>;
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{selectedDocType.replace('_', ' ')}</h2>;
       case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{q.number?.split(' (PRO')[0]}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {q.date}</p>;
       case 'billTo': return (
@@ -422,6 +464,11 @@ export function DocumentTemplateManager({
            <p className="text-[11px] font-black text-[#001F3D]">{q.customerName}</p>
            <p className="text-[9px] font-medium leading-relaxed">{q.address}</p>
            <p className="text-[9px] font-black text-slate-900 mt-2">GST: {q.gstNumber || '---'}</p>
+        </div>
+      );
+      case 'shipTo': return (
+        <div className="space-y-1 text-slate-700 uppercase">
+           <p className="text-[9px] font-medium leading-relaxed">{q.shipTo || q.address}</p>
         </div>
       );
       case 'productMatrix': return (
@@ -451,10 +498,34 @@ export function DocumentTemplateManager({
            <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {q.amount?.toLocaleString()}</span></div>
         </div>
       );
+      case 'commercialTerms': return (
+        <div className="space-y-1">
+           <h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-2 mb-1">TERMS & CONDITIONS</h4>
+           <div className="text-[8px] text-slate-500 whitespace-pre-wrap leading-relaxed">{q.terms || 'Standard industrial terms apply.'}</div>
+        </div>
+      );
+      case 'bankDetails': return (
+        <div className="space-y-1">
+           <h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK DETAILS</h4>
+           <div className="text-[8px] text-slate-500 font-bold uppercase">
+              <p>{q.erpBankName || uiSettings.erpBankName}</p>
+              <p>A/C: {q.erpBankAccountNumber || uiSettings.erpBankAccountNumber}</p>
+              <p>IFSC: {q.erpBankIFSC || uiSettings.erpBankIFSC}</p>
+           </div>
+        </div>
+      );
       case 'signature': return (
         <div className="flex flex-col items-center gap-2">
            {q.signatorySignature || uiSettings.signatorySignature ? <img src={q.signatorySignature || uiSettings.signatorySignature} className="max-h-12 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
            <div className="text-center"><p className="text-[9px] font-black uppercase">{q.signatoryName || uiSettings.signatoryName}</p><p className="text-[7px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
+        </div>
+      );
+      case 'watermark': return (
+        <div 
+          className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
+          style={{ opacity: localLayout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}
+        >
+          <img src={q.companyLogo || uiSettings.brandLogo} className="w-[100mm]" />
         </div>
       );
       default: return <div className="flex items-center justify-center h-full text-[8px] font-bold uppercase opacity-30 tracking-widest">{id}_NODE</div>;
@@ -487,7 +558,8 @@ export function DocumentTemplateManager({
         fontWeight: 'normal', 
         textAlign: 'left' as const, 
         visible: true, 
-        locked: false
+        locked: false,
+        opacity: item.id === 'watermark' ? 0.05 : 1
       };
       const newLayout = {
         ...localLayout, 
@@ -577,6 +649,23 @@ export function DocumentTemplateManager({
                   </div>
                 </header>
                 <div className="space-y-6">
+                  {activeElement.id === 'watermark' && (
+                    <div className="space-y-4 p-4 bg-slate-50 rounded-2xl border">
+                      <div className="flex justify-between items-center">
+                        <Label className="text-[10px] font-black uppercase text-slate-500">Watermark Opacity</Label>
+                        <span className="text-[10px] font-bold font-code text-primary">{Math.round((activeElement.opacity || 0) * 100)}%</span>
+                      </div>
+                      <Slider 
+                        value={[(activeElement.opacity || 0) * 100]} 
+                        min={0} 
+                        max={15} 
+                        step={1} 
+                        onValueChange={(val) => handleUpdateElementFinal(activeElement.id, { opacity: val[0] / 100 })}
+                      />
+                      <p className="text-[8px] font-bold text-slate-400 uppercase text-center mt-2 italic">Subtle visibility (3-7% recommended)</p>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos X (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} /></div>
                     <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos Y (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} /></div>
@@ -667,7 +756,7 @@ export function DocumentTemplateManager({
         </header>
 
         <div 
-          className="flex-1 overflow-auto p-20 scrollbar-hide relative flex justify-center"
+          className="flex-1 overflow-auto p-2 scrollbar-hide relative flex justify-center"
         >
           <div 
             ref={canvasRef}
@@ -693,7 +782,7 @@ export function DocumentTemplateManager({
                  )}
                  style={{ 
                    left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-                   textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
+                   textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : (section.opacity ?? 1)
                  }}
                >
                   {!section.locked && activeElementId === section.id && (
@@ -724,3 +813,4 @@ export function DocumentTemplateManager({
     </div>
   );
 }
+

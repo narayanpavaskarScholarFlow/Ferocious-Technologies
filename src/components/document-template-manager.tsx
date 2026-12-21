@@ -451,7 +451,8 @@ export function DocumentTemplateManager({
 
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
-      <aside className="w-full md:w-[340px] bg-white border-r border-slate-200 flex flex-col shrink-0">
+      {/* SIDEBAR: Optimized for ES-09 15% Additional Width Increase */}
+      <aside className="w-full md:w-[280px] bg-white border-r border-slate-200 flex flex-col shrink-0">
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
               <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
@@ -614,7 +615,7 @@ export function DocumentTemplateManager({
 
              {localLayout.sections.filter(s => s.visible).map(section => (
                <div 
-                 key={section.id}
+                 key={section.id} 
                  onMouseDown={(e) => onMouseDown(e, section.id, 'drag')}
                  onClick={(e) => { e.stopPropagation(); setActiveElementId(section.id); }}
                  className={cn(

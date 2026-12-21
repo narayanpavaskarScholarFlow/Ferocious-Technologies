@@ -60,7 +60,7 @@ import {
   Zap,
   FileSignature
 } from 'lucide-react';
-import { SystemUser, PrintLayout, UISettings, AuditLog } from '@/lib/types';
+import { SystemUser, PrintLayout, UISettings, AuditLog, PermissionLevel } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -283,9 +283,9 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
       </header>
 
       <div className="flex-1 flex overflow-hidden">
-        {/* MODULE NAVIGATOR: Optimized for Preview Space (ES-08) */}
-        <aside className="w-[260px] border-r border-slate-100 flex flex-col bg-slate-50/50">
-           <div className="p-8"><h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Governance Nodes</h3></div>
+        {/* MODULE NAVIGATOR: Optimized for ES-09 15% Additional Width Increase */}
+        <aside className="w-[200px] border-r border-slate-100 flex flex-col bg-slate-50/50 shrink-0">
+           <div className="p-8"><h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Governance</h3></div>
            <ScrollArea className="flex-1 px-4">
               <div className="space-y-2 pb-10">
                  {MODULE_NODES.map(mod => (
@@ -293,25 +293,25 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                      key={mod.id}
                      onClick={() => setSelectedModule(mod.id)}
                      className={cn(
-                       "w-full flex items-center gap-4 p-4 rounded-2xl transition-all group",
+                       "w-full flex items-center gap-4 p-3 rounded-2xl transition-all group",
                        selectedModule === mod.id ? "bg-white shadow-xl ring-1 ring-slate-200" : "hover:bg-white/50"
                      )}
                    >
                       <div className={cn("p-2 rounded-xl transition-all", selectedModule === mod.id ? "bg-primary text-slate-900" : "bg-slate-100 text-slate-400 group-hover:bg-slate-200")}>
                         <mod.icon className="h-4 w-4" />
                       </div>
-                      <span className={cn("text-[11px] font-black uppercase tracking-widest truncate", selectedModule === mod.id ? "text-slate-900" : "text-slate-500")}>{mod.label}</span>
+                      <span className={cn("text-[10px] font-black uppercase tracking-widest truncate", selectedModule === mod.id ? "text-slate-900" : "text-slate-500")}>{mod.label}</span>
                    </button>
                  ))}
               </div>
            </ScrollArea>
         </aside>
 
-        {/* DESIGNER CANVAS: Increased available width by 15% (ES-08) */}
-        <div className="flex-1 flex flex-col bg-slate-100/50 p-6 md:p-6 overflow-hidden">
+        {/* DESIGNER CANVAS: Optimized for ES-09 15% Additional Width Increase */}
+        <div className="flex-1 flex flex-col bg-slate-100/50 p-2 overflow-hidden">
            <Tabs value={activeStudioTab} onValueChange={setActiveStudioTab} className="flex-1 flex flex-col overflow-hidden">
               <div className="flex justify-center shrink-0">
-                <TabsList className="bg-white p-1.5 rounded-full mb-8 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit">
+                <TabsList className="bg-white p-1.5 rounded-full mb-6 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit">
                    <TabsTrigger value="print-designer" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
                       <Printer className="h-4 w-4 mr-2" /> Print Layout Designer
                    </TabsTrigger>
@@ -624,3 +624,4 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     </div>
   );
 }
+

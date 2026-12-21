@@ -66,12 +66,25 @@ import {
   SelectValue 
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { useFirestore, useCollection, useMemoFirebase, useFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where, orderBy, limit, doc } from 'firebase/firestore';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
 // --- CONSTANTS ---
+
+const DOCUMENT_TYPES = [
+  "Quotation", 
+  "Invoice", 
+  "Proforma", 
+  "Delivery Challan", 
+  "Purchase Order", 
+  "Purchase Invoice",
+  "Credit Note",
+  "Debit Note",
+  "Order", 
+  "Timeline"
+];
 
 const FONT_FAMILIES = [
   { name: 'Standard Sans', value: 'Inter' },
@@ -130,7 +143,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       fontWeight: s.fontWeight || 'normal',
       fontStyle: s.fontStyle || 'normal',
       textAlign: s.textAlign || 'left',
-      backgroundColor: `rgba(255, 255, 255, ${1 - (s.opacity ?? 0)})`, // Inverted logic for bg transparency
+      backgroundColor: id === 'watermark' ? 'transparent' : `rgba(255, 255, 255, ${1 - (s.opacity ?? 0)})`,
       color: s.color || 'inherit',
     };
   };
@@ -265,10 +278,8 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
     }
   };
 
-  // PIVOT FLOW LOGIC: Separate absolute header from flowing content
   const matrixSection = layout.sections.find(s => s.id === 'productMatrix');
   const pivotY = matrixSection?.y || 120;
-  const matrixBottom = pivotY + (matrixSection?.height || 50);
 
   const topSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y < pivotY);
   const bottomSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y >= pivotY);
@@ -276,14 +287,12 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
 
   return (
     <div className={cn("relative bg-white mx-auto flex flex-col", layout.orientation === 'landscape' ? "w-[297mm]" : "w-[210mm]")} style={{ minHeight: layout.orientation === 'landscape' ? '210mm' : '297mm' }}>
-       {/* Background Nodes */}
        {backgroundSections.map(s => (
          <div key={s.id} className="absolute inset-0 z-0">
            {renderSection(s.id)}
          </div>
        ))}
 
-       {/* HEADER MATRIX (Absolute) */}
        <div className="relative w-full shrink-0" style={{ height: `${pivotY}mm` }}>
           {topSections.map(s => (
             <div 
@@ -299,7 +308,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           ))}
        </div>
 
-       {/* FLOW MATRIX (Relative) */}
        <div className="relative w-full flex-1 z-10" style={{ paddingLeft: `${matrixSection?.x || 10}mm`, width: `${matrixSection?.width || 190}mm` }}>
           <div className="mb-10">
             {renderSection('productMatrix')}
@@ -331,22 +339,17 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   );
 };
 
-// --- MAIN COMPONENT ---
-
 export function DocumentTemplateManager({ 
   activeModule, uiSettings, onSaveLayout, onDeleteLayout, onPublishLayout, onActivateLayout 
 }: { 
   activeModule: string, uiSettings: UISettings, onSaveLayout: (l: PrintLayout) => void, onDeleteLayout: (id: string) => void, onPublishLayout: (l: PrintLayout) => void, onActivateLayout: (l: PrintLayout) => void 
 }) {
   const db = useFirestore();
-  const { toast } = useToast();
   const [selectedDocType, setSelectedDocType] = useState('quotation');
   const [activeLayout, setActiveLayout] = useState<PrintLayout | null>(null);
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.7);
-  const printRef = useRef<HTMLDivElement>(null);
 
-  // PREVIEW DATA NODE
   const collectionName = useMemo(() => {
     if (selectedDocType === 'order' || selectedDocType === 'timeline') return 'orders';
     return 'billing';
@@ -355,14 +358,24 @@ export function DocumentTemplateManager({
   const previewQuery = useMemoFirebase(() => {
     let q = query(collection(db, collectionName), limit(5));
     if (collectionName === 'billing') {
-      q = query(collection(db, 'billing'), where('type', '==', selectedDocType === 'invoice' ? 'invoice' : selectedDocType), limit(5));
+      q = query(collection(db, 'billing'), where('type', '==', selectedDocType === 'invoice' ? 'invoice' : selectedDocType.toLowerCase().replace(' ', '_')), limit(5));
     }
     return q;
   }, [db, collectionName, selectedDocType]);
 
   const { data: previewRecords } = useCollection<any>(previewQuery);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
-  const activeRecord = useMemo(() => previewRecords?.find(r => r.id === selectedRecordId) || previewRecords?.[0] || {}, [previewRecords, selectedRecordId]);
+
+  useEffect(() => {
+    if (previewRecords && previewRecords.length > 0 && !selectedRecordId) {
+      setSelectedRecordId(previewRecords[0].id);
+    }
+  }, [previewRecords, selectedRecordId]);
+
+  const activeRecord = useMemo(() => 
+    previewRecords?.find(r => r.id === selectedRecordId) || previewRecords?.[0] || {}, 
+    [previewRecords, selectedRecordId]
+  );
 
   useEffect(() => {
     const existing = uiSettings.allLayouts?.find(l => l.documentType === selectedDocType && l.isDraft);
@@ -409,7 +422,6 @@ export function DocumentTemplateManager({
 
   return (
     <div className="flex h-full animate-in fade-in duration-700">
-      {/* LEFT: SECTION MATRIX */}
       <aside className="w-[200px] border-r border-slate-100 flex flex-col bg-slate-50/50 shrink-0 no-print">
         <div className="p-6 border-b"><h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">Sections</h3></div>
         <ScrollArea className="flex-1 p-4">
@@ -434,7 +446,6 @@ export function DocumentTemplateManager({
         </ScrollArea>
       </aside>
 
-      {/* CENTER: CANVAS */}
       <div className="flex-1 flex flex-col bg-slate-100/50 relative overflow-hidden">
         <header className="h-14 border-b bg-white/80 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-40 no-print">
            <div className="flex items-center gap-6">
@@ -468,7 +479,7 @@ export function DocumentTemplateManager({
         <ScrollArea className="flex-1 p-12 print:p-0">
           <div className="min-w-fit flex justify-center">
             {activeLayout && (
-              <div className="print-matrix animate-in zoom-in-95 duration-500 shadow-2xl">
+              <div className="print-matrix animate-in zoom-in-95 duration-500 shadow-2xl" style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
                 <DynamicA4Renderer record={activeRecord} layout={activeLayout} uiSettings={uiSettings} />
               </div>
             )}
@@ -476,7 +487,6 @@ export function DocumentTemplateManager({
         </ScrollArea>
       </div>
 
-      {/* RIGHT: PROPERTIES */}
       <aside className="w-[300px] border-l border-slate-100 bg-white flex flex-col shrink-0 no-print">
         <div className="p-6 border-b flex items-center justify-between">
           <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">Properties</h3>
@@ -485,12 +495,11 @@ export function DocumentTemplateManager({
         <ScrollArea className="flex-1">
           {selectedElement ? (
             <div className="p-6 space-y-8">
-              {/* Spatial Matrix */}
               <div className="space-y-4">
                 <Label className="text-[9px] font-black uppercase text-slate-400">Position Matrix (mm)</Label>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">X-POS</span><Input type="number" className="h-9 text-xs" value={selectedElement.x} onChange={e => handleUpdateSection({ x: Number(e.target.value) })} /></div>
-                  <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">Y-POS</span><Input type="number" className="h-9 text-xs" value={selectedElement.y} onChange={e => handleUpdateSection({ y: Number(s.target.value) })} /></div>
+                  <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">Y-POS</span><Input type="number" className="h-9 text-xs" value={selectedElement.y} onChange={e => handleUpdateSection({ y: Number(e.target.value) })} /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">WIDTH</span><Input type="number" className="h-9 text-xs" value={selectedElement.width} onChange={e => handleUpdateSection({ width: Number(e.target.value) })} /></div>
@@ -498,7 +507,6 @@ export function DocumentTemplateManager({
                 </div>
               </div>
 
-              {/* Typography Center */}
               <div className="space-y-4 pt-6 border-t">
                 <Label className="text-[9px] font-black uppercase text-slate-400">Typography Matrix</Label>
                 <div className="space-y-4">
@@ -564,7 +572,6 @@ export function DocumentTemplateManager({
                 </div>
               </div>
 
-              {/* Watermark/Bg Controls */}
               <div className="space-y-4 pt-6 border-t">
                  <Label className="text-[9px] font-black uppercase text-slate-400">Background Transparency</Label>
                  <div className="px-1 pt-2 space-y-4">

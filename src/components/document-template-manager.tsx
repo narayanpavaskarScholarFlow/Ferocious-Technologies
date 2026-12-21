@@ -112,7 +112,7 @@ export function DocumentTemplateManager({
   onPublishLayout: (layout: PrintLayout) => void,
   onActivateLayout?: (layout: PrintLayout) => void
 }) {
-  const { firestore: db } = useFirestore();
+  const db = useFirestore();
   const { toast } = useToast();
   const canvasRef = useRef<HTMLDivElement>(null);
   const printRef = useRef<HTMLDivElement>(null);
@@ -128,6 +128,7 @@ export function DocumentTemplateManager({
 
   // DATA FETCHING
   const quoteQuery = useMemoFirebase(() => {
+    if (!db) return null;
     return query(collection(db, 'billing'), where('type', '==', 'quotation'), orderBy('date', 'desc'));
   }, [db]);
   const { data: allQuotes } = useCollection<BillingRecord>(quoteQuery);
@@ -442,7 +443,7 @@ export function DocumentTemplateManager({
                       const exists = localLayout.sections.some(s => s.id === item.id);
                       return (
                         <button key={item.id} onClick={() => { if(!exists) { const ns = {id: item.id, label: item.label, x: 20, y: 20, width: 60, height: 20, fontSize: 10, fontWeight: 'normal', textAlign: 'left' as const, visible: true, locked: false}; setLocalLayout({...localLayout, sections: [...localLayout.sections, ns]}); pushToHistory({...localLayout, sections: [...localLayout.sections, ns]}); } }} className={cn("w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all", exists ? "bg-slate-50 border-slate-50 opacity-40" : "bg-white border-slate-50 hover:border-primary/20")}>
-                          <div className="flex items-center gap-3"><div className={cn("p-2 rounded-xl", exists ? "bg-slate-100" : "bg-primary/5")}><Plus className="h-3.5 w-3.5" /></div><span className="text-[11px] font-bold uppercase text-slate-600">{item.label}</span></div>
+                          <div className="flex items-center gap-3"><div className={cn("p-2 rounded-xl", exists ? "bg-slate-100" : "bg-primary/5")}><Plus className="h-3.5 w-3.5" /></div><span className="text-11px font-bold uppercase text-slate-600">{item.label}</span></div>
                         </button>
                       );
                     })}
@@ -543,4 +544,3 @@ export function DocumentTemplateManager({
     </div>
   );
 }
-

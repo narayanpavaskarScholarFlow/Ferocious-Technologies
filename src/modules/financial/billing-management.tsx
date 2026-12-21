@@ -200,12 +200,12 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{record.type?.replace('_', ' ')}</h2>;
-      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0]}</p>;
-      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date}</p>;
-      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || '---'}</p>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0] || record.id}</p>;
+      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date || record.startDate}</p>;
+      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || record.endDate || '---'}</p>;
       case 'billTo': return (
         <div className="space-y-1 text-slate-700 uppercase">
-           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName}</p>
+           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
            <p className="text-[9px] font-medium leading-relaxed">{record.address}</p>
            <p className="text-[9px] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
         </div>
@@ -215,7 +215,9 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <p className="text-[9px] font-medium leading-relaxed">{record.shipTo || record.address}</p>
         </div>
       );
-      case 'productMatrix': return (
+      case 'productMatrix': 
+        const isRevised = record.revisionNumber && parseInt(record.revisionNumber) > 0;
+        return (
         <table className="w-full border-2 border-[#001F3D] border-collapse">
            <thead className="bg-[#001F3D] text-white">
               <tr className="text-[7px] font-black uppercase tracking-wider">
@@ -224,6 +226,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                  <th className="p-2 border-r border-white/10 text-center w-[20mm]">HSN/SAC</th>
                  <th className="p-2 border-r border-white/10 text-center w-[15mm]">GST %</th>
                  <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
+                 {isRevised && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
                  <th className="p-2 text-right w-[24mm] pr-4">RATE (₹)</th>
               </tr>
            </thead>
@@ -236,7 +239,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                         <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
-                            <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                            <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
                           </div>
                         )}
                         {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
@@ -245,6 +248,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
                    <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
                    <td className="text-center py-4 border-r border-slate-100 text-[#001F3D] align-top">{item.qty}</td>
+                   {isRevised && <td className="text-center py-4 border-r border-slate-100 text-primary align-top">{item.discount}%</td>}
                    <td className="text-right pr-4 py-4 text-[#001F3D] align-top">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 </tr>
               ))}
@@ -284,12 +288,14 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
               <span className="text-slate-700">₹ {record.sgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
             </div>
           )}
-          {record.igst !== undefined && record.igst > 0 && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-              <span>IGST</span>
-              <span className="text-slate-700">₹ {record.igst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
-          )}
+          {record.id?.startsWith('QT-') || record.type === 'quotation' ? (
+            record.igst !== undefined && record.igst > 0 && (
+              <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+                <span>IGST</span>
+                <span className="text-slate-700">₹ {record.igst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+              </div>
+            )
+          ) : null}
 
           {(record.additionalChargesList || []).map((charge, idx) => (
             <div key={idx} className="flex justify-between gap-10 text-[9px] font-medium text-slate-500 italic">
@@ -1110,7 +1116,7 @@ const FullPageEditor = ({
                       <td className="p-2 border-r border-slate-100 text-center text-[10px] font-black">{item.qty}</td>
                       <td className="p-2 border-r border-slate-100 text-right text-[10px] font-bold">{item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                       <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>
-                      {showDiscount && <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-primary">{item.discount}%</td>}
+                      {showDiscount && <td className="p-2 border-r border-white/10 text-center text-[9px] font-bold text-primary">{item.discount}%</td>}
                       <td className="p-2 text-right text-[10px] font-black text-[#001F3D]">{item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                     </tr>
                   ))}
@@ -1189,6 +1195,24 @@ const FullPageEditor = ({
   );
 };
 
+interface BillingManagementProps {
+  customers: Customer[];
+  vendors: Vendor[];
+  records: BillingRecord[];
+  orders: Order[];
+  users: SystemUser[];
+  inventory: InventoryItem[];
+  products: ProductMaster[];
+  permissions: Record<string, PermissionLevel>;
+  onSaveRecord: (record: BillingRecord) => void;
+  onDeleteRecord: (id: string) => void;
+  uiSettings: UISettings;
+  initialTab?: string;
+  jobWorks?: JobWork[];
+  onNavigateToJobWork?: (id: string) => void;
+  onNavigateToWorkOrder?: (data: any) => void;
+}
+
 export function BillingManagement({ 
   currentUser, customers, vendors, records, orders, users, inventory, products, permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
@@ -1200,7 +1224,7 @@ export function BillingManagement({
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
-  const [editingRecordId, setEditingProductId] = useState<string | null>(null);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -1222,7 +1246,8 @@ export function BillingManagement({
   });
 
   const activeDesignerTemplate = useMemo(() => {
-    return uiSettings.allLayouts?.find(l => l.documentType === (activeTab === 'invoice' ? 'invoice' : activeTab) && l.status === 'Active');
+    const docType = activeTab === 'invoice' ? 'invoice' : activeTab;
+    return uiSettings.allLayouts?.find(l => l.documentType === docType && l.status === 'Active');
   }, [uiSettings.allLayouts, activeTab]);
 
   const totalQuotationVal = useMemo(() => {
@@ -1245,10 +1270,10 @@ export function BillingManagement({
 
   const handleOpenForm = (type: string, record?: BillingRecord) => {
     if (record) {
-      setEditingProductId(record.id);
+      setEditingRecordId(record.id);
       setFormData(record);
     } else {
-      setEditingProductId(null);
+      setEditingRecordId(null);
       const prefix = DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
@@ -1293,7 +1318,6 @@ export function BillingManagement({
 
   const handleVerifyPassword = () => {
     setIsVerifyingPassword(true);
-    // Simple verification simulation
     setTimeout(() => {
        if (passwordAttempt === 'admin123') {
           setDeleteStep(3);
@@ -1580,7 +1604,7 @@ export function BillingManagement({
                       <td className="p-2 border-r border-slate-100 text-center text-[10px] font-black">{item.qty}</td>
                       <td className="p-2 border-r border-slate-100 text-right text-[10px] font-bold">{item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                       <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>
-                      {showDiscount && <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-primary">{item.discount}%</td>}
+                      {showDiscount && <td className="p-2 border-r border-white/10 text-center text-[9px] font-bold text-primary">{item.discount}%</td>}
                       <td className="p-2 text-right text-[10px] font-black text-[#001F3D]">{item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                     </tr>
                   ))}

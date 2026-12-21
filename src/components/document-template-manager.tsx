@@ -46,12 +46,14 @@ import {
   ChevronLeft,
   Bold,
   Italic,
-  Baseline
+  Baseline,
+  Highlighter,
+  Upload
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer, PermissionLevel } from '@/lib/types';
+import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer, PermissionLevel, BillingLineItem } from '@/lib/types';
 import { 
   Select, 
   SelectContent, 
@@ -170,7 +172,9 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <p className="text-[9px] font-medium leading-relaxed">{record.shipTo || record.address}</p>
         </div>
       );
-      case 'productMatrix': return (
+      case 'productMatrix': 
+        const isRevised = record.revisionNumber && parseInt(record.revisionNumber) > 0;
+        return (
         <table className="w-full border-2 border-[#001F3D] border-collapse">
            <thead className="bg-[#001F3D] text-white">
               <tr className="text-[7px] font-black uppercase tracking-wider">
@@ -179,6 +183,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                  <th className="p-2 border-r border-white/10 text-center w-[20mm]">HSN/SAC</th>
                  <th className="p-2 border-r border-white/10 text-center w-[15mm]">GST %</th>
                  <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
+                 {isRevised && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
                  <th className="p-2 text-right w-[24mm] pr-4">RATE (₹)</th>
               </tr>
            </thead>
@@ -191,7 +196,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                         <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
-                            <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                            <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
                           </div>
                         )}
                         {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
@@ -200,6 +205,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
                    <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
                    <td className="text-center py-4 border-r border-slate-100 text-[#001F3D] align-top">{item.qty}</td>
+                   {isRevised && <td className="text-center py-4 border-r border-slate-100 text-primary align-top">{item.discount}%</td>}
                    <td className="text-right pr-4 py-4 text-[#001F3D] align-top">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 </tr>
               ))}
@@ -1012,4 +1018,3 @@ export function DocumentTemplateManager({
     </div>
   );
 }
-

@@ -7,14 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from '@/components/ui/table';
-import { 
   MousePointer2, 
   Layout, 
   Type, 
@@ -62,7 +54,8 @@ import {
   DialogContent, 
   DialogHeader, 
   DialogTitle, 
-  DialogDescription 
+  DialogDescription,
+  DialogFooter
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -100,6 +93,9 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
   const [selectedModule, setSelectedModule] = useState('quotations');
   const [viewport, setViewport] = useState('desktop');
   const [isLocked, setIsLocked] = useState(false);
+  
+  // Activation Isolation Node
+  const [activationLayout, setActivationLayout] = useState<PrintLayout | null>(null);
 
   // Identity Sync
   const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
@@ -138,13 +134,57 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
 
   const handlePublishLayout = (layout: PrintLayout) => {
     if (!isSystemOwner || !masterAdmin) return;
-    const published = { ...layout, isPublished: true, isDraft: false, version: (layout.version || 0) + 1 };
+    const published = { 
+      ...layout, 
+      isPublished: true, 
+      isDraft: false, 
+      status: 'Published' as const,
+      version: (layout.version || 0) + 1,
+      publishedBy: currentUser?.name || 'System Admin',
+      publishedDate: new Date().toISOString()
+    };
     handleSaveLayout(published);
     toast({ title: "Architecture Published", description: "Design protocol approved for A4 matrix production." });
   };
 
+  const handleActivateLayout = (layout: PrintLayout) => {
+    if (!isSystemOwner || !masterAdmin) return;
+    
+    const currentLayouts = localUI.allLayouts || [];
+    const updated = currentLayouts.map(l => {
+      // Logic Isolation: Only affect the same document type
+      if (l.documentType === layout.documentType) {
+        if (l.id === layout.id) {
+          return { 
+            ...l, 
+            status: 'Active' as const, 
+            activatedBy: currentUser?.name, 
+            activatedDate: new Date().toISOString() 
+          };
+        }
+        // Demote existing active layout
+        if (l.status === 'Active') {
+          return { ...l, status: 'Published' as const };
+        }
+      }
+      return l;
+    });
+
+    setDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
+      uiSettings: { ...localUI, allLayouts: updated }
+    }, { merge: true });
+    
+    setActivationLayout(null);
+    toast({ title: "Activation Protocol Executed", description: "Identity node assigned as primary." });
+  };
+
   const handleDeleteLayout = (id: string) => {
     if (!isSystemOwner || !masterAdmin) return;
+    const target = (localUI.allLayouts || []).find(l => l.id === id);
+    if (target?.status === 'Active') {
+      toast({ variant: "destructive", title: "Archive Failure", description: "Active protocols cannot be purged. Deactivate first." });
+      return;
+    }
     const updated = (localUI.allLayouts || []).filter(l => l.id !== id);
     setDocumentNonBlocking(doc(db, 'users', masterAdmin.id), {
       uiSettings: { ...localUI, allLayouts: updated }
@@ -271,6 +311,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                       onSaveLayout={handleSaveLayout}
                       onDeleteLayout={handleDeleteLayout}
                       onPublishLayout={handlePublishLayout}
+                      onActivateLayout={(layout) => setActivationLayout(layout)}
                     />
                  </TabsContent>
 
@@ -464,24 +505,32 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                              </TableRow>
                           </TableHeader>
                           <TableBody>
-                             {[
-                               { v: '2.5.4', desc: 'Restructured Quotation Header to 2x2 Matrix', user: 'Master Admin', date: '20.03.2025', status: 'Published' },
-                               { v: '2.5.3', desc: 'Mapped Field Labels for Product Master', user: 'ERP Admin', date: '18.03.2025', status: 'Archived' },
-                               { v: '2.5.2', desc: 'Initialized Custom Dashboard Widgets', user: 'Master Admin', date: '15.03.2025', status: 'Published' },
-                             ].map((log, idx) => (
+                             {localUI.allLayouts?.filter(l => l.documentType === selectedModule).sort((a,b) => b.version - a.version).map((log, idx) => (
                                <TableRow key={idx} className="h-20 border-b border-slate-50 hover:bg-slate-50/50 transition-all">
-                                  <TableCell className="px-10 font-code text-sm font-black text-primary">v{log.v}</TableCell>
-                                  <TableCell><p className="text-[11px] font-bold text-slate-700 uppercase">{log.desc}</p></TableCell>
+                                  <TableCell className="px-10 font-code text-sm font-black text-primary">v{log.version}</TableCell>
+                                  <TableCell><p className="text-[11px] font-bold text-slate-700 uppercase">{log.name}</p></TableCell>
                                   <TableCell>
                                      <div className="flex items-center gap-3">
-                                        <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-black">{log.user[0]}</div>
-                                        <div className="flex flex-col"><span className="text-[10px] font-bold text-slate-900">{log.user}</span><span className="text-[8px] font-bold text-slate-400 uppercase">{log.date}</span></div>
+                                        <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-black">{log.publishedBy ? log.publishedBy[0] : 'S'}</div>
+                                        <div className="flex flex-col"><span className="text-[10px] font-bold text-slate-900">{log.publishedBy || 'System Admin'}</span><span className="text-[8px] font-bold text-slate-400 uppercase">{log.publishedDate ? format(parseISO(log.publishedDate), 'dd.MM.yyyy') : '---'}</span></div>
                                      </div>
                                   </TableCell>
-                                  <TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-4 py-1 rounded-full", log.status === 'Published' ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-400")}>{log.status}</Badge></TableCell>
-                                  <TableCell className="text-right px-10"><Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2">Restore <RotateCcw className="h-3 w-3" /></Button></TableCell>
+                                  <TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-4 py-1 rounded-full", log.status === 'Active' ? "bg-emerald-50 text-emerald-700" : log.status === 'Published' ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-400")}>{log.status || 'Archived'}</Badge></TableCell>
+                                  <TableCell className="text-right px-10">
+                                    <Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2" onClick={() => handleSaveLayout({ ...log, isDraft: true, id: `layout-${log.documentType}-${Date.now()}` })}>
+                                      Restore Draft <RotateCcw className="h-3 w-3" />
+                                    </Button>
+                                  </TableCell>
                                 </TableRow>
                              ))}
+                             {(!localUI.allLayouts || localUI.allLayouts.filter(l => l.documentType === selectedModule).length === 0) && (
+                               <TableRow>
+                                 <TableCell colSpan={5} className="h-48 text-center opacity-30">
+                                   <History className="h-12 w-12 mx-auto mb-4" />
+                                   <p className="text-[10px] font-black uppercase tracking-widest">No Version History Discovered</p>
+                                 </TableCell>
+                               </TableRow>
+                             )}
                           </TableBody>
                        </Table>
                     </Card>
@@ -490,6 +539,50 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
            </Tabs>
         </div>
       </div>
+
+      {/* Activation Confirmation Isolation Dialog */}
+      <Dialog open={!!activationLayout} onOpenChange={() => setActivationLayout(null)}>
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2.5rem] p-10">
+          <DialogHeader className="mb-8">
+            <div className="p-4 bg-emerald-50 rounded-2xl w-fit mb-4">
+              <ShieldCheck className="h-8 w-8 text-emerald-600" />
+            </div>
+            <DialogTitle className="text-2xl font-display font-black text-[#001F3D] uppercase tracking-tight">Activation Protocol</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400 font-medium">You are about to authorize a primary production node transition.</DialogDescription>
+          </DialogHeader>
+
+          {activationLayout && (
+            <div className="space-y-8">
+              <div className="p-6 bg-slate-50 border border-slate-100 rounded-2xl space-y-4">
+                <div className="flex justify-between items-center">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Document Type</span>
+                  <Badge variant="outline" className="text-[10px] font-black uppercase border-slate-200">{activationLayout.documentType}</Badge>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Proposed Version</span>
+                  <span className="text-sm font-black text-[#001F3D]">v{activationLayout.version} - {activationLayout.name}</span>
+                </div>
+                <div className="pt-4 border-t border-dashed flex justify-between items-center">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Target State</span>
+                  <Badge className="bg-emerald-500 text-white border-none text-[9px] font-black uppercase px-4">ACTIVE_PRIMARY</Badge>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4 p-4 bg-red-50 border border-red-100 rounded-xl">
+                <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                <p className="text-[10px] text-red-700 font-bold uppercase leading-relaxed">
+                  Confirmation will demote the current active template for this document type to 'Published' status. Existing documents will not be modified.
+                </p>
+              </div>
+
+              <div className="flex gap-4 pt-6">
+                <Button variant="ghost" className="flex-1 h-14 rounded-2xl font-black uppercase text-[10px]" onClick={() => setActivationLayout(null)}>Abort</Button>
+                <Button className="flex-[2] h-14 bg-[#001F3D] hover:bg-black text-white rounded-2xl font-black uppercase text-[10px] shadow-2xl" onClick={() => handleActivateLayout(activationLayout)}>Confirm Activation</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

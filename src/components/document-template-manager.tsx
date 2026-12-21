@@ -39,12 +39,16 @@ import {
   Undo,
   Redo,
   TableProperties,
-  Palette
+  Palette,
+  ShieldCheck,
+  Send,
+  FileCheck,
+  FileBadge
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { PrintLayout, LayoutElement, UISettings } from '@/lib/types';
+import { PrintLayout, LayoutElement, UISettings, TemplateStatus } from '@/lib/types';
 import { 
   Select, 
   SelectContent, 
@@ -63,6 +67,7 @@ const DOCUMENT_TYPES = [
   { id: 'purchase_order', label: 'Purchase Order' },
   { id: 'purchase_invoice', label: 'Purchase Invoice' },
   { id: 'order', label: 'Work Order' },
+  { id: 'timeline', label: 'Production Timeline' },
 ];
 
 const FONT_FAMILIES = [
@@ -98,12 +103,14 @@ export function DocumentTemplateManager({
   uiSettings, 
   onSaveLayout, 
   onDeleteLayout,
-  onPublishLayout
+  onPublishLayout,
+  onActivateLayout
 }: { 
   uiSettings: UISettings, 
   onSaveLayout: (layout: PrintLayout) => void,
   onDeleteLayout: (id: string) => void,
-  onPublishLayout: (layout: PrintLayout) => void
+  onPublishLayout: (layout: PrintLayout) => void,
+  onActivateLayout?: (layout: PrintLayout) => void
 }) {
   const { toast } = useToast();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -129,6 +136,7 @@ export function DocumentTemplateManager({
     sections: DEFAULT_ELEMENTS,
     isPublished: false,
     isDraft: true,
+    status: 'Draft',
     version: 1,
     margins: { top: 10, right: 10, bottom: 10, left: 10 }
   });
@@ -160,11 +168,11 @@ export function DocumentTemplateManager({
   };
 
   useEffect(() => {
-    const published = docLayouts.find(l => l.isPublished) || docLayouts[0];
-    if (published) {
-      const layout = { ...published, margins: published.margins || { top: 10, right: 10, bottom: 10, left: 10 } };
+    const active = docLayouts.find(l => l.status === 'Active') || docLayouts.find(l => l.isPublished) || docLayouts[0];
+    if (active) {
+      const layout = { ...active, margins: active.margins || { top: 10, right: 10, bottom: 10, left: 10 } };
       setLocalLayout(layout);
-      setActiveLayoutId(published.id);
+      setActiveLayoutId(active.id);
       setHistory([JSON.parse(JSON.stringify(layout))]);
       setHistoryIndex(0);
     } else {
@@ -177,6 +185,7 @@ export function DocumentTemplateManager({
         sections: DEFAULT_ELEMENTS,
         isPublished: false,
         isDraft: true,
+        status: 'Draft',
         version: 1,
         margins: { top: 10, right: 10, bottom: 10, left: 10 }
       };
@@ -310,8 +319,17 @@ export function DocumentTemplateManager({
     setActiveElementId(sectionId);
   };
 
+  const getStatusColor = (status: TemplateStatus = 'Draft') => {
+    switch (status) {
+      case 'Active': return 'bg-emerald-500 text-white';
+      case 'Published': return 'bg-blue-500 text-white';
+      case 'Archived': return 'bg-slate-400 text-white';
+      default: return 'bg-amber-500 text-white';
+    }
+  };
+
   return (
-    <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner">
+    <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
       {/* Sidebar Controls */}
       <aside className="w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
         <div className="p-6 border-b border-slate-50 space-y-6">
@@ -400,6 +418,25 @@ export function DocumentTemplateManager({
               </div>
             ) : (
               <div className="space-y-10">
+                <div className="space-y-6">
+                   <div className="flex items-center gap-3 mb-2">
+                     <FileBadge className="h-4 w-4 text-primary" />
+                     <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.4em]">Protocol Status</h4>
+                   </div>
+                   <Card className="p-6 bg-slate-50 border-none rounded-3xl space-y-4">
+                      <div className="flex justify-between items-center">
+                         <span className="text-[9px] font-bold text-slate-400 uppercase">Current State</span>
+                         <Badge className={cn("rounded-none text-[8px] font-black uppercase tracking-widest px-3 py-1", getStatusColor(localLayout.status))}>
+                           {localLayout.status || 'Draft'}
+                         </Badge>
+                      </div>
+                      <div className="flex justify-between items-center">
+                         <span className="text-[9px] font-bold text-slate-400 uppercase">Version Node</span>
+                         <span className="text-sm font-black text-[#001F3D]">v{localLayout.version || 1}</span>
+                      </div>
+                   </Card>
+                </div>
+
                 <div className="space-y-4">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Section Library</p>
                   <div className="grid grid-cols-1 gap-2">
@@ -419,13 +456,34 @@ export function DocumentTemplateManager({
                 </div>
 
                 <div className="space-y-4 pt-10 border-t border-slate-50">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Document Metrics</p>
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between"><Label className="text-[9px] font-black uppercase text-slate-400">Page Margins (mm)</Label> <div className="p-2 bg-slate-50 rounded-lg text-[10px] font-bold font-code">10.0</div></div>
-                    <div className="grid grid-cols-2 gap-3">
-                       <Button variant={localLayout.orientation === 'portrait' ? 'default' : 'outline'} className="h-10 rounded-xl text-[9px] font-black uppercase" onClick={() => handleUpdateLayout({ orientation: 'portrait' })}>Portrait</Button>
-                       <Button variant={localLayout.orientation === 'landscape' ? 'default' : 'outline'} className="h-10 rounded-xl text-[9px] font-black uppercase" onClick={() => handleUpdateLayout({ orientation: 'landscape' })}>Landscape</Button>
-                    </div>
+                  <div className="flex items-center gap-3 mb-2">
+                    <History className="h-4 w-4 text-primary" />
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Version Hub</h4>
+                  </div>
+                  <div className="space-y-2">
+                    {docLayouts.sort((a,b) => b.version - a.version).map(layout => (
+                      <button 
+                        key={layout.id} 
+                        onClick={() => {
+                          setLocalLayout(layout);
+                          setActiveLayoutId(layout.id);
+                          pushToHistory(layout);
+                        }}
+                        className={cn(
+                          "w-full flex items-center justify-between p-4 rounded-2xl border transition-all text-left group",
+                          activeLayoutId === layout.id ? "bg-slate-900 border-slate-900 text-white shadow-lg" : "bg-white border-slate-100 hover:border-primary/20"
+                        )}
+                      >
+                         <div>
+                            <div className="flex items-center gap-2">
+                               <span className={cn("text-[11px] font-black", activeLayoutId === layout.id ? "text-white" : "text-slate-700")}>v{layout.version}</span>
+                               <Badge className={cn("text-[6px] font-black uppercase px-1.5 h-3", activeLayoutId === layout.id ? "bg-white/10 text-white" : "bg-slate-100 text-slate-400")}>{layout.status}</Badge>
+                            </div>
+                            <p className={cn("text-[8px] font-bold uppercase mt-1", activeLayoutId === layout.id ? "text-white/40" : "text-slate-400")}>{layout.publishedDate ? layout.publishedDate.split('T')[0] : 'In Sandbox'}</p>
+                         </div>
+                         <ChevronRight className={cn("h-3 w-3", activeLayoutId === layout.id ? "text-primary" : "text-slate-200 group-hover:text-primary")} />
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -434,10 +492,35 @@ export function DocumentTemplateManager({
         </ScrollArea>
 
         <div className="p-8 border-t border-slate-50 bg-slate-50/50 space-y-4">
-          <Button className="w-full h-12 bg-slate-900 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" onClick={() => onPublishLayout(localLayout)}>
-             <CheckCircle2 className="h-4 w-4" /> Finalize Architecture
-          </Button>
-          <Button variant="outline" className="w-full h-12 bg-white rounded-xl font-black uppercase text-[10px] tracking-widest gap-2" onClick={() => onSaveLayout(localLayout)}><Save className="h-4 w-4" /> Commit Draft</Button>
+          <div className="grid grid-cols-2 gap-3">
+             <Button 
+               variant="outline" 
+               className="h-12 bg-white rounded-xl font-black uppercase text-[10px] tracking-widest gap-2" 
+               onClick={() => onSaveLayout(localLayout)}
+             >
+               <Save className="h-4 w-4" /> Draft
+             </Button>
+             <Button 
+               className="h-12 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" 
+               onClick={() => onPublishLayout(localLayout)}
+             >
+                <FileCheck className="h-4 w-4" /> Publish
+             </Button>
+          </div>
+          {localLayout.status === 'Published' && (
+            <Button 
+              className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black uppercase text-[10px] tracking-[0.2em] shadow-2xl flex gap-3 group"
+              onClick={() => onActivateLayout?.(localLayout)}
+            >
+               <ShieldCheck className="h-5 w-5 animate-pulse" /> Activate Primary Protocol
+            </Button>
+          )}
+          {localLayout.status === 'Active' && (
+            <div className="w-full h-12 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center gap-3 text-emerald-700">
+               <ShieldCheck className="h-4 w-4" />
+               <span className="text-[10px] font-black uppercase tracking-widest">Active Primary Node</span>
+            </div>
+          )}
         </div>
       </aside>
 

@@ -866,6 +866,8 @@ export interface LayoutElement {
   opacity?: number;
 }
 
+export type TemplateStatus = 'Draft' | 'Published' | 'Active' | 'Archived';
+
 export interface PrintLayout {
   id: string;
   name: string;
@@ -874,7 +876,12 @@ export interface PrintLayout {
   sections: LayoutElement[];
   isPublished: boolean;
   isDraft: boolean;
+  status?: TemplateStatus;
   version: number;
+  publishedBy?: string;
+  publishedDate?: string;
+  activatedBy?: string;
+  activatedDate?: string;
   margins?: { top: number; right: number; bottom: number; left: number };
   dateScale?: 'daily' | 'weekly' | 'monthly';
   fitToOnePage?: boolean;

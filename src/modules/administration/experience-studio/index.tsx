@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,13 +19,11 @@ import {
   Layout, 
   Type, 
   LayoutGrid, 
-  FileSignature, 
   History, 
   ShieldCheck, 
   Eye, 
   Lock, 
   Unlock,
-  Plus, 
   Save, 
   RotateCcw, 
   ChevronRight, 
@@ -48,30 +46,20 @@ import {
   Layers,
   ArrowUp,
   ArrowDown,
-  Columns,
   Truck,
   FileBarChart,
   PlusCircle,
   Zap,
-  CheckCircle2
+  FileSignature
 } from 'lucide-react';
-import { SystemUser, ExperienceStudioConfig, PrintLayout, UISettings, AuditLog } from '@/lib/types';
+import { SystemUser, PrintLayout, UISettings, AuditLog } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogDescription,
-  DialogFooter
-} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { DocumentTemplateManager } from '@/components/document-template-manager';
 import { useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
@@ -109,7 +97,10 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
   const [activationLayout, setActivationLayout] = useState<PrintLayout | null>(null);
 
   // Identity Sync
-  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
+  const usersQuery = useMemoFirebase(() => {
+    if (!db) return null;
+    return collection(db, 'users');
+  }, [db]);
   const { data: usersData } = useCollection<SystemUser>(usersQuery);
   
   const masterAdmin = useMemo(() => 
@@ -178,7 +169,6 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     const prevActive = currentLayouts.find(l => l.documentType === layout.documentType && l.status === 'Active');
 
     const updated = currentLayouts.map(l => {
-      // Logic Isolation: Only affect the same document type
       if (l.documentType === layout.documentType) {
         if (l.id === layout.id) {
           return { 
@@ -188,7 +178,6 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
             activatedDate: new Date().toISOString() 
           };
         }
-        // Demote existing active layout
         if (l.status === 'Active') {
           return { ...l, status: 'Published' as const };
         }
@@ -311,29 +300,32 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
         </aside>
 
         {/* DESIGNER CANVAS */}
-        <div className="flex-1 flex flex-col bg-slate-100/50 p-10 overflow-hidden">
+        <div className="flex-1 flex flex-col bg-slate-100/50 p-6 md:p-10 overflow-hidden">
            <Tabs value={activeStudioTab} onValueChange={setActiveStudioTab} className="flex-1 flex flex-col overflow-hidden">
-              <TabsList className="bg-white p-1.5 rounded-full mb-10 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit mx-auto">
-                 <TabsTrigger value="print-designer" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <Printer className="h-4 w-4 mr-2" /> Print Layout Designer
-                 </TabsTrigger>
-                 <TabsTrigger value="layout" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <Layout className="h-4 w-4 mr-2" /> Screen Layouts
-                 </TabsTrigger>
-                 <TabsTrigger value="field" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <Type className="h-4 w-4 mr-2" /> Field Protocol
-                 </TabsTrigger>
-                 <TabsTrigger value="dashboard" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <LayoutGrid className="h-4 w-4 mr-2" /> Dash Matrix
-                 </TabsTrigger>
-                 <TabsTrigger value="history" className="rounded-full px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
-                    <History className="h-4 w-4 mr-2" /> Version Hub
-                 </TabsTrigger>
-              </TabsList>
+              <div className="flex justify-center shrink-0">
+                <TabsList className="bg-white p-1.5 rounded-full mb-8 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit">
+                   <TabsTrigger value="print-designer" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                      <Printer className="h-4 w-4 mr-2" /> Print Layout Designer
+                   </TabsTrigger>
+                   <TabsTrigger value="layout" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                      <Layout className="h-4 w-4 mr-2" /> Screen Layouts
+                   </TabsTrigger>
+                   <TabsTrigger value="field" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                      <Type className="h-4 w-4 mr-2" /> Field Protocol
+                   </TabsTrigger>
+                   <TabsTrigger value="dashboard" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                      <LayoutGrid className="h-4 w-4 mr-2" /> Dash Matrix
+                   </TabsTrigger>
+                   <TabsTrigger value="history" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                      <History className="h-4 w-4 mr-2" /> Version Hub
+                   </TabsTrigger>
+                </TabsList>
+              </div>
 
               <div className="flex-1 overflow-hidden relative">
                  <TabsContent value="print-designer" className="m-0 h-full">
                     <DocumentTemplateManager 
+                      activeModule={selectedModule}
                       uiSettings={localUI}
                       onSaveLayout={handleSaveLayout}
                       onDeleteLayout={handleDeleteLayout}
@@ -460,35 +452,37 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                              <Input placeholder="Search field node..." className="pl-12 h-12 bg-white border-slate-200 rounded-2xl text-[10px] font-bold uppercase" />
                           </div>
                        </div>
-                       <Table>
-                          <TableHeader className="bg-white border-b">
-                             <TableRow>
-                                <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Database Node</TableHead>
-                                <TableHead className="font-black text-[10px] uppercase text-slate-400">Display Label Override</TableHead>
-                                <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Visible</TableHead>
-                                <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Required</TableHead>
-                                <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Read-Only</TableHead>
-                                <TableHead className="text-right px-10"></TableHead>
-                             </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                             {[
-                               { id: 'customer_name', db: 'customerName', label: 'Customer / Account', visible: true, required: true, readonly: false },
-                               { id: 'quotation_no', db: 'number', label: 'Document Identifier', visible: true, required: true, readonly: true },
-                               { id: 'issue_date', db: 'date', label: 'Protocol Date', visible: true, required: true, readonly: false },
-                               { id: 'validity', db: 'dueDate', label: 'Expiry Node', visible: true, required: false, readonly: false },
-                             ].map(field => (
-                               <TableRow key={field.id} className="h-20 border-b border-slate-50 hover:bg-slate-50/50">
-                                  <TableCell className="px-10 font-code text-xs font-bold text-slate-400">{field.db}</TableCell>
-                                  <TableCell><Input className="h-10 bg-slate-50 border-none rounded-xl font-bold uppercase text-[10px] w-64" defaultValue={field.label} /></TableCell>
-                                  <TableCell className="text-center"><Checkbox checked={field.visible} /></TableCell>
-                                  <TableCell className="text-center"><Checkbox checked={field.required} /></TableCell>
-                                  <TableCell className="text-center"><Checkbox checked={field.readonly} /></TableCell>
-                                  <TableCell className="text-right px-10"><Button variant="ghost" size="icon" className="text-slate-300 hover:text-primary"><PlusCircle className="h-4 w-4" /></Button></TableCell>
-                               </TableRow>
-                             ))}
-                          </TableBody>
-                       </Table>
+                       <div className="overflow-x-auto">
+                        <Table>
+                            <TableHeader className="bg-white border-b">
+                              <TableRow>
+                                  <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Database Node</TableHead>
+                                  <TableHead className="font-black text-[10px] uppercase text-slate-400">Display Label Override</TableHead>
+                                  <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Visible</TableHead>
+                                  <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Required</TableHead>
+                                  <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Read-Only</TableHead>
+                                  <TableHead className="text-right px-10"></TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {[
+                                { id: 'customer_name', db: 'customerName', label: 'Customer / Account', visible: true, required: true, readonly: false },
+                                { id: 'quotation_no', db: 'number', label: 'Document Identifier', visible: true, required: true, readonly: true },
+                                { id: 'issue_date', db: 'date', label: 'Protocol Date', visible: true, required: true, readonly: false },
+                                { id: 'validity', db: 'dueDate', label: 'Expiry Node', visible: true, required: false, readonly: false },
+                              ].map(field => (
+                                <TableRow key={field.id} className="h-20 border-b border-slate-50 hover:bg-slate-50/50">
+                                    <TableCell className="px-10 font-code text-xs font-bold text-slate-400">{field.db}</TableCell>
+                                    <TableCell><Input className="h-10 bg-slate-50 border-none rounded-xl font-bold uppercase text-[10px] w-64" defaultValue={field.label} /></TableCell>
+                                    <TableCell className="text-center"><Checkbox checked={field.visible} /></TableCell>
+                                    <TableCell className="text-center"><Checkbox checked={field.required} /></TableCell>
+                                    <TableCell className="text-center"><Checkbox checked={field.readonly} /></TableCell>
+                                    <TableCell className="text-right px-10"><Button variant="ghost" size="icon" className="text-slate-300 hover:text-primary"><PlusCircle className="h-4 w-4" /></Button></TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                        </Table>
+                       </div>
                     </Card>
                  </TabsContent>
 
@@ -506,7 +500,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                 {['Billing KPI', 'Outstanding Node', 'Production Yield', 'Asset OEE', 'AI Intelligence', 'Alert Command'].map(w => (
                                   <div key={w} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 cursor-move hover:bg-white transition-all flex items-center justify-between group">
                                      <span className="text-[10px] font-black uppercase text-slate-600">{w}</span>
-                                     <Plus className="h-3 w-3 text-slate-300 group-hover:text-primary" />
+                                     <PlusCircle className="h-3 w-3 text-slate-300 group-hover:text-primary" />
                                   </div>
                                 ))}
                              </div>
@@ -521,52 +515,54 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                           <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Version Control Hub</h3>
                           <Button variant="outline" className="rounded-xl font-bold uppercase text-[9px] gap-2"><History className="h-4 w-4" /> Export Audit Trail</Button>
                        </div>
-                       <Table>
-                          <TableHeader>
-                             <TableRow>
-                                <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Version Node</TableHead>
-                                <TableHead className="font-black text-[10px] uppercase text-slate-400">Protocol Mutation</TableHead>
-                                <TableHead className="font-black text-[10px] uppercase text-slate-400">Identity</TableHead>
-                                <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">State</TableHead>
-                                <TableHead className="text-right px-10"></TableHead>
-                             </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                             {localUI.allLayouts?.filter(l => l.documentType === selectedModule).sort((a,b) => (b.version || 0) - (a.version || 0)).map((log, idx) => (
-                               <TableRow key={idx} className="h-20 border-b border-slate-50 hover:bg-slate-50/50 transition-all">
-                                  <TableCell className="px-10 font-code text-sm font-black text-primary">v{log.version}</TableCell>
-                                  <TableCell><p className="text-[11px] font-bold text-slate-700 uppercase">{log.name}</p></TableCell>
-                                  <TableCell>
-                                     <div className="flex items-center gap-3">
-                                        <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-black">{log.publishedBy ? log.publishedBy[0] : 'S'}</div>
-                                        <div className="flex flex-col"><span className="text-[10px] font-bold text-slate-900">{log.publishedBy || 'System Admin'}</span><span className="text-[8px] font-bold text-slate-400 uppercase">{log.publishedDate ? format(parseISO(log.publishedDate), 'dd.MM.yyyy') : '---'}</span></div>
-                                     </div>
-                                  </TableCell>
-                                  <TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-4 py-1 rounded-full", log.status === 'Active' ? "bg-emerald-50 text-emerald-700" : log.status === 'Published' ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-400")}>{log.status || 'Archived'}</Badge></TableCell>
-                                  <TableCell className="text-right px-10">
-                                    <div className="flex justify-end gap-3">
-                                       <Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2" onClick={() => handleSaveLayout({ ...log, isDraft: true, id: `layout-${log.documentType}-${Date.now()}` })}>
-                                         Restore Draft <RotateCcw className="h-3 w-3" />
-                                       </Button>
-                                       {log.status !== 'Active' && log.status !== 'Archived' && (
-                                         <Button size="sm" className="bg-[#001F3D] text-white font-bold uppercase text-[9px] gap-2 px-6 rounded-lg shadow-lg" onClick={() => setActivationLayout(log)}>
-                                            <Zap className="h-3 w-3" /> Activate
-                                         </Button>
-                                       )}
-                                    </div>
+                       <div className="overflow-x-auto">
+                        <Table>
+                            <TableHeader>
+                              <TableRow>
+                                  <TableHead className="px-10 py-8 font-black text-[10px] uppercase text-slate-400">Version Node</TableHead>
+                                  <TableHead className="font-black text-[10px] uppercase text-slate-400">Protocol Mutation</TableHead>
+                                  <TableHead className="font-black text-[10px] uppercase text-slate-400">Identity</TableHead>
+                                  <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">State</TableHead>
+                                  <TableHead className="text-right px-10"></TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {localUI.allLayouts?.filter(l => l.documentType === (selectedModule === 'quotations' ? 'quotation' : selectedModule === 'orders' ? 'order' : selectedModule)).sort((a,b) => (b.version || 0) - (a.version || 0)).map((log, idx) => (
+                                <TableRow key={idx} className="h-20 border-b border-slate-50 hover:bg-slate-50/50 transition-all">
+                                    <TableCell className="px-10 font-code text-sm font-black text-primary">v{log.version}</TableCell>
+                                    <TableCell><p className="text-[11px] font-bold text-slate-700 uppercase">{log.name}</p></TableCell>
+                                    <TableCell>
+                                      <div className="flex items-center gap-3">
+                                          <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-black">{log.publishedBy ? log.publishedBy[0] : 'S'}</div>
+                                          <div className="flex flex-col"><span className="text-[10px] font-bold text-slate-900">{log.publishedBy || 'System Admin'}</span><span className="text-[8px] font-bold text-slate-400 uppercase">{log.publishedDate ? format(parseISO(log.publishedDate), 'dd.MM.yyyy') : '---'}</span></div>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-4 py-1 rounded-full", log.status === 'Active' ? "bg-emerald-50 text-emerald-700" : log.status === 'Published' ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-400")}>{log.status || 'Archived'}</Badge></TableCell>
+                                    <TableCell className="text-right px-10">
+                                      <div className="flex justify-end gap-3">
+                                        <Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2" onClick={() => handleSaveLayout({ ...log, isDraft: true, id: `layout-${log.documentType}-${Date.now()}` })}>
+                                          Restore Draft <RotateCcw className="h-3 w-3" />
+                                        </Button>
+                                        {log.status !== 'Active' && log.status !== 'Archived' && (
+                                          <Button size="sm" className="bg-[#001F3D] text-white font-bold uppercase text-[9px] gap-2 px-6 rounded-lg shadow-lg" onClick={() => setActivationLayout(log)}>
+                                              <Zap className="h-3 w-3" /> Activate
+                                          </Button>
+                                        )}
+                                      </div>
+                                    </TableCell>
+                                  </TableRow>
+                              ))}
+                              {(!localUI.allLayouts || localUI.allLayouts.filter(l => l.documentType === (selectedModule === 'quotations' ? 'quotation' : selectedModule === 'orders' ? 'order' : selectedModule)).length === 0) && (
+                                <TableRow>
+                                  <TableCell colSpan={5} className="h-48 text-center opacity-30">
+                                    <History className="h-12 w-12 mx-auto mb-4" />
+                                    <p className="text-[10px] font-black uppercase tracking-widest">No Version History Discovered</p>
                                   </TableCell>
                                 </TableRow>
-                             ))}
-                             {(!localUI.allLayouts || localUI.allLayouts.filter(l => l.documentType === selectedModule).length === 0) && (
-                               <TableRow>
-                                 <TableCell colSpan={5} className="h-48 text-center opacity-30">
-                                   <History className="h-12 w-12 mx-auto mb-4" />
-                                   <p className="text-[10px] font-black uppercase tracking-widest">No Version History Discovered</p>
-                                 </TableCell>
-                               </TableRow>
-                             )}
-                          </TableBody>
-                       </Table>
+                              )}
+                            </TableBody>
+                        </Table>
+                       </div>
                     </Card>
                  </TabsContent>
               </div>
@@ -620,4 +616,3 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     </div>
   );
 }
-

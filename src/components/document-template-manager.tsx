@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
@@ -55,7 +56,7 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -99,13 +100,30 @@ const DEFAULT_ELEMENTS: LayoutElement[] = [
   { id: 'title', label: 'Document Title', x: 150, y: 10, width: 50, height: 10, fontSize: 18, fontWeight: 'bold', textAlign: 'right', visible: true, locked: false },
 ];
 
+// Mapping for Governance Node IDs to Document Type IDs
+const MODULE_TO_DOCTYPE_MAP: Record<string, string> = {
+  'quotations': 'quotation',
+  'orders': 'order',
+  'billing': 'invoice',
+  'customers': 'quotation', // Default to quotation if no direct doc mapping
+  'vendors': 'purchase_order',
+  'products': 'quotation',
+  'production': 'order',
+  'quality': 'quotation',
+  'hr': 'quotation',
+  'reports': 'timeline',
+  'settings': 'quotation'
+};
+
 export function DocumentTemplateManager({ 
+  activeModule,
   uiSettings, 
   onSaveLayout, 
   onDeleteLayout,
   onPublishLayout,
   onActivateLayout
 }: { 
+  activeModule?: string,
   uiSettings: UISettings, 
   onSaveLayout: (layout: PrintLayout) => void,
   onDeleteLayout: (id: string) => void,
@@ -122,9 +140,16 @@ export function DocumentTemplateManager({
   const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
   
-  // LIVE DATA SYNC STATE (ES-04B)
+  // LIVE DATA SYNC STATE
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
   const [isGeneratingTest, setIsGeneratingTest] = useState(false);
+
+  // Sync internal doc type with external governance module
+  useEffect(() => {
+    if (activeModule && MODULE_TO_DOCTYPE_MAP[activeModule]) {
+      setSelectedDocType(MODULE_TO_DOCTYPE_MAP[activeModule]);
+    }
+  }, [activeModule]);
 
   // DATA FETCHING
   const quoteQuery = useMemoFirebase(() => {
@@ -190,6 +215,24 @@ export function DocumentTemplateManager({
       setActiveLayoutId(active.id);
       setHistory([JSON.parse(JSON.stringify(layout))]);
       setHistoryIndex(0);
+    } else {
+        // Reset to default for new doc type
+        const newDefault = {
+            id: `layout-${selectedDocType}-${Date.now()}`,
+            name: `New ${selectedDocType} Template`,
+            documentType: selectedDocType,
+            orientation: 'portrait' as const,
+            sections: DEFAULT_ELEMENTS,
+            isPublished: false,
+            isDraft: true,
+            status: 'Draft' as const,
+            version: 1,
+            margins: { top: 10, right: 10, bottom: 10, left: 10 }
+        };
+        setLocalLayout(newDefault);
+        setActiveLayoutId(newDefault.id);
+        setHistory([JSON.parse(JSON.stringify(newDefault))]);
+        setHistoryIndex(0);
     }
   }, [selectedDocType, docLayouts]);
 
@@ -325,7 +368,7 @@ export function DocumentTemplateManager({
            <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {q.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">QUOTATION</h2>;
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{localLayout.documentType.toUpperCase()}</h2>;
       case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{q.number?.split(' (PRO')[0]}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {q.date}</p>;
       case 'billTo': return (
@@ -382,7 +425,7 @@ export function DocumentTemplateManager({
 
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
-      <aside className="w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
+      <aside className="w-full md:w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
               <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
@@ -427,8 +470,12 @@ export function DocumentTemplateManager({
                 </header>
                 <div className="space-y-6">
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos X</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos Y</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos X (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos Y (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Width (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.width} onChange={(e) => handleUpdateElementFinal(activeElement.id, { width: Number(e.target.value) })} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Height (mm)</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.height} onChange={(e) => handleUpdateElementFinal(activeElement.id, { height: Number(e.target.value) })} /></div>
                   </div>
                   <div className="space-y-4 pt-6 border-t">
                     <Label className="text-[9px] font-black uppercase text-slate-400">Typography</Label>
@@ -488,6 +535,10 @@ export function DocumentTemplateManager({
              <div className="w-16 flex items-center justify-center text-[10px] font-black font-code text-slate-500">{Math.round(zoom * 100)}%</div>
              <button onClick={() => setZoom(Math.min(1.5, zoom + 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomIn className="h-4 w-4" /></button>
           </div>
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl ml-4">
+             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={undo} disabled={historyIndex <= 0}><Undo className="h-4 w-4" /></Button>
+             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={redo} disabled={historyIndex >= history.length - 1}><Redo className="h-4 w-4" /></Button>
+          </div>
           <div className="flex items-center gap-4">
              {overflowAlerts && <div className="flex items-center gap-2 text-red-500 bg-red-50 px-4 h-9 rounded-xl border border-red-100 animate-pulse"><AlertTriangle className="h-4 w-4" /><span className="text-[9px] font-black uppercase tracking-widest">Bounds Overflow</span></div>}
              <Badge className="bg-slate-900 text-white border-none px-4 py-1.5 rounded-full font-black text-[9px] uppercase tracking-widest">A4_MATRIX_SANDBOX</Badge>
@@ -503,7 +554,7 @@ export function DocumentTemplateManager({
             )}
             style={{ transform: `scale(${zoom})` }}
           >
-             <div className="absolute inset-0 pointer-events-none opacity-[0.03] z-0" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 0)', backgroundSize: '10mm 10mm' }} />
+             <div className="absolute inset-0 pointer-events-none opacity-[0.03] z-0" style={{ backgroundImage: 'radial-gradient(#000 1.5px, transparent 0)', backgroundSize: '10mm 10mm' }} />
              <div className="absolute inset-[10mm] border border-dashed border-primary/20 pointer-events-none z-0" />
 
              {localLayout.sections.filter(s => s.visible).map(section => (

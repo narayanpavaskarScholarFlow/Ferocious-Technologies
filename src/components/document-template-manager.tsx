@@ -52,7 +52,9 @@ import {
   Upload,
   MoreVertical,
   Minus,
-  Columns
+  Columns,
+  MousePointer2,
+  Crosshair
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -131,7 +133,23 @@ function numberToWords(num: number): string {
 
 // --- DYNAMIC RENDERER ---
 
-const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
+const DynamicA4Renderer = ({ 
+  record, 
+  layout, 
+  uiSettings, 
+  selectedElementId, 
+  onElementClick,
+  isPickAndPlaceActive,
+  ghostElement
+}: { 
+  record: Partial<BillingRecord>, 
+  layout: PrintLayout, 
+  uiSettings: UISettings,
+  selectedElementId: string | null,
+  onElementClick: (id: string) => void,
+  isPickAndPlaceActive: boolean,
+  ghostElement?: { x: number, y: number, label: string } | null
+}) => {
   const isRevised = record.revisionNumber && parseInt(record.revisionNumber) > 0;
 
   const getSectionStyles = (id: string) => {
@@ -154,23 +172,23 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
 
     switch (id) {
       case 'logo': return (
-        <div className="w-full h-full flex items-center justify-center p-1">
+        <div className="w-full h-full flex items-center justify-center p-1 pointer-events-none">
           {(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" />}
         </div>
       );
       case 'companyInfo': return (
-        <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700">
+        <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700 pointer-events-none">
            <p className="text-[1.2em] font-black text-[#001F3D]">{record.companyName || uiSettings.erpCompanyName}</p>
            <p className="text-[0.7em] text-primary">{record.companyTagline || uiSettings.erpTagline}</p>
            <p className="text-[0.65em] text-slate-500 mt-1 whitespace-pre-wrap">{record.companyAddress || uiSettings.erpAddress}</p>
            <p className="text-[0.65em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{record.type?.replace('_', ' ')}</h2>;
-      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number || record.id}</p>;
-      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date || record.startDate}</p>;
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D] pointer-events-none">{record.type?.replace('_', ' ')}</h2>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D] pointer-events-none">#{record.number || record.id}</p>;
+      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter pointer-events-none">DATE: {record.date || record.startDate}</p>;
       case 'billTo': return (
-        <div className="space-y-1 text-slate-700 uppercase">
+        <div className="space-y-1 text-slate-700 uppercase pointer-events-none">
            <p className="text-[1.1em] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
            <p className="text-[0.8em] font-medium leading-relaxed whitespace-pre-wrap">{record.address}</p>
            <p className="text-[0.8em] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
@@ -178,7 +196,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       );
       case 'productMatrix': 
         return (
-        <table className="w-full border-2 border-[#001F3D] border-collapse">
+        <table className="w-full border-2 border-[#001F3D] border-collapse pointer-events-none">
            <thead className="bg-[#001F3D] text-white">
               <tr className="text-[7px] font-black uppercase tracking-wider">
                  <th className="p-2 border-r border-white/10 text-center w-[10mm]">SR.</th>
@@ -218,7 +236,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </table>
       );
       case 'billingDetails': return (
-        <div className="space-y-1.5 text-right w-full">
+        <div className="space-y-1.5 text-right w-full pointer-events-none">
           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
             <span>SUBTOTAL (EXCL. TAX)</span>
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
@@ -244,13 +262,13 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'commercialTerms': return (
-        <div className="space-y-1">
+        <div className="space-y-1 pointer-events-none">
            <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-2 mb-1">TERMS & CONDITIONS</h4>
            <div className="text-[9px] text-slate-500 whitespace-pre-wrap leading-relaxed">{record.terms || 'Standard industrial terms apply.'}</div>
         </div>
       );
       case 'bankDetails': return (
-        <div className="space-y-1">
+        <div className="space-y-1 pointer-events-none">
            <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK SETTLEMENT MATRIX</h4>
            <div className="text-[9px] text-slate-700 font-bold uppercase">
               <p>{record.erpBankName || uiSettings.erpBankName}</p>
@@ -260,7 +278,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'signature': return (
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-2 pointer-events-none">
            {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-16 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
            <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
         </div>
@@ -273,7 +291,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           {(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" alt="Watermark" />}
         </div>
       );
-      case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName || uiSettings.erpCompanyName} • Institutional Fidelity v2.4</p></div>;
+      case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100 pointer-events-none"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName || uiSettings.erpCompanyName} • Institutional Fidelity v2.4</p></div>;
       default: return null;
     }
   };
@@ -286,7 +304,15 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   const backgroundSections = layout.sections.filter(s => s.id === 'watermark' && s.visible);
 
   return (
-    <div className={cn("relative bg-white mx-auto flex flex-col", layout.orientation === 'landscape' ? "w-[297mm]" : "w-[210mm]")} style={{ minHeight: layout.orientation === 'landscape' ? '210mm' : '297mm' }}>
+    <div 
+      id="a4-canvas-root"
+      className={cn(
+        "relative bg-white mx-auto flex flex-col shadow-2xl", 
+        layout.orientation === 'landscape' ? "w-[297mm]" : "w-[210mm]",
+        isPickAndPlaceActive && "cursor-crosshair"
+      )} 
+      style={{ minHeight: layout.orientation === 'landscape' ? '210mm' : '297mm' }}
+    >
        {backgroundSections.map(s => (
          <div key={s.id} className="absolute inset-0 z-0">
            {renderSection(s.id)}
@@ -297,7 +323,12 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           {topSections.map(s => (
             <div 
               key={s.id} 
-              className="absolute overflow-hidden p-1 z-10"
+              onClick={(e) => { e.stopPropagation(); onElementClick(s.id); }}
+              className={cn(
+                "absolute overflow-hidden p-1 z-10 transition-all",
+                selectedElementId === s.id ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
+                isPickAndPlaceActive && "cursor-move"
+              )}
               style={{ 
                 left: `${s.x}mm`, top: `${s.y}mm`, width: `${s.width}mm`, height: `${s.height || 10}mm`,
                 ...getSectionStyles(s.id)
@@ -308,8 +339,17 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           ))}
        </div>
 
-       <div className="relative w-full flex-1 z-10" style={{ paddingLeft: `${matrixSection?.x || 10}mm`, width: `${matrixSection?.width || 190}mm` }}>
-          <div className="mb-10">
+       <div 
+         className="relative w-full flex-1 z-10" 
+         style={{ paddingLeft: `${matrixSection?.x || 10}mm`, width: `${matrixSection?.width || 190}mm` }}
+       >
+          <div 
+            onClick={(e) => { e.stopPropagation(); onElementClick('productMatrix'); }}
+            className={cn(
+              "mb-10 transition-all",
+              selectedElementId === 'productMatrix' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40"
+            )}
+          >
             {renderSection('productMatrix')}
           </div>
           
@@ -317,7 +357,11 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             {bottomSections.map(s => (
               <div 
                 key={s.id} 
-                className="overflow-hidden p-1"
+                onClick={(e) => { e.stopPropagation(); onElementClick(s.id); }}
+                className={cn(
+                  "overflow-hidden p-1 transition-all",
+                  selectedElementId === s.id ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40"
+                )}
                 style={{ 
                   width: `${s.width}mm`, 
                   minHeight: `${s.height || 10}mm`,
@@ -331,8 +375,30 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
        </div>
 
        {layout.sections.find(s => s.id === 'footer')?.visible && (
-         <div className="mt-auto z-10">
+         <div 
+           className={cn(
+            "mt-auto z-10 transition-all",
+            selectedElementId === 'footer' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40"
+           )}
+           onClick={(e) => { e.stopPropagation(); onElementClick('footer'); }}
+         >
            {renderSection('footer')}
+         </div>
+       )}
+
+       {/* Pick & Place Ghost Preview */}
+       {ghostElement && (
+         <div 
+           className="absolute border-2 border-primary border-dashed bg-primary/5 pointer-events-none z-[100] flex items-center justify-center"
+           style={{ 
+             left: `${ghostElement.x}mm`, 
+             top: `${ghostElement.y}mm`, 
+             width: '80mm', 
+             height: '20mm',
+             opacity: 0.6
+           }}
+         >
+           <span className="text-[10px] font-black uppercase text-primary">{ghostElement.label}</span>
          </div>
        )}
     </div>
@@ -345,10 +411,16 @@ export function DocumentTemplateManager({
   activeModule: string, uiSettings: UISettings, onSaveLayout: (l: PrintLayout) => void, onDeleteLayout: (id: string) => void, onPublishLayout: (l: PrintLayout) => void, onActivateLayout: (l: PrintLayout) => void 
 }) {
   const db = useFirestore();
+  const { toast } = useToast();
   const [selectedDocType, setSelectedDocType] = useState('quotation');
   const [activeLayout, setActiveLayout] = useState<PrintLayout | null>(null);
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.7);
+
+  // Pick & Place State
+  const [isPickAndPlaceActive, setIsPickAndPlaceActive] = useState(false);
+  const [placementSectionId, setPlacementSectionId] = useState<string | null>(null);
+  const [ghostElement, setGhostElement] = useState<{ x: number, y: number, label: string } | null>(null);
 
   const collectionName = useMemo(() => {
     if (selectedDocType === 'order' || selectedDocType === 'timeline') return 'orders';
@@ -407,13 +479,61 @@ export function DocumentTemplateManager({
     }
   }, [selectedDocType, uiSettings.allLayouts]);
 
-  const handleUpdateSection = (updates: Partial<LayoutElement>) => {
-    if (!activeLayout || !selectedElementId) return;
+  const handleUpdateSection = useCallback((updates: Partial<LayoutElement>, targetId?: string) => {
+    const elementId = targetId || selectedElementId;
+    if (!activeLayout || !elementId) return;
     const updatedSections = activeLayout.sections.map(s => 
-      s.id === selectedElementId ? { ...s, ...updates } : s
+      s.id === elementId ? { ...s, ...updates } : s
     );
     setActiveLayout({ ...activeLayout, sections: updatedSections });
+  }, [activeLayout, selectedElementId]);
+
+  // Coordinate Conversion Node
+  const calculateMMFromPixels = (clientX: number, clientY: number) => {
+    const canvas = document.getElementById('a4-canvas-root');
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    
+    // Scale factor based on A4 standard width (210mm) and actual bounding box width (zoom included)
+    const mmPerPixel = 210 / rect.width;
+    
+    const x = Math.round((clientX - rect.left) * mmPerPixel);
+    const y = Math.round((clientY - rect.top) * mmPerPixel);
+    
+    return { x, y };
   };
+
+  const handleCanvasMouseMove = (e: React.MouseEvent) => {
+    if (!isPickAndPlaceActive || !placementSectionId) return;
+    const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
+    const section = SECTION_LIBRARY.find(s => s.id === placementSectionId);
+    setGhostElement({ x, y, label: section?.label || 'Target Node' });
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent) => {
+    if (!isPickAndPlaceActive || !placementSectionId) return;
+    const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
+    
+    handleUpdateSection({ x, y, visible: true }, placementSectionId);
+    setSelectedElementId(placementSectionId);
+    setPlacementSectionId(null);
+    setGhostElement(null);
+    toast({ title: "Section Node Placed" });
+  };
+
+  // Keyboard Shortcuts node
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isPickAndPlaceActive) {
+        setIsPickAndPlaceActive(false);
+        setPlacementSectionId(null);
+        setGhostElement(null);
+        toast({ title: "Placement Cancelled" });
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPickAndPlaceActive, toast]);
 
   const selectedElement = useMemo(() => 
     activeLayout?.sections.find(s => s.id === selectedElementId),
@@ -423,19 +543,27 @@ export function DocumentTemplateManager({
   return (
     <div className="flex h-full animate-in fade-in duration-700">
       <aside className="w-[200px] border-r border-slate-100 flex flex-col bg-slate-50/50 shrink-0 no-print">
-        <div className="p-6 border-b"><h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">Sections</h3></div>
+        <div className="p-6 border-b flex items-center justify-between">
+          <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">Sections</h3>
+        </div>
         <ScrollArea className="flex-1 p-4">
            <div className="space-y-2">
              {activeLayout?.sections.map(s => (
                <button 
                 key={s.id}
                 onClick={() => {
-                  setSelectedElementId(s.id);
-                  if (!s.visible) handleUpdateSection({ visible: true });
+                  if (isPickAndPlaceActive) {
+                    setPlacementSectionId(s.id);
+                    toast({ title: "Identify Placement Node", description: `Click on A4 canvas to position ${s.label}.` });
+                  } else {
+                    setSelectedElementId(s.id);
+                    if (!s.visible) handleUpdateSection({ visible: true }, s.id);
+                  }
                 }}
                 className={cn(
                   "w-full flex items-center justify-between p-3 rounded-xl transition-all group",
-                  selectedElementId === s.id ? "bg-white shadow-md ring-1 ring-slate-200" : "hover:bg-white/50"
+                  selectedElementId === s.id ? "bg-white shadow-md ring-1 ring-slate-200" : "hover:bg-white/50",
+                  placementSectionId === s.id && "ring-2 ring-primary bg-primary/10 animate-pulse"
                 )}
                >
                  <span className={cn("text-[9px] font-bold uppercase truncate", s.visible ? "text-slate-900" : "text-slate-300")}>{s.label}</span>
@@ -455,12 +583,33 @@ export function DocumentTemplateManager({
                   {DOCUMENT_TYPES.map(t => <SelectItem key={t.toLowerCase().replace(' ', '_')} value={t.toLowerCase().replace(' ', '_')} className="text-[10px] font-bold uppercase">{t}</SelectItem>)}
                 </SelectContent>
               </Select>
+              
               <div className="h-6 w-[1px] bg-slate-200" />
+              
               <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
                 <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => setZoom(Math.max(0.3, zoom - 0.1))}><ZoomOut className="h-4 w-4" /></Button>
                 <span className="text-[9px] font-black w-10 text-center">{Math.round(zoom * 100)}%</span>
                 <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => setZoom(Math.min(1.2, zoom + 0.1))}><ZoomIn className="h-4 w-4" /></Button>
               </div>
+
+              <div className="h-6 w-[1px] bg-slate-200" />
+
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className={cn(
+                  "h-9 rounded-lg font-black uppercase text-[9px] tracking-widest gap-2 transition-all",
+                  isPickAndPlaceActive ? "bg-primary text-white border-primary shadow-lg shadow-primary/20" : "bg-white text-slate-500 border-slate-200"
+                )}
+                onClick={() => {
+                  setIsPickAndPlaceActive(!isPickAndPlaceActive);
+                  setPlacementSectionId(null);
+                  setGhostElement(null);
+                  if (!isPickAndPlaceActive) toast({ title: "Pick & Place Enabled", description: "Select a section, then click on canvas." });
+                }}
+              >
+                <MousePointer2 className={cn("h-4 w-4", isPickAndPlaceActive && "animate-pulse")} /> PICK & PLACE
+              </Button>
            </div>
 
            <div className="flex items-center gap-4">
@@ -477,10 +626,25 @@ export function DocumentTemplateManager({
         </header>
 
         <ScrollArea className="flex-1 p-12 print:p-0">
-          <div className="min-w-fit flex justify-center">
+          <div 
+            className="min-w-fit flex justify-center"
+            onMouseMove={handleCanvasMouseMove}
+            onClick={handleCanvasClick}
+          >
             {activeLayout && (
-              <div className="print-matrix animate-in zoom-in-95 duration-500 shadow-2xl" style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
-                <DynamicA4Renderer record={activeRecord} layout={activeLayout} uiSettings={uiSettings} />
+              <div 
+                className="print-matrix animate-in zoom-in-95 duration-500 shadow-2xl" 
+                style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}
+              >
+                <DynamicA4Renderer 
+                  record={activeRecord} 
+                  layout={activeLayout} 
+                  uiSettings={uiSettings} 
+                  selectedElementId={selectedElementId}
+                  onElementClick={(id) => setSelectedElementId(id)}
+                  isPickAndPlaceActive={isPickAndPlaceActive}
+                  ghostElement={ghostElement}
+                />
               </div>
             )}
           </div>
@@ -514,7 +678,7 @@ export function DocumentTemplateManager({
                       <span className="text-[8px] font-bold text-slate-400">FONT FAMILY</span>
                       <Select value={selectedElement.fontFamily || 'Inter'} onValueChange={v => handleUpdateSection({ fontFamily: v })}>
                         <SelectTrigger className="h-9 text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
-                        <SelectContent className="rounded-xl">
+                        <SelectContent className="rounded-xl shadow-2xl">
                           {FONT_FAMILIES.map(f => <SelectItem key={f.value} value={f.value} className="text-[10px] font-bold uppercase" style={{ fontFamily: f.value }}>{f.name}</SelectItem>)}
                         </SelectContent>
                       </Select>

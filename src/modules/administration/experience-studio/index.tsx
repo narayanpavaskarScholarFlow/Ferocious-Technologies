@@ -7,6 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
+  Table, 
+  TableBody, 
+  TableCell, 
+  TableHead, 
+  TableHeader, 
+  TableRow 
+} from '@/components/ui/table';
+import { 
   MousePointer2, 
   Layout, 
   Type, 
@@ -65,6 +73,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DocumentTemplateManager } from '@/components/document-template-manager';
 import { useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
+import { format, parseISO } from 'date-fns';
 
 const MODULE_NODES = [
   { id: 'customers', label: 'Customers', icon: Building2 },
@@ -352,7 +361,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                      <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-all">
                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50" onClick={() => moveSection(idx, 'up')}><ArrowUp className="h-3.5 w-3.5" /></Button>
                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50" onClick={() => moveSection(idx, 'down')}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50 text-red-500" onClick={() => {
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50 text-red-50" onClick={() => {
                                           const news = [...sections];
                                           news[idx].visible = !news[idx].visible;
                                           setSections(news);
@@ -505,7 +514,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                              </TableRow>
                           </TableHeader>
                           <TableBody>
-                             {localUI.allLayouts?.filter(l => l.documentType === selectedModule).sort((a,b) => b.version - a.version).map((log, idx) => (
+                             {localUI.allLayouts?.filter(l => l.documentType === selectedModule).sort((a,b) => (b.version || 0) - (a.version || 0)).map((log, idx) => (
                                <TableRow key={idx} className="h-20 border-b border-slate-50 hover:bg-slate-50/50 transition-all">
                                   <TableCell className="px-10 font-code text-sm font-black text-primary">v{log.version}</TableCell>
                                   <TableCell><p className="text-[11px] font-bold text-slate-700 uppercase">{log.name}</p></TableCell>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
@@ -40,7 +39,8 @@ import {
   Printer,
   Loader2,
   AlertTriangle,
-  ImageIcon
+  ImageIcon,
+  Zap
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';

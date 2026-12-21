@@ -451,7 +451,7 @@ export function DocumentTemplateManager({
 
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
-      <aside className="w-full md:w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
+      <aside className="w-full md:w-[340px] bg-white border-r border-slate-200 flex flex-col shrink-0">
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
               <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
@@ -580,16 +580,16 @@ export function DocumentTemplateManager({
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50">
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-10 shrink-0 z-20">
+      <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50" onClick={() => setActiveElementId(null)}>
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20">
           <div className="flex bg-slate-100 p-1 rounded-xl border">
-             <button onClick={() => setZoom(Math.max(0.2, zoom - 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomOut className="h-4 w-4" /></button>
+             <button onClick={(e) => { e.stopPropagation(); setZoom(Math.max(0.2, zoom - 0.1)); }} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomOut className="h-4 w-4" /></button>
              <div className="w-16 flex items-center justify-center text-[10px] font-black font-code text-slate-500">{Math.round(zoom * 100)}%</div>
-             <button onClick={() => setZoom(Math.min(1.5, zoom + 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomIn className="h-4 w-4" /></button>
+             <button onClick={(e) => { e.stopPropagation(); setZoom(Math.min(1.5, zoom + 0.1)); }} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomIn className="h-4 w-4" /></button>
           </div>
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl ml-4">
-             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={undo} disabled={historyIndex <= 0}><Undo className="h-4 w-4" /></Button>
-             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={redo} disabled={historyIndex >= history.length - 1}><Redo className="h-4 w-4" /></Button>
+             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={(e) => { e.stopPropagation(); undo(); }} disabled={historyIndex <= 0}><Undo className="h-4 w-4" /></Button>
+             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={(e) => { e.stopPropagation(); redo(); }} disabled={historyIndex >= history.length - 1}><Redo className="h-4 w-4" /></Button>
           </div>
           <div className="flex items-center gap-4">
              {overflowAlerts && <div className="flex items-center gap-2 text-red-500 bg-red-50 px-4 h-9 rounded-xl border border-red-100 animate-pulse"><AlertTriangle className="h-4 w-4" /><span className="text-[9px] font-black uppercase tracking-widest">Bounds Overflow</span></div>}
@@ -599,7 +599,6 @@ export function DocumentTemplateManager({
 
         <div 
           className="flex-1 overflow-auto p-20 scrollbar-hide relative flex justify-center"
-          onClick={() => setActiveElementId(null)}
         >
           <div 
             ref={canvasRef}

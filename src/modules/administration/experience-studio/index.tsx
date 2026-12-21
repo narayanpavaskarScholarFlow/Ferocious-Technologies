@@ -283,8 +283,8 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
       </header>
 
       <div className="flex-1 flex overflow-hidden">
-        {/* MODULE NAVIGATOR */}
-        <aside className="w-[300px] border-r border-slate-100 flex flex-col bg-slate-50/50">
+        {/* MODULE NAVIGATOR: Optimized for Preview Space (ES-08) */}
+        <aside className="w-[260px] border-r border-slate-100 flex flex-col bg-slate-50/50">
            <div className="p-8"><h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Governance Nodes</h3></div>
            <ScrollArea className="flex-1 px-4">
               <div className="space-y-2 pb-10">
@@ -300,15 +300,15 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                       <div className={cn("p-2 rounded-xl transition-all", selectedModule === mod.id ? "bg-primary text-slate-900" : "bg-slate-100 text-slate-400 group-hover:bg-slate-200")}>
                         <mod.icon className="h-4 w-4" />
                       </div>
-                      <span className={cn("text-[11px] font-black uppercase tracking-widest", selectedModule === mod.id ? "text-slate-900" : "text-slate-500")}>{mod.label}</span>
+                      <span className={cn("text-[11px] font-black uppercase tracking-widest truncate", selectedModule === mod.id ? "text-slate-900" : "text-slate-500")}>{mod.label}</span>
                    </button>
                  ))}
               </div>
            </ScrollArea>
         </aside>
 
-        {/* DESIGNER CANVAS */}
-        <div className="flex-1 flex flex-col bg-slate-100/50 p-6 md:p-10 overflow-hidden">
+        {/* DESIGNER CANVAS: Increased available width by 15% (ES-08) */}
+        <div className="flex-1 flex flex-col bg-slate-100/50 p-6 md:p-6 overflow-hidden">
            <Tabs value={activeStudioTab} onValueChange={setActiveStudioTab} className="flex-1 flex flex-col overflow-hidden">
               <div className="flex justify-center shrink-0">
                 <TabsList className="bg-white p-1.5 rounded-full mb-8 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit">
@@ -435,7 +435,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                           </Card>
 
                           <Card className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-[2.5rem] space-y-6 relative overflow-hidden">
-                             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '20px 20px' }} />
+                             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '40px 40px' }} />
                              <div className="relative z-10 space-y-4">
                                 <div className="flex items-center gap-3">
                                    <ShieldCheck className="h-5 w-5 text-primary" />

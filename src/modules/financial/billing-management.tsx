@@ -1,4 +1,3 @@
-
 'use client';
 
 import {useState, useMemo, useEffect, useRef, useCallback} from 'react';
@@ -260,7 +259,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           </div>
 
           <div className="pt-2 text-left">
-            <p className="text-[7px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount In Words</p>
+            <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">Amount In Words</p>
             <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
           </div>
         </div>
@@ -381,7 +380,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
 const RevisionHistoryDialog = ({ 
   historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records, handleOpenForm 
 }: { 
-  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[], handleOpenForm: (type: string, record: BillingRecord) => void 
+  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[], handleOpenForm: (type: string, record: BillingRecord, isView?: boolean) => void 
 }) => {
   const revisions = useMemo(() => {
     if (!historyBaseNumber) return [];
@@ -446,6 +445,7 @@ const FullPageEditor = ({
   setHistoryBaseNumber,
   printRef,
   activeDesignerTemplate,
+  onBack,
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -468,10 +468,12 @@ const FullPageEditor = ({
   setHistoryBaseNumber: (s: string | null) => void;
   printRef: React.RefObject<HTMLDivElement | null>;
   activeDesignerTemplate: PrintLayout | undefined;
+  onBack: () => void;
 }) => {
   const {toast} = useToast();
 
   const handleUpdateItem = (idx: number, updates: Partial<BillingLineItem>) => {
+    if (readOnly) return;
     const newItems = [...(formData.items || [])];
     const updatedItem = {...newItems[idx], ...updates};
     let baseTotal = (updatedItem.qty || 0) * (updatedItem.price || 0);
@@ -486,11 +488,13 @@ const FullPageEditor = ({
   };
 
   const handleAddItem = () => {
+    if (readOnly) return;
     const newItem: BillingLineItem = { id: Math.random().toString(36).substr(2, 9), description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 };
     setFormData(prev => ({...prev, items: [...(prev.items || []), newItem]}));
   };
 
   const handleRemoveItem = (idx: number) => {
+    if (readOnly) return;
     if (window.confirm('Remove this line item from the matrix?')) {
       const newItems = (formData.items || []).filter((_, i) => i !== idx);
       setFormData(prev => ({...prev, items: newItems}));
@@ -498,22 +502,26 @@ const FullPageEditor = ({
   };
 
   const handleAddCharge = () => {
+    if (readOnly) return;
     const newCharge: AdditionalCharge = { id: Math.random().toString(36).substr(2, 9), type: 'TRANSPORT', amount: 0 };
     setFormData(prev => ({ ...prev, additionalChargesList: [...(prev.additionalChargesList || []), newCharge] }));
   };
 
   const handleUpdateCharge = (idx: number, updates: Partial<AdditionalCharge>) => {
+    if (readOnly) return;
     const newCharges = [...(formData.additionalChargesList || [])];
     newCharges[idx] = {...newCharges[idx], ...updates};
     setFormData(prev => ({...prev, additionalChargesList: newCharges}));
   };
 
   const handleRemoveCharge = (idx: number) => {
+    if (readOnly) return;
     const newCharges = (formData.additionalChargesList || []).filter((_, i) => i !== idx);
     setFormData(prev => ({...prev, additionalChargesList: newCharges}));
   };
 
   const handleImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (readOnly) return;
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 200000) { toast({ variant: 'destructive', title: 'Matrix Overflow', description: 'Technical attachment exceeds 200KB.' }); return; }
@@ -531,8 +539,13 @@ const FullPageEditor = ({
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
       <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={() => window.history.back()} className="text-white hover:bg-white/10 rounded-full h-10 w-10"><ArrowLeft className="h-5 w-5" /></Button>
-          <div className="flex flex-col"><span className="text-[10px] font-black uppercase tracking-widest text-primary">{formData.revisionNumber && parseInt(formData.revisionNumber) > 0 ? `REVISION R${formData.revisionNumber}` : 'ORIGINAL PROTOCOL R00'}</span><h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} Editor</h2></div>
+          <Button variant="ghost" size="sm" onClick={onBack} className="text-white hover:bg-white/10 rounded-full h-10 w-10"><ArrowLeft className="h-5 w-5" /></Button>
+          <div className="flex flex-col">
+            <span className="text-[10px] font-black uppercase tracking-widest text-primary">
+              {readOnly ? 'VIEW ONLY MODE' : formData.revisionNumber && parseInt(formData.revisionNumber) > 0 ? `REVISION R${formData.revisionNumber}` : 'ORIGINAL PROTOCOL R00'}
+            </span>
+            <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} {readOnly ? 'Visibility' : 'Editor'}</h2>
+          </div>
         </div>
         <div className="flex gap-3">
           {parseInt(formData.revisionNumber || '0') > 0 && <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-xl px-6 h-10 font-bold uppercase text-[9px] tracking-widest" onClick={() => { setHistoryBaseNumber(formData.parentNumber || formData.number || null); setIsHistoryOpen(true); }}><RevisionIcon className="h-4 w-4 mr-2" /> History</Button>}
@@ -605,12 +618,12 @@ const FullPageEditor = ({
         </div>
 
         <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center no-print"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product Matrix</h3><Button disabled={readOnly} variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase text-primary gap-1.5 hover:bg-primary/10" onClick={handleAddItem}><Plus className="h-3.5 w-3.5" /> Append Item</Button></div>
+          <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center no-print"><h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product Matrix</h3>{!readOnly && <Button variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase text-primary gap-1.5 hover:bg-primary/10" onClick={handleAddItem}><Plus className="h-3.5 w-3.5" /> Append Item</Button>}</div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
-                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
+                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR..</th>
                   <th className="py-3 px-4 border-r dark:border-border">IDENTITY & DESCRIPTION</th>
                   <th className="py-3 px-4 w-24 border-r dark:border-border">HSN/SAC</th>
                   <th className="py-3 px-4 w-20 text-center border-r dark:border-border">QTY.</th>
@@ -718,7 +731,7 @@ const FullPageEditor = ({
               <div className="space-y-4 pt-4"><div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>{formData.discountTotal && formData.discountTotal > 0 && (<div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest"><span>Total Discount</span><span>- ₹ {formData.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>)}<div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Taxable Value</span><span>₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div><div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>GST Matrix</span><span>₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div><div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner"><span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span><span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div><div className="pt-4 space-y-1"><p className="text-[7px] font-black text-slate-300 tracking-[0.4em]">TRANSCRIPTION PROTOCOL</p><p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p></div></div>
             </Card>
 
-            <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2rem] space-y-8">
+            <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-8">
                <div className="flex items-center gap-3 border-b pb-4">
                   <div className="p-2 bg-primary/10 rounded-lg text-primary"><ShieldCheck className="h-5 w-5" /></div>
                   <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Authorized Signatory</h3>
@@ -804,6 +817,7 @@ export function BillingManagement({
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
+  const [isViewMode, setIsViewMode] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -846,7 +860,8 @@ export function BillingManagement({
      return revNum > 0;
   }, [activeTab, formData.revisionNumber]);
 
-  const handleOpenForm = (type: string, record?: BillingRecord) => {
+  const handleOpenForm = (type: string, record?: BillingRecord, isView: boolean = false) => {
+    setIsViewMode(isView);
     if (record) {
       setEditingRecordId(record.id);
       setFormData(record);
@@ -952,14 +967,14 @@ export function BillingManagement({
     <div className="h-full flex flex-col gap-0">
       {isRecordFormOpen ? (
         <FullPageEditor 
-          formData={formData} setFormData={setFormData} readOnly={permissions[activeTab] === 'read'} 
+          formData={formData} setFormData={setFormData} readOnly={isViewMode || permissions[activeTab] === 'read'} 
           isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={handleSave} 
           handleSaveAndPrint={() => { handleSave().then(handleExportPDF); }} 
           customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} 
           isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} 
           totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} 
           showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
-          printRef={printRef} activeDesignerTemplate={activeDesignerTemplate}
+          printRef={printRef} activeDesignerTemplate={activeDesignerTemplate} onBack={() => setIsRecordFormOpen(false)}
         />
       ) : (
         <div className="p-8 space-y-8 no-print">
@@ -986,6 +1001,7 @@ export function BillingManagement({
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                          <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleRegistryExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleRegistryPrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>

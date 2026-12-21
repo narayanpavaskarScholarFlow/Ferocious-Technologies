@@ -109,6 +109,91 @@ const MODULE_TO_DOCTYPE_MAP: Record<string, string> = {
   'settings': 'quotation'
 };
 
+const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
+  const getSectionContent = (id: string) => {
+    switch (id) {
+      case 'logo': return <div className="w-full h-full flex items-center justify-center p-2">{(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" />}</div>;
+      case 'companyInfo': return (
+        <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700">
+           <p className="text-[1.2em] font-black text-[#001F3D]">{record.companyName || uiSettings.erpCompanyName}</p>
+           <p className="text-[0.8em] text-primary">{record.companyTagline || uiSettings.erpTagline}</p>
+           <p className="text-[0.7em] text-slate-500 mt-1">{record.companyAddress || uiSettings.erpAddress}</p>
+           <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
+        </div>
+      );
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{layout.documentType?.replace('_', ' ')}</h2>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0]}</p>;
+      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date}</p>;
+      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || '---'}</p>;
+      case 'billTo': return (
+        <div className="space-y-1 text-slate-700 uppercase">
+           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName}</p>
+           <p className="text-[9px] font-medium leading-relaxed">{record.address}</p>
+           <p className="text-[9px] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
+        </div>
+      );
+      case 'shipTo': return (
+        <div className="space-y-1 text-slate-700 uppercase">
+           <p className="text-[9px] font-medium leading-relaxed">{record.shipTo || record.address}</p>
+        </div>
+      );
+      case 'productMatrix': return (
+        <div className="w-full border-2 border-[#001F3D]">
+           <div className="bg-[#001F3D] text-white flex text-[8px] font-black p-1">
+              <span className="w-10 text-center">SR.</span>
+              <span className="flex-1">IDENTITY_PROTOCOL</span>
+              <span className="w-20 text-center">HSN</span>
+              <span className="w-12 text-center">QTY</span>
+              <span className="w-24 text-right pr-2">RATE</span>
+           </div>
+           {(record.items || []).map((item, idx) => (
+             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold">
+                <span className="text-center text-slate-300 w-10">{idx+1}</span>
+                <span className="flex-1 text-[#001F3D] truncate">{item.description}</span>
+                <span className="w-20 text-center font-code">{item.hsn}</span>
+                <span className="w-12 text-center">{item.qty}</span>
+                <span className="w-24 text-right pr-2">₹ {item.price?.toLocaleString()}</span>
+             </div>
+           ))}
+        </div>
+      );
+      case 'billingDetails': return (
+        <div className="space-y-2 text-right">
+           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString()}</span></div>
+           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString()}</span></div>
+           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString()}</span></div>
+        </div>
+      );
+      case 'signature': return (
+        <div className="flex flex-col items-center gap-2">
+           {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-16 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
+           <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
+        </div>
+      );
+      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" /></div>;
+      case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
+      default: return null;
+    }
+  };
+
+  return (
+    <div className={cn("relative bg-white mx-auto", layout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]")}>
+       {layout.sections.filter(s => s.visible).map(section => (
+         <div 
+           key={section.id} 
+           className="absolute overflow-hidden"
+           style={{ 
+             left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
+             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
+           }}
+         >
+            {getSectionContent(section.id)}
+         </div>
+       ))}
+    </div>
+  );
+};
+
 export function DocumentTemplateManager({ 
   activeModule,
   uiSettings, 
@@ -130,7 +215,7 @@ export function DocumentTemplateManager({
   const printRef = useRef<HTMLDivElement>(null);
   
   const [selectedDocType, setSelectedDocType] = useState('quotation');
-  const [zoom, setZoom] = useState(0.6);
+  const [zoom, setZoom] = useState(0.8);
   const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
@@ -203,23 +288,6 @@ export function DocumentTemplateManager({
       setActiveLayoutId(active.id);
       setHistory([JSON.parse(JSON.stringify(layout))]);
       setHistoryIndex(0);
-    } else {
-        const newDefault = {
-            id: `layout-${selectedDocType}-${Date.now()}`,
-            name: `New ${selectedDocType} Template`,
-            documentType: selectedDocType,
-            orientation: 'portrait' as const,
-            sections: DEFAULT_ELEMENTS,
-            isPublished: false,
-            isDraft: true,
-            status: 'Draft' as const,
-            version: 1,
-            margins: { top: 10, right: 10, bottom: 10, left: 10 }
-        };
-        setLocalLayout(newDefault);
-        setActiveLayoutId(newDefault.id);
-        setHistory([JSON.parse(JSON.stringify(newDefault))]);
-        setHistoryIndex(0);
     }
   }, [selectedDocType, docLayouts]);
 
@@ -333,7 +401,7 @@ export function DocumentTemplateManager({
     }, 500);
   };
 
-  const getSectionContent = (id: string) => {
+  const getSectionPreviewContent = (id: string) => {
     if (!activeQuoteData) return <div className="p-4 border-2 border-dashed opacity-20">Awaiting_Data_Sync</div>;
     const q = activeQuoteData;
     switch (id) {
@@ -452,7 +520,7 @@ export function DocumentTemplateManager({
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
       {/* SIDEBAR: Optimized for ES-09 15% Additional Width Increase */}
-      <aside className="w-full md:w-[280px] bg-white border-r border-slate-200 flex flex-col shrink-0">
+      <aside className="w-full md:w-[280px] bg-white border-r border-slate-200 flex flex-col shrink-0 no-print">
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
               <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
@@ -582,7 +650,7 @@ export function DocumentTemplateManager({
       </aside>
 
       <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50" onClick={() => setActiveElementId(null)}>
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20">
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20 no-print">
           <div className="flex bg-slate-100 p-1 rounded-xl border">
              <button onClick={(e) => { e.stopPropagation(); setZoom(Math.max(0.2, zoom - 0.1)); }} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomOut className="h-4 w-4" /></button>
              <div className="w-16 flex items-center justify-center text-[10px] font-black font-code text-slate-500">{Math.round(zoom * 100)}%</div>
@@ -635,7 +703,7 @@ export function DocumentTemplateManager({
                      <Badge className={cn("rounded-none text-[7px] font-black uppercase tracking-tighter h-3.5 px-1", activeElementId === section.id ? "bg-primary" : "bg-slate-900")}>{section.label}</Badge>
                   </div>
                   <div className="w-full h-full relative z-10 pointer-events-none">
-                     {getSectionContent(section.id)}
+                     {getSectionPreviewContent(section.id)}
                   </div>
                </div>
              ))}
@@ -643,21 +711,15 @@ export function DocumentTemplateManager({
         </div>
       </main>
 
-      <div id="designer-test-print-node" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-0 m-0 z-[-1]">
-        <div className={cn("relative bg-white", localLayout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]")}>
-           {localLayout.sections.filter(s => s.visible).map(section => (
-             <div 
-               key={section.id}
-               className="absolute overflow-hidden"
-               style={{ 
-                 left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-                 textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
-               }}
-             >
-                {getSectionContent(section.id)}
-             </div>
-           ))}
-        </div>
+      <div id="designer-test-print-node" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-0 m-0 z-[1000] print:block print:relative print:z-auto">
+        {activeQuoteData ? (
+          <DynamicA4Renderer record={activeQuoteData} layout={localLayout} uiSettings={uiSettings} />
+        ) : (
+          <div className="p-20 text-center opacity-30 h-full flex flex-col items-center justify-center">
+             <ShieldAlert className="h-10 w-10 mb-4" />
+             <p className="text-sm font-bold uppercase">No Preview Data Identified</p>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -131,7 +131,7 @@ export function OperationalQuickLinks({
 
   return (
     <div className="space-y-8 animate-in fade-in duration-1000 px-2">
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-12">
+      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-12 no-print">
         <div className="flex flex-col gap-1">
           <h2 className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tight">Daily Operational Matrix</h2>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] mt-1">Institutional Execution Hub v2.4</p>

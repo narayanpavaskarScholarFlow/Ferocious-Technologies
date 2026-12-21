@@ -236,7 +236,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
   return (
     <div className="flex flex-col h-[calc(100vh-120px)] bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-2xl animate-in fade-in duration-700 font-body">
       {/* STUDIO HEADER */}
-      <header className="h-20 bg-slate-900 text-white px-10 flex items-center justify-between shrink-0 z-50">
+      <header className="h-20 bg-slate-900 text-white px-10 flex items-center justify-between shrink-0 z-50 no-print">
         <div className="flex items-center gap-6">
           <div className="p-3 bg-primary rounded-2xl shadow-xl shadow-primary/20">
             <MousePointer2 className="h-6 w-6 text-slate-900" />
@@ -284,7 +284,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
 
       <div className="flex-1 flex overflow-hidden">
         {/* MODULE NAVIGATOR: Optimized for ES-09 15% Additional Width Increase */}
-        <aside className="w-[200px] border-r border-slate-100 flex flex-col bg-slate-50/50 shrink-0">
+        <aside className="w-[200px] border-r border-slate-100 flex flex-col bg-slate-50/50 shrink-0 no-print">
            <div className="p-8"><h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Governance</h3></div>
            <ScrollArea className="flex-1 px-4">
               <div className="space-y-2 pb-10">
@@ -310,7 +310,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
         {/* DESIGNER CANVAS: Optimized for ES-09 15% Additional Width Increase */}
         <div className="flex-1 flex flex-col bg-slate-100/50 p-2 overflow-hidden">
            <Tabs value={activeStudioTab} onValueChange={setActiveStudioTab} className="flex-1 flex flex-col overflow-hidden">
-              <div className="flex justify-center shrink-0">
+              <div className="flex justify-center shrink-0 no-print">
                 <TabsList className="bg-white p-1.5 rounded-full mb-6 h-14 inline-flex border border-slate-200 shadow-xl gap-2 w-fit">
                    <TabsTrigger value="print-designer" className="rounded-full px-6 md:px-10 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
                       <Printer className="h-4 w-4 mr-2" /> Print Layout Designer
@@ -345,7 +345,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                  <TabsContent value="layout" className="m-0 h-full">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 h-full">
                        <Card className="lg:col-span-8 bg-white border-slate-200 shadow-2xl rounded-[3rem] overflow-hidden flex flex-col">
-                          <div className="p-8 border-b bg-slate-50/50 flex justify-between items-center">
+                          <div className="p-8 border-b bg-slate-50/50 flex justify-between items-center no-print">
                              <div className="flex items-center gap-3">
                                 <Monitor className="h-4 w-4 text-primary" />
                                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Sandbox Preview: {selectedModule}</span>
@@ -376,7 +376,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                         <span className="text-[8px] font-bold text-slate-300 uppercase font-code">ID: {section.id}_NODE</span>
                                      </div>
 
-                                     <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                     <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-all no-print">
                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50" onClick={() => moveSection(idx, 'up')}><ArrowUp className="h-3.5 w-3.5" /></Button>
                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50" onClick={() => moveSection(idx, 'down')}><ArrowDown className="h-3.5 w-3.5" /></Button>
                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg bg-slate-50 text-red-50" onClick={() => {
@@ -397,7 +397,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                           </ScrollArea>
                        </Card>
 
-                       <div className="lg:col-span-4 space-y-6">
+                       <div className="lg:col-span-4 space-y-6 no-print">
                           <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-8">
                              <div className="flex items-center gap-3 border-l-4 border-primary pl-4">
                                 <Settings2 className="h-5 w-5 text-primary" />
@@ -450,7 +450,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
 
                  <TabsContent value="field" className="m-0 h-full animate-in slide-in-from-bottom-2">
                     <Card className="h-full bg-white border-slate-200 shadow-2xl rounded-[3rem] overflow-hidden flex flex-col">
-                       <div className="p-10 border-b bg-slate-50/50 flex justify-between items-center">
+                       <div className="p-10 border-b bg-slate-50/50 flex justify-between items-center no-print">
                           <div>
                             <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Field Protocol Matrix</h3>
                             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Entity: {selectedModule}</p>
@@ -469,7 +469,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                   <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Visible</TableHead>
                                   <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Required</TableHead>
                                   <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">Read-Only</TableHead>
-                                  <TableHead className="text-right px-10"></TableHead>
+                                  <TableHead className="text-right px-10 no-print"></TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -485,7 +485,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                     <TableCell className="text-center"><Checkbox checked={field.visible} /></TableCell>
                                     <TableCell className="text-center"><Checkbox checked={field.required} /></TableCell>
                                     <TableCell className="text-center"><Checkbox checked={field.readonly} /></TableCell>
-                                    <TableCell className="text-right px-10"><Button variant="ghost" size="icon" className="text-slate-300 hover:text-primary"><PlusCircle className="h-4 w-4" /></Button></TableCell>
+                                    <TableCell className="text-right px-10 no-print"><Button variant="ghost" size="icon" className="text-slate-300 hover:text-primary"><PlusCircle className="h-4 w-4" /></Button></TableCell>
                                 </TableRow>
                               ))}
                             </TableBody>
@@ -501,7 +501,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                           <h4 className="text-xl font-display font-black uppercase text-slate-900 tracking-tight">Dashboard Grid Matrix</h4>
                           <p className="text-xs font-bold uppercase text-slate-400 mt-2">Identify and drag widget nodes from the registry.</p>
                        </Card>
-                       <div className="space-y-6">
+                       <div className="space-y-6 no-print">
                           <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem] space-y-8">
                              <h3 className="text-xs font-black uppercase text-slate-500 tracking-[0.3em]">Widget Registry</h3>
                              <div className="space-y-4">
@@ -519,7 +519,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
 
                  <TabsContent value="history" className="m-0 h-full">
                     <Card className="bg-white border-slate-200 shadow-2xl rounded-[3rem] overflow-hidden flex flex-col">
-                       <div className="p-10 border-b flex justify-between items-center bg-slate-50/50">
+                       <div className="p-10 border-b flex justify-between items-center bg-slate-50/50 no-print">
                           <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Version Control Hub</h3>
                           <Button variant="outline" className="rounded-xl font-bold uppercase text-[9px] gap-2"><History className="h-4 w-4" /> Export Audit Trail</Button>
                        </div>
@@ -531,7 +531,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                   <TableHead className="font-black text-[10px] uppercase text-slate-400">Protocol Mutation</TableHead>
                                   <TableHead className="font-black text-[10px] uppercase text-slate-400">Identity</TableHead>
                                   <TableHead className="text-center font-black text-[10px] uppercase text-slate-400">State</TableHead>
-                                  <TableHead className="text-right px-10"></TableHead>
+                                  <TableHead className="text-right px-10 no-print"></TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -546,7 +546,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                       </div>
                                     </TableCell>
                                     <TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-4 py-1 rounded-full", log.status === 'Active' ? "bg-emerald-50 text-emerald-700" : log.status === 'Published' ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-400")}>{log.status || 'Archived'}</Badge></TableCell>
-                                    <TableCell className="text-right px-10">
+                                    <TableCell className="text-right px-10 no-print">
                                       <div className="flex justify-end gap-3">
                                         <Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2" onClick={() => handleSaveLayout({ ...log, isDraft: true, id: `layout-${log.documentType}-${Date.now()}` })}>
                                           Restore Draft <RotateCcw className="h-3 w-3" />
@@ -624,4 +624,3 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     </div>
   );
 }
-

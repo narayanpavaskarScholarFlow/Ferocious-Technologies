@@ -149,6 +149,9 @@ const DOCUMENT_TYPES = [
 const STATUS_OPTIONS = [
   { label: 'Draft', color: 'bg-slate-100 text-slate-500 border-slate-200' },
   { label: 'Revised', color: 'bg-[#001F3D] text-white border-[#001F3D]' },
+  { label: 'Pending', color: 'bg-amber-50 text-amber-600 border-amber-200' },
+  { label: 'Authorized', color: 'bg-blue-50 text-blue-600 border-blue-200' },
+  { label: 'Paid', color: 'bg-green-50 text-green-600 border-green-200' },
 ];
 
 function numberToWords(num: number): string {
@@ -181,12 +184,12 @@ function numberToWords(num: number): string {
   return (convert(Math.floor(num)) + ' RUPEES ONLY').trim().replace(/\s+/g, ' ');
 }
 
-// --- DYNAMIC RENDERER BRIDGE (ES-04C) ---
+// --- DYNAMIC RENDERER BRIDGE (ES-10) ---
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
   const getSectionContent = (id: string) => {
     switch (id) {
-      case 'logo': return <div className="w-full h-full flex items-center justify-center p-2"><img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" /></div>;
+      case 'logo': return <div className="w-full h-full flex items-center justify-center p-2">{(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" />}</div>;
       case 'companyInfo': return (
         <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700">
            <p className="text-[1.2em] font-black text-[#001F3D]">{record.companyName || uiSettings.erpCompanyName}</p>
@@ -195,14 +198,20 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">QUOTATION</h2>;
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{record.type?.replace('_', ' ')}</h2>;
       case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0]}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date}</p>;
+      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || '---'}</p>;
       case 'billTo': return (
         <div className="space-y-1 text-slate-700 uppercase">
            <p className="text-[11px] font-black text-[#001F3D]">{record.customerName}</p>
            <p className="text-[9px] font-medium leading-relaxed">{record.address}</p>
            <p className="text-[9px] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
+        </div>
+      );
+      case 'shipTo': return (
+        <div className="space-y-1 text-slate-700 uppercase">
+           <p className="text-[9px] font-medium leading-relaxed">{record.shipTo || record.address}</p>
         </div>
       );
       case 'productMatrix': return (
@@ -216,7 +225,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            </div>
            {(record.items || []).map((item, idx) => (
              <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold">
-                <span className="w-10 text-center text-slate-300">{idx+1}</span>
+                <span className="text-center text-slate-300 w-10">{idx+1}</span>
                 <span className="flex-1 text-[#001F3D] truncate">{item.description}</span>
                 <span className="w-20 text-center font-code">{item.hsn}</span>
                 <span className="w-12 text-center">{item.qty}</span>
@@ -228,17 +237,37 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       case 'billingDetails': return (
         <div className="space-y-2 text-right">
            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString()}</span></div>
+           {record.discountTotal ? <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500"><span>DISCOUNT</span><span>- ₹ {record.discountTotal.toLocaleString()}</span></div> : null}
            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString()}</span></div>
            <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString()}</span></div>
+           <div className="pt-2"><p className="text-[8px] font-black uppercase text-slate-300">In Words: {numberToWords(record.amount || 0)}</p></div>
+        </div>
+      );
+      case 'commercialTerms': return (
+        <div className="space-y-1">
+           <h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D]">Terms & Conditions</h4>
+           <div className="text-[8px] text-slate-500 whitespace-pre-wrap leading-relaxed">{record.terms}</div>
+        </div>
+      );
+      case 'bankDetails': return (
+        <div className="space-y-1">
+           <h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D]">Settlement Matrix</h4>
+           <div className="text-[8px] text-slate-500 font-bold uppercase">
+              <p>{record.erpBankName}</p>
+              <p>A/C: {record.erpBankAccountNumber}</p>
+              <p>IFSC: {record.erpBankIFSC}</p>
+           </div>
         </div>
       );
       case 'signature': return (
         <div className="flex flex-col items-center gap-2">
-           {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-12 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
-           <div className="text-center"><p className="text-[9px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[7px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
+           {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-16 object-contain mix-blend-multiply" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
+           <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
         </div>
       );
-      default: return <div className="flex items-center justify-center h-full text-[8px] font-bold uppercase opacity-30 tracking-widest">{id}_NODE</div>;
+      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.05] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" /></div>;
+      case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
+      default: return null;
     }
   };
 
@@ -269,6 +298,7 @@ const FullPageEditor = ({
   isGeneratingPDF,
   handleExportPDF,
   handleSave,
+  handleSaveAndPrint,
   customers,
   products,
   uiSettings,
@@ -288,6 +318,7 @@ const FullPageEditor = ({
   isGeneratingPDF: boolean;
   handleExportPDF: () => void;
   handleSave: () => void;
+  handleSaveAndPrint: () => void;
   customers: Customer[];
   products: ProductMaster[];
   uiSettings: UISettings;
@@ -307,7 +338,6 @@ const FullPageEditor = ({
     const newItems = [...(formData.items || [])];
     const updatedItem = {...newItems[idx], ...updates};
     
-    // Recalculate item total with potential discount
     let baseTotal = (updatedItem.qty || 0) * (updatedItem.price || 0);
     let discountAmt = 0;
     if (updatedItem.discount > 0) {
@@ -326,15 +356,7 @@ const FullPageEditor = ({
   const handleAddItem = () => {
     const newItem: BillingLineItem = {
       id: Math.random().toString(36).substr(2, 9),
-      description: '',
-      hsn: '',
-      qty: 1,
-      unit: 'Nos',
-      price: 0,
-      discount: 0,
-      discountType: 'percentage' as any,
-      gstRate: 18,
-      total: 0,
+      description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0,
     };
     setFormData(prev => ({...prev, items: [...(prev.items || []), newItem]}));
   };
@@ -430,24 +452,33 @@ const FullPageEditor = ({
           )}
           <Button
             disabled={isGeneratingPDF}
-            className="bg-[#00E5A8] hover:bg-emerald-600 text-[#001F3D] h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2"
+            className="bg-white/10 border-white/20 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2"
             onClick={handleExportPDF}
           >
             {isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} PDF
           </Button>
           {!readOnly && (
-            <Button
-              disabled={isSaving}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl"
-              onClick={handleSave}
-            >
-              {isSaving ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : (
-                <Save className="h-4 w-4 mr-2" />
-              )}{' '}
-              Save
-            </Button>
+            <>
+              <Button
+                disabled={isSaving}
+                className="bg-[#00E5A8] hover:bg-emerald-600 text-[#001F3D] h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2"
+                onClick={handleSaveAndPrint}
+              >
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Printer className="h-4 w-4" />} Save & Print
+              </Button>
+              <Button
+                disabled={isSaving}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl"
+                onClick={handleSave}
+              >
+                {isSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                ) : (
+                  <Save className="h-4 w-4 mr-2" />
+                )}{' '}
+                Save
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -477,7 +508,7 @@ const FullPageEditor = ({
                   <p>
                     {formData.companyCity || uiSettings.erpCity}, {formData.companyState || uiSettings.erpState} {formData.companyPinCode || uiSettings.erpPinCode}
                   </p>
-                  <div className="pt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                  <div className="pt-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
                      {(formData.companyGst || uiSettings.erpGstNumber) && <p className="font-black text-[#001F3D]">GSTIN: {formData.companyGst || uiSettings.erpGstNumber}</p>}
                      <p className="text-slate-600">PHONE: {formData.companyPhone || uiSettings.erpContactNumber}</p>
                      {(formData.companyEmail || uiSettings.erpEmail) && <p className="text-slate-600">EMAIL: {formData.companyEmail || uiSettings.erpEmail}</p>}
@@ -581,11 +612,6 @@ const FullPageEditor = ({
                    </SelectTrigger>
                    <SelectContent className="rounded-xl shadow-2xl border-slate-100">
                       {STATUS_OPTIONS.map(opt => <SelectItem key={opt.label} value={opt.label} className="text-[10px] font-bold uppercase py-2">{opt.label}</SelectItem>)}
-                      {formData.status && !STATUS_OPTIONS.some(o => o.label === formData.status) && (
-                        <SelectItem value={formData.status} disabled className="text-[10px] font-bold uppercase py-2 opacity-50">
-                          {formData.status} (Legacy)
-                        </SelectItem>
-                      )}
                    </SelectContent>
                 </Select>
               </div>
@@ -928,12 +954,11 @@ export function BillingManagement({
     return formData.isRoundOffActive ? Math.round(total) : total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
 
-  // ES-04C: Resolution Node for Active Designer Template
+  // ES-10: Resolution Node for Active Designer Template
   const activeDesignerTemplate = useMemo(() => {
     return uiSettings.allLayouts?.find(l => l.documentType === activeTab && l.status === 'Active');
   }, [uiSettings.allLayouts, activeTab]);
 
-  // QR-49: Show discount only for revisions (R01 and later)
   const showDiscount = useMemo(() => {
     return parseInt(formData.revisionNumber || '0') > 0;
   }, [formData.revisionNumber]);
@@ -980,7 +1005,6 @@ export function BillingManagement({
   const handleOpenForm = (type: string, record?: BillingRecord) => {
     if (record) {
       setEditingRecordId(record.id);
-      // QR-49: Map legacy status visually
       const mappedStatus = record.status === 'REVISION CHANGE' ? 'Revised' : record.status;
       setFormData({ ...record, status: mappedStatus, additionalChargesList: record.additionalChargesList || [], shippingSameAsBilling: record.shippingSameAsBilling ?? record.shipTo === record.address });
     } else {
@@ -1012,7 +1036,6 @@ export function BillingManagement({
       const fy = getFinancialYear(new Date(dateVal));
       const cleanData = {...formData, amount: grandTotal, subTotal: totalQuotationVal, taxTotal: totalTax}; delete cleanData.id;
 
-      // QR-49: Trigger revision logic on 'Revised' status
       if (formData.status === 'Revised' || formData.status === 'REVISION CHANGE') {
         if (!isOnline) { toast({variant: 'destructive', title: 'Offline'}); setIsSaving(false); return; }
         const baseNumber = formData.parentNumber || (formData.number ? formData.number.split(' (PRO')[0] : '');
@@ -1129,11 +1152,23 @@ export function BillingManagement({
     }, 800);
   }, []);
 
+  const handleSaveAndPrint = async () => {
+    setIsSaving(true);
+    try {
+      await handleSave();
+      executePrint(formData as BillingRecord);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
       {isRecordFormOpen ? (
         <FullPageEditor
-          formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => executePDFExport(formData as BillingRecord)} handleSave={handleSave}
+          formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => executePDFExport(formData as BillingRecord)} handleSave={handleSave} handleSaveAndPrint={handleSaveAndPrint}
           customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal}
           showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
         />

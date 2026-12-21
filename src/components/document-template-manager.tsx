@@ -42,12 +42,13 @@ import {
   AlertTriangle,
   ImageIcon,
   Zap,
-  Check
+  Check,
+  ChevronLeft
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer } from '@/lib/types';
+import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer, PermissionLevel } from '@/lib/types';
 import { 
   Select, 
   SelectContent, 
@@ -345,7 +346,7 @@ export function DocumentTemplateManager({
            <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {q.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{localLayout.documentType.toUpperCase()}</h2>;
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">QUOTATION</h2>;
       case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{q.number?.split(' (PRO')[0]}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {q.date}</p>;
       case 'billTo': return (
@@ -481,22 +482,29 @@ export function DocumentTemplateManager({
           <div className="p-8 space-y-10">
             {activeElement ? (
               <div className="space-y-8 animate-in slide-in-from-left-2 duration-300">
-                <header className="flex items-center justify-between border-b pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-primary/10 rounded-lg text-primary"><Settings2 className="h-4 w-4" /></div>
-                    <h3 className="text-xs font-black uppercase text-slate-900">{activeElement.label}</h3>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button 
-                      className="p-2 rounded-lg text-slate-300 hover:text-red-500 transition-all"
-                      onClick={() => handleRemoveSection(activeElement.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                    <button className={cn("p-2 rounded-lg transition-all", activeElement.locked ? "text-red-500 bg-red-50" : "text-slate-300")} onClick={() => handleUpdateElementFinal(activeElement.id, { locked: !activeElement.locked })}>
-                      {activeElement.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-                    </button>
-                    <button onClick={() => setActiveElementId(null)} className="p-2 text-slate-300 hover:text-slate-900"><X className="h-4 w-4" /></button>
+                <header className="flex flex-col gap-4 border-b pb-4">
+                  <button 
+                    onClick={() => setActiveElementId(null)}
+                    className="flex items-center gap-2 text-[10px] font-black text-primary uppercase tracking-widest hover:translate-x-[-4px] transition-transform"
+                  >
+                    <ChevronLeft className="h-3 w-3" /> BACK TO DOCUMENT NODE
+                  </button>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-primary/10 rounded-lg text-primary"><Settings2 className="h-4 w-4" /></div>
+                      <h3 className="text-xs font-black uppercase text-slate-900">{activeElement.label}</h3>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button 
+                        className="p-2 rounded-lg text-slate-300 hover:text-red-500 transition-all"
+                        onClick={() => handleRemoveSection(activeElement.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                      <button className={cn("p-2 rounded-lg transition-all", activeElement.locked ? "text-red-500 bg-red-50" : "text-slate-300")} onClick={() => handleUpdateElementFinal(activeElement.id, { locked: !activeElement.locked })}>
+                        {activeElement.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </div>
                 </header>
                 <div className="space-y-6">
@@ -589,9 +597,13 @@ export function DocumentTemplateManager({
           </div>
         </header>
 
-        <div className="flex-1 overflow-auto p-20 scrollbar-hide relative flex justify-center">
+        <div 
+          className="flex-1 overflow-auto p-20 scrollbar-hide relative flex justify-center"
+          onClick={() => setActiveElementId(null)}
+        >
           <div 
             ref={canvasRef}
+            onClick={(e) => e.stopPropagation()}
             className={cn(
               "bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.2)] relative origin-top transition-all duration-700 border border-slate-300",
               localLayout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]"
@@ -605,6 +617,7 @@ export function DocumentTemplateManager({
                <div 
                  key={section.id}
                  onMouseDown={(e) => onMouseDown(e, section.id, 'drag')}
+                 onClick={(e) => { e.stopPropagation(); setActiveElementId(section.id); }}
                  className={cn(
                    "absolute border-2 transition-all overflow-hidden",
                    activeElementId === section.id ? "border-primary ring-8 ring-primary/5 bg-primary/5 z-40" : "border-slate-100 hover:border-primary/40 bg-white",

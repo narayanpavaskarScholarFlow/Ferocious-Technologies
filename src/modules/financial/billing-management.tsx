@@ -1,4 +1,3 @@
-
 'use client';
 
 import {useState, useMemo, useEffect, useRef, useCallback} from 'react';
@@ -187,6 +186,8 @@ function numberToWords(num: number): string {
 // --- DYNAMIC RENDERER BRIDGE ---
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
+  const totalAdditionalChargesValue = (record.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
+
   const getSectionContent = (id: string) => {
     switch (id) {
       case 'logo': return <div className="w-full h-full flex items-center justify-center p-2">{(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" />}</div>;
@@ -221,6 +222,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                  <th className="p-2 border-r border-white/10 text-center w-[10mm]">SR.</th>
                  <th className="p-2 border-r border-white/10 text-left">IDENTITY PROTOCOL & DESCRIPTION</th>
                  <th className="p-2 border-r border-white/10 text-center w-[20mm]">HSN/SAC</th>
+                 <th className="p-2 border-r border-white/10 text-center w-[15mm]">GST %</th>
                  <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
                  <th className="p-2 text-right w-[24mm] pr-4">RATE (₹)</th>
               </tr>
@@ -230,19 +232,18 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                 <tr key={idx} className="border-t border-slate-100 text-[9px] font-bold break-inside-avoid">
                    <td className="text-center py-4 border-r border-slate-100 align-top text-slate-300">{idx+1}</td>
                    <td className="p-2 border-r border-slate-100">
-                      <div className="flex gap-4 items-start">
+                      <div className="flex flex-col gap-2 items-start">
+                        <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                             <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
                           </div>
                         )}
-                        <div className="flex flex-col min-w-0 flex-1 space-y-1">
-                          <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
-                          {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
-                        </div>
+                        {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
                       </div>
                    </td>
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
+                   <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
                    <td className="text-center py-4 border-r border-slate-100 text-[#001F3D] align-top">{item.qty}</td>
                    <td className="text-right pr-4 py-4 text-[#001F3D] align-top">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 </tr>
@@ -251,12 +252,73 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </table>
       );
       case 'billingDetails': return (
-        <div className="space-y-2 text-right">
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString()}</span></div>
-           {record.discountTotal ? <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500"><span>DISCOUNT</span><span>- ₹ {record.discountTotal.toLocaleString()}</span></div> : null}
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString()}</span></div>
-           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString()}</span></div>
-           <div className="pt-2"><p className="text-[8px] font-black uppercase text-slate-300">In Words: {numberToWords(record.amount || 0)}</p></div>
+        <div className="space-y-1.5 text-right w-full">
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+            <span>SUBTOTAL (EXCL. TAX)</span>
+            <span className="text-slate-700">₹ {record.subTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
+          
+          {record.revisionNumber && parseInt(record.revisionNumber) > 0 && record.discountTotal ? (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
+              <span>DISCOUNT</span>
+              <span>- ₹ {record.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          ) : null}
+
+          {record.taxableValue !== undefined && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>TAXABLE VALUE</span>
+              <span className="text-slate-700">₹ {record.taxableValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+
+          {record.cgst !== undefined && record.cgst > 0 && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>CGST</span>
+              <span className="text-slate-700">₹ {record.cgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+          {record.sgst !== undefined && record.sgst > 0 && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>SGST</span>
+              <span className="text-slate-700">₹ {record.sgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+          {record.igst !== undefined && record.igst > 0 && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>IGST</span>
+              <span className="text-slate-700">₹ {record.igst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+
+          {(record.additionalChargesList || []).map((charge, idx) => (
+            <div key={idx} className="flex justify-between gap-10 text-[9px] font-medium text-slate-500 italic">
+              <span>{charge.type} {charge.description ? `(${charge.description})` : ''}</span>
+              <span className="text-slate-700">₹ {charge.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          ))}
+
+          {totalAdditionalChargesValue > 0 && (
+            <div className="flex justify-between gap-10 text-[9px] font-black text-[#001F3D] border-t border-dotted border-slate-200 pt-1">
+              <span>TOTAL ADDITIONAL CHARGES</span>
+              <span>₹ {totalAdditionalChargesValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+            <span>GST MATRIX TOTAL</span>
+            <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
+
+          <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
+            <span>GRAND TOTAL</span>
+            <span>₹ {record.amount?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
+
+          <div className="pt-2 text-left">
+            <p className="text-[7px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount In Words</p>
+            <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
+          </div>
         </div>
       );
       case 'commercialTerms': return (
@@ -281,7 +343,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
         </div>
       );
-      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[120mm]" /></div>;
+      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0" style={{ opacity: layout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}><img src={record.companyLogo || uiSettings.brandLogo} className="w-[120mm]" /></div>;
       case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
       default: return null;
     }
@@ -643,7 +705,7 @@ const FullPageEditor = ({
                 <p className="text-[10px] font-bold text-primary uppercase tracking-[0.3em] mt-1">
                   {formData.companyTagline || uiSettings.erpTagline}
                 </p>
-                <div className="text-[9px] text-slate-500 max-w-[100mm] mt-4 font-medium uppercase leading-relaxed space-y-0.5">
+                <div className="text-[8px] text-slate-500 max-w-[100mm] mt-4 font-medium uppercase leading-relaxed space-y-0.5">
                   <p className="font-bold text-slate-800">{formData.companyAddress || uiSettings.erpAddress}</p>
                   <p>
                     {formData.companyCity || uiSettings.erpCity}, {formData.companyState || uiSettings.erpState} {formData.companyPinCode || uiSettings.erpPinCode}
@@ -1037,10 +1099,10 @@ const FullPageEditor = ({
                   {(formData.items || []).map((item, idx) => (
                     <tr key={idx} className="border-b border-slate-100 align-top">
                       <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
-                      <td className="p-2 border-r border-slate-100 flex gap-3 items-start">
-                        {item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}
-                        <div className="space-y-1 flex-1 min-w-0">
+                      <td className="p-2 border-r border-slate-100">
+                        <div className="flex flex-col gap-2 items-start">
                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>
+                            {item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}
                             {item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}
                         </div>
                       </td>
@@ -1171,9 +1233,7 @@ export function BillingManagement({
     return (formData.items || []).reduce((acc, i) => acc + (i.total * (i.gstRate/100)), 0);
   }, [formData.items]);
 
-  const totalAdditionalChargesValue = useMemo(() => {
-    return (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
-  }, [formData.additionalChargesList]);
+  const totalAdditionalChargesValue = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
 
   const grandTotal = useMemo(() => {
     let total = totalQuotationVal + totalTax + totalAdditionalChargesValue;
@@ -1509,10 +1569,10 @@ export function BillingManagement({
                   {(formData.items || []).map((item, idx) => (
                     <tr key={idx} className="border-b border-slate-100 align-top">
                       <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
-                      <td className="p-2 border-r border-slate-100 flex gap-3 items-start">
-                        {item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}
-                        <div className="space-y-1 flex-1 min-w-0">
+                      <td className="p-2 border-r border-slate-100">
+                        <div className="flex flex-col gap-2 items-start">
                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>
+                            {item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}
                             {item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}
                         </div>
                       </td>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -118,7 +117,7 @@ function numberToWords(num: number): string {
     if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
     return convert(Math.floor(num)) + " RUPEES ONLY";
   }
-  return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
+  return (convert(Math.floor(num)) + " RUPEES ONLY").trim().replace(/\s+/g, ' ');
 }
 
 const DEFAULT_ELEMENTS: LayoutElement[] = [
@@ -142,6 +141,8 @@ const MODULE_TO_DOCTYPE_MAP: Record<string, string> = {
 };
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
+  const totalAdditionalChargesValue = (record.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
+
   const getSectionContent = (id: string) => {
     switch (id) {
       case 'logo': return <div className="w-full h-full flex items-center justify-center p-2">{(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" />}</div>;
@@ -153,7 +154,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{layout.documentType?.replace('_', ' ')}</h2>;
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{record.type?.replace('_', ' ')}</h2>;
       case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0] || record.id}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date || record.startDate}</p>;
       case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || record.endDate || '---'}</p>;
@@ -176,6 +177,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                  <th className="p-2 border-r border-white/10 text-center w-[10mm]">SR.</th>
                  <th className="p-2 border-r border-white/10 text-left">IDENTITY PROTOCOL & DESCRIPTION</th>
                  <th className="p-2 border-r border-white/10 text-center w-[20mm]">HSN/SAC</th>
+                 <th className="p-2 border-r border-white/10 text-center w-[15mm]">GST %</th>
                  <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
                  <th className="p-2 text-right w-[24mm] pr-4">RATE (₹)</th>
               </tr>
@@ -185,19 +187,18 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                 <tr key={idx} className="border-t border-slate-100 text-[9px] font-bold break-inside-avoid">
                    <td className="text-center py-4 border-r border-slate-100 align-top text-slate-300">{idx+1}</td>
                    <td className="p-2 border-r border-slate-100">
-                      <div className="flex gap-4 items-start">
+                      <div className="flex flex-col gap-2 items-start">
+                        <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                             <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
                           </div>
                         )}
-                        <div className="flex flex-col min-w-0 flex-1 space-y-1">
-                          <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
-                          {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
-                        </div>
+                        {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
                       </div>
                    </td>
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
+                   <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
                    <td className="text-center py-4 border-r border-slate-100 text-[#001F3D] align-top">{item.qty}</td>
                    <td className="text-right pr-4 py-4 text-[#001F3D] align-top">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 </tr>
@@ -206,11 +207,73 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </table>
       );
       case 'billingDetails': return (
-        <div className="space-y-2 text-right">
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString() || '0.00'}</span></div>
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString() || '0.00'}</span></div>
-           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString() || '0.00'}</span></div>
-           <div className="pt-2"><p className="text-[8px] font-black uppercase text-slate-300">In Words: {numberToWords(record.amount || 0)}</p></div>
+        <div className="space-y-1.5 text-right w-full">
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+            <span>SUBTOTAL (EXCL. TAX)</span>
+            <span className="text-slate-700">₹ {record.subTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
+          
+          {record.revisionNumber && parseInt(record.revisionNumber) > 0 && record.discountTotal ? (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
+              <span>DISCOUNT</span>
+              <span>- ₹ {record.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          ) : null}
+
+          {record.taxableValue !== undefined && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>TAXABLE VALUE</span>
+              <span className="text-slate-700">₹ {record.taxableValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+
+          {record.cgst !== undefined && record.cgst > 0 && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>CGST</span>
+              <span className="text-slate-700">₹ {record.cgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+          {record.sgst !== undefined && record.sgst > 0 && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>SGST</span>
+              <span className="text-slate-700">₹ {record.sgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+          {record.igst !== undefined && record.igst > 0 && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+              <span>IGST</span>
+              <span className="text-slate-700">₹ {record.igst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+
+          {(record.additionalChargesList || []).map((charge, idx) => (
+            <div key={idx} className="flex justify-between gap-10 text-[9px] font-medium text-slate-500 italic">
+              <span>{charge.type} {charge.description ? `(${charge.description})` : ''}</span>
+              <span className="text-slate-700">₹ {charge.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          ))}
+
+          {totalAdditionalChargesValue > 0 && (
+            <div className="flex justify-between gap-10 text-[9px] font-black text-[#001F3D] border-t border-dotted border-slate-200 pt-1">
+              <span>TOTAL ADDITIONAL CHARGES</span>
+              <span>₹ {totalAdditionalChargesValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
+
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+            <span>GST MATRIX TOTAL</span>
+            <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
+
+          <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
+            <span>GRAND TOTAL</span>
+            <span>₹ {record.amount?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
+
+          <div className="pt-2 text-left">
+            <p className="text-[7px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount In Words</p>
+            <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
+          </div>
         </div>
       );
       case 'commercialTerms': return (
@@ -949,3 +1012,4 @@ export function DocumentTemplateManager({
     </div>
   );
 }
+

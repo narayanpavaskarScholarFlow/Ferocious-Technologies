@@ -49,12 +49,15 @@ import {
   Italic,
   Baseline,
   Highlighter,
-  Upload
+  Upload,
+  MoreVertical,
+  Minus,
+  Columns
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer, PermissionLevel, BillingLineItem } from '@/lib/types';
+import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer, PermissionLevel, BillingLineItem, Order } from '@/lib/types';
 import { 
   Select, 
   SelectContent, 
@@ -63,39 +66,12 @@ import {
   SelectValue 
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy, doc } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase, useFirebase } from '@/firebase';
+import { collection, query, where, orderBy, limit, doc } from 'firebase/firestore';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
-const DOCUMENT_TYPES = [
-  { id: 'quotation', label: 'Quotation' },
-  { id: 'invoice', label: 'Sales Invoice' },
-  { id: 'proforma', label: 'Proforma Invoice' },
-  { id: 'delivery_challan', label: 'Delivery Challan' },
-  { id: 'purchase_order', label: 'Purchase Order' },
-  { id: 'purchase_invoice', label: 'Purchase Invoice' },
-  { id: 'order', label: 'Work Order' },
-  { id: 'timeline', label: 'Production Timeline' },
-];
-
-const SECTION_LIBRARY = [
-  { id: 'logo', label: 'Company Logo' },
-  { id: 'companyInfo', label: 'Company Information' },
-  { id: 'title', label: 'Document Title' },
-  { id: 'docNumber', label: 'Document Number' },
-  { id: 'docDate', label: 'Document Date' },
-  { id: 'validityDate', label: 'Validity Date' },
-  { id: 'billTo', label: 'Bill To Details' },
-  { id: 'shipTo', label: 'Ship To Details' },
-  { id: 'productMatrix', label: 'Product Matrix' },
-  { id: 'billingDetails', label: 'Financial Summary' },
-  { id: 'commercialTerms', label: 'Terms & Conditions' },
-  { id: 'bankDetails', label: 'Bank Details' },
-  { id: 'signature', label: 'Authorized Signature' },
-  { id: 'watermark', label: 'Company Watermark' },
-  { id: 'footer', label: 'Footer' },
-];
+// --- CONSTANTS ---
 
 const FONT_FAMILIES = [
   { name: 'Standard Sans', value: 'Inter' },
@@ -106,6 +82,23 @@ const FONT_FAMILIES = [
   { name: 'Arial', value: 'Arial' },
   { name: 'Calibri', value: 'Calibri' },
   { name: 'Times New Roman', value: 'Times New Roman' },
+];
+
+const SECTION_LIBRARY = [
+  { id: 'logo', label: 'Company Logo' },
+  { id: 'companyInfo', label: 'Company Info' },
+  { id: 'title', label: 'Document Title' },
+  { id: 'docNumber', label: 'Doc Number' },
+  { id: 'docDate', label: 'Doc Date' },
+  { id: 'billTo', label: 'Bill To' },
+  { id: 'shipTo', label: 'Ship To' },
+  { id: 'productMatrix', label: 'Product Matrix' },
+  { id: 'billingDetails', label: 'Financial Summary' },
+  { id: 'commercialTerms', label: 'Terms & Conditions' },
+  { id: 'bankDetails', label: 'Bank Details' },
+  { id: 'signature', label: 'Digital Signature' },
+  { id: 'watermark', label: 'Company Watermark' },
+  { id: 'footer', label: 'Footer' },
 ];
 
 function numberToWords(num: number): string {
@@ -123,55 +116,51 @@ function numberToWords(num: number): string {
   return (convert(Math.floor(num)) + " RUPEES ONLY").trim().replace(/\s+/g, ' ');
 }
 
-const DEFAULT_ELEMENTS: LayoutElement[] = [
-  { id: 'logo', label: 'Company Logo', x: 10, y: 10, width: 40, height: 40, fontSize: 12, fontWeight: 'normal', textAlign: 'left', visible: true, locked: false },
-  { id: 'companyInfo', label: 'Company Information', x: 55, y: 10, width: 80, height: 40, fontSize: 9, fontWeight: 'normal', textAlign: 'left', visible: true, locked: false },
-  { id: 'title', label: 'Document Title', x: 150, y: 10, width: 50, height: 10, fontSize: 18, fontWeight: 'bold', textAlign: 'right', visible: true, locked: false },
-];
-
-const MODULE_TO_DOCTYPE_MAP: Record<string, string> = {
-  'quotations': 'quotation',
-  'orders': 'order',
-  'billing': 'invoice',
-  'customers': 'quotation',
-  'vendors': 'purchase_order',
-  'products': 'quotation',
-  'production': 'order',
-  'quality': 'quotation',
-  'hr': 'quotation',
-  'reports': 'timeline',
-  'settings': 'quotation'
-};
+// --- DYNAMIC RENDERER ---
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
-  const totalAdditionalChargesValue = (record.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
   const isRevised = record.revisionNumber && parseInt(record.revisionNumber) > 0;
 
-  const getSectionContent = (id: string) => {
+  const getSectionStyles = (id: string) => {
+    const s = layout.sections.find(section => section.id === id);
+    if (!s) return { display: 'none' };
+    return {
+      fontSize: `${s.fontSize || 10}pt`,
+      fontFamily: s.fontFamily || 'Inter',
+      fontWeight: s.fontWeight || 'normal',
+      fontStyle: s.fontStyle || 'normal',
+      textAlign: s.textAlign || 'left',
+      backgroundColor: `rgba(255, 255, 255, ${1 - (s.opacity ?? 0)})`, // Inverted logic for bg transparency
+      color: s.color || 'inherit',
+    };
+  };
+
+  const renderSection = (id: string) => {
+    const s = layout.sections.find(section => section.id === id);
+    if (!s || !s.visible) return null;
+
     switch (id) {
-      case 'logo': return <div className="w-full h-full flex items-center justify-center p-2">{(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" />}</div>;
+      case 'logo': return (
+        <div className="w-full h-full flex items-center justify-center p-1">
+          {(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" />}
+        </div>
+      );
       case 'companyInfo': return (
         <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700">
            <p className="text-[1.2em] font-black text-[#001F3D]">{record.companyName || uiSettings.erpCompanyName}</p>
-           <p className="text-[0.8em] text-primary">{record.companyTagline || uiSettings.erpTagline}</p>
-           <p className="text-[0.7em] text-slate-500 mt-1">{record.companyAddress || uiSettings.erpAddress}</p>
-           <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
+           <p className="text-[0.7em] text-primary">{record.companyTagline || uiSettings.erpTagline}</p>
+           <p className="text-[0.65em] text-slate-500 mt-1 whitespace-pre-wrap">{record.companyAddress || uiSettings.erpAddress}</p>
+           <p className="text-[0.65em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
       case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{record.type?.replace('_', ' ')}</h2>;
-      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0] || record.id}</p>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number || record.id}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date || record.startDate}</p>;
-      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || record.endDate || '---'}</p>;
       case 'billTo': return (
         <div className="space-y-1 text-slate-700 uppercase">
-           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
-           <p className="text-[9px] font-medium leading-relaxed">{record.address}</p>
-           <p className="text-[9px] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
-        </div>
-      );
-      case 'shipTo': return (
-        <div className="space-y-1 text-slate-700 uppercase">
-           <p className="text-[9px] font-medium leading-relaxed">{record.shipTo || record.address}</p>
+           <p className="text-[1.1em] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
+           <p className="text-[0.8em] font-medium leading-relaxed whitespace-pre-wrap">{record.address}</p>
+           <p className="text-[0.8em] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
         </div>
       );
       case 'productMatrix': 
@@ -208,7 +197,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    <td className="text-center py-4 border-r border-slate-100 text-[#001F3D] align-top">{item.qty}</td>
                    <td className="text-right pr-2 py-4 border-r border-slate-100 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                    <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
-                   {isRevised && <td className="text-center py-4 border-r border-slate-100 text-primary align-top">{item.discount}%</td>}
+                   {isRevised && <td className="text-center py-4 border-r border-white/10 text-primary align-top">{item.discount}%</td>}
                    <td className="text-right pr-4 py-4 text-[#001F3D] align-top font-black">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 </tr>
               ))}
@@ -221,64 +210,20 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span>SUBTOTAL (EXCL. TAX)</span>
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
           </div>
-          
-          {isRevised && record.discountTotal && record.discountTotal > 0 ? (
+          {isRevised && record.discountTotal && record.discountTotal > 0 && (
             <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
               <span>DISCOUNT</span>
               <span>- ₹ {record.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
             </div>
-          ) : null}
-
-          {record.taxableValue !== undefined && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-              <span>TAXABLE VALUE</span>
-              <span className="text-slate-700">₹ {record.taxableValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
           )}
-
-          {record.cgst !== undefined && record.cgst > 0 && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-              <span>CGST</span>
-              <span className="text-slate-700">₹ {record.cgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
-          )}
-          {record.sgst !== undefined && record.sgst > 0 && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-              <span>SGST</span>
-              <span className="text-slate-700">₹ {record.sgst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
-          )}
-          {record.igst !== undefined && record.igst > 0 && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-              <span>IGST</span>
-              <span className="text-slate-700">₹ {record.igst.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
-          )}
-
-          {(record.additionalChargesList || []).map((charge, idx) => (
-            <div key={idx} className="flex justify-between gap-10 text-[9px] font-medium text-slate-500 italic">
-              <span>{charge.type} {charge.description ? `(${charge.description})` : ''}</span>
-              <span className="text-slate-700">₹ {charge.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
-          ))}
-
-          {totalAdditionalChargesValue > 0 && (
-            <div className="flex justify-between gap-10 text-[9px] font-black text-[#001F3D] border-t border-dotted border-slate-200 pt-1">
-              <span>TOTAL ADDITIONAL CHARGES</span>
-              <span>₹ {totalAdditionalChargesValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
-          )}
-
-          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-500">
             <span>GST MATRIX TOTAL</span>
             <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
           </div>
-
           <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
             <span>GRAND TOTAL</span>
             <span>₹ {record.amount?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
           </div>
-
           <div className="pt-2 text-left">
             <p className="text-[7px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount In Words</p>
             <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
@@ -298,7 +243,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
               <p>{record.erpBankName || uiSettings.erpBankName}</p>
               <p>A/C: {record.erpBankAccountNumber || uiSettings.erpBankAccountNumber}</p>
               <p>IFSC: {record.erpBankIFSC || uiSettings.erpBankIFSC}</p>
-              <p>Branch: {record.erpBankBranch || uiSettings.erpBankBranch}</p>
            </div>
         </div>
       );
@@ -311,9 +255,9 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       case 'watermark': return (
         <div 
           className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
-          style={{ opacity: layout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}
+          style={{ opacity: s.opacity ?? 0.05 }}
         >
-          <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" />
+          {(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" alt="Watermark" />}
         </div>
       );
       case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName || uiSettings.erpCompanyName} • Institutional Fidelity v2.4</p></div>;
@@ -321,95 +265,335 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
     }
   };
 
-  // PIVOT FLOW LOGIC: Handle dynamic height shifts for multi-page documents
+  // PIVOT FLOW LOGIC: Separate absolute header from flowing content
   const matrixSection = layout.sections.find(s => s.id === 'productMatrix');
   const pivotY = matrixSection?.y || 120;
-  const matrixOrigHeight = matrixSection?.height || 50;
-  const matrixBottom = pivotY + matrixOrigHeight;
+  const matrixBottom = pivotY + (matrixSection?.height || 50);
 
   const topSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y < pivotY);
   const bottomSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y >= pivotY);
-  const staticSections = layout.sections.filter(s => (s.id === 'watermark' || s.id === 'footer') && s.visible);
+  const backgroundSections = layout.sections.filter(s => s.id === 'watermark' && s.visible);
 
   return (
     <div className={cn("relative bg-white mx-auto flex flex-col", layout.orientation === 'landscape' ? "w-[297mm]" : "w-[210mm]")} style={{ minHeight: layout.orientation === 'landscape' ? '210mm' : '297mm' }}>
-       <style dangerouslySetInnerHTML={{ __html: `
-         @media print {
-           table { width: 100%; border-collapse: collapse; }
-           thead { display: table-header-group; }
-           tr { break-inside: avoid; }
-           .absolute { position: absolute !important; }
-           .relative { position: relative !important; }
-         }
-       `}} />
-
-       {/* Background / Static Nodes */}
-       {staticSections.map(section => (
-         <div 
-           key={section.id} 
-           className="absolute overflow-hidden"
-           style={{ 
-             left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-             textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight,
-             opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : 1, zIndex: section.id === 'watermark' ? 0 : 50
-           }}
-         >
-            {getSectionContent(section.id)}
+       {/* Background Nodes */}
+       {backgroundSections.map(s => (
+         <div key={s.id} className="absolute inset-0 z-0">
+           {renderSection(s.id)}
          </div>
        ))}
 
-       {/* HEADER MATRIX */}
+       {/* HEADER MATRIX (Absolute) */}
        <div className="relative w-full shrink-0" style={{ height: `${pivotY}mm` }}>
-          {topSections.map(section => (
+          {topSections.map(s => (
             <div 
-              key={section.id} 
-              className="absolute overflow-hidden"
+              key={s.id} 
+              className="absolute overflow-hidden p-1 z-10"
               style={{ 
-                left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
-                textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight
+                left: `${s.x}mm`, top: `${s.y}mm`, width: `${s.width}mm`, height: `${s.height || 10}mm`,
+                ...getSectionStyles(s.id)
               }}
             >
-              {getSectionContent(section.id)}
+              {renderSection(s.id)}
             </div>
           ))}
        </div>
 
-       {/* DYNAMIC PRODUCT MATRIX */}
-       {matrixSection && (
-         <div 
-           className="relative shrink-0" 
-           style={{ 
-             marginLeft: `${matrixSection.x}mm`, 
-             width: `${matrixSection.width}mm`,
-             minHeight: `${matrixSection.height}mm`,
-             marginBottom: '10mm'
-           }}
-         >
-            {getSectionContent('productMatrix')}
+       {/* FLOW MATRIX (Relative) */}
+       <div className="relative w-full flex-1 z-10" style={{ paddingLeft: `${matrixSection?.x || 10}mm`, width: `${matrixSection?.width || 190}mm` }}>
+          <div className="mb-10">
+            {renderSection('productMatrix')}
+          </div>
+          
+          <div className="space-y-10">
+            {bottomSections.map(s => (
+              <div 
+                key={s.id} 
+                className="overflow-hidden p-1"
+                style={{ 
+                  width: `${s.width}mm`, 
+                  minHeight: `${s.height || 10}mm`,
+                  ...getSectionStyles(s.id)
+                }}
+              >
+                {renderSection(s.id)}
+              </div>
+            ))}
+          </div>
+       </div>
+
+       {layout.sections.find(s => s.id === 'footer')?.visible && (
+         <div className="mt-auto z-10">
+           {renderSection('footer')}
          </div>
        )}
-
-       {/* FOOTER MATRIX */}
-       <div className="relative w-full flex-1">
-          {bottomSections.map(section => (
-            <div 
-              key={section.id} 
-              className="absolute overflow-hidden"
-              style={{ 
-                left: `${section.x}mm`, 
-                top: `${section.y - matrixBottom}mm`, 
-                width: `${section.width}mm`, 
-                height: `${section.height || 10}mm`,
-                textAlign: section.textAlign, 
-                fontSize: `${section.fontSize}pt`, 
-                fontWeight: section.fontWeight 
-              }}
-            >
-              {getSectionContent(section.id)}
-            </div>
-          ))}
-       </div>
     </div>
   );
 };
-// ... rest of file OMITTED
+
+// --- MAIN COMPONENT ---
+
+export function DocumentTemplateManager({ 
+  activeModule, uiSettings, onSaveLayout, onDeleteLayout, onPublishLayout, onActivateLayout 
+}: { 
+  activeModule: string, uiSettings: UISettings, onSaveLayout: (l: PrintLayout) => void, onDeleteLayout: (id: string) => void, onPublishLayout: (l: PrintLayout) => void, onActivateLayout: (l: PrintLayout) => void 
+}) {
+  const db = useFirestore();
+  const { toast } = useToast();
+  const [selectedDocType, setSelectedDocType] = useState('quotation');
+  const [activeLayout, setActiveLayout] = useState<PrintLayout | null>(null);
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(0.7);
+  const printRef = useRef<HTMLDivElement>(null);
+
+  // PREVIEW DATA NODE
+  const collectionName = useMemo(() => {
+    if (selectedDocType === 'order' || selectedDocType === 'timeline') return 'orders';
+    return 'billing';
+  }, [selectedDocType]);
+
+  const previewQuery = useMemoFirebase(() => {
+    let q = query(collection(db, collectionName), limit(5));
+    if (collectionName === 'billing') {
+      q = query(collection(db, 'billing'), where('type', '==', selectedDocType === 'invoice' ? 'invoice' : selectedDocType), limit(5));
+    }
+    return q;
+  }, [db, collectionName, selectedDocType]);
+
+  const { data: previewRecords } = useCollection<any>(previewQuery);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const activeRecord = useMemo(() => previewRecords?.find(r => r.id === selectedRecordId) || previewRecords?.[0] || {}, [previewRecords, selectedRecordId]);
+
+  useEffect(() => {
+    const existing = uiSettings.allLayouts?.find(l => l.documentType === selectedDocType && l.isDraft);
+    if (existing) {
+      setActiveLayout(existing);
+    } else {
+      setActiveLayout({
+        id: `draft-${selectedDocType}-${Date.now()}`,
+        name: `New ${selectedDocType} Layout`,
+        documentType: selectedDocType,
+        orientation: 'portrait',
+        sections: SECTION_LIBRARY.map((s, idx) => ({
+          id: s.id,
+          label: s.label,
+          x: 10, y: 10 + (idx * 20),
+          width: s.id === 'productMatrix' ? 190 : 80,
+          height: s.id === 'productMatrix' ? 100 : 20,
+          fontSize: 10,
+          fontWeight: 'normal',
+          textAlign: 'left',
+          visible: ['logo', 'companyInfo', 'title', 'docNumber', 'docDate', 'billTo', 'productMatrix', 'billingDetails', 'commercialTerms', 'bankDetails', 'signature', 'footer'].includes(s.id),
+          locked: false,
+          opacity: s.id === 'watermark' ? 0.05 : 0
+        })),
+        isPublished: false,
+        isDraft: true,
+        version: 1
+      });
+    }
+  }, [selectedDocType, uiSettings.allLayouts]);
+
+  const handleUpdateSection = (updates: Partial<LayoutElement>) => {
+    if (!activeLayout || !selectedElementId) return;
+    const updatedSections = activeLayout.sections.map(s => 
+      s.id === selectedElementId ? { ...s, ...updates } : s
+    );
+    setActiveLayout({ ...activeLayout, sections: updatedSections });
+  };
+
+  const selectedElement = useMemo(() => 
+    activeLayout?.sections.find(s => s.id === selectedElementId),
+    [activeLayout, selectedElementId]
+  );
+
+  return (
+    <div className="flex h-full animate-in fade-in duration-700">
+      {/* LEFT: SECTION MATRIX */}
+      <aside className="w-[200px] border-r border-slate-100 flex flex-col bg-slate-50/50 shrink-0 no-print">
+        <div className="p-6 border-b"><h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">Sections</h3></div>
+        <ScrollArea className="flex-1 p-4">
+           <div className="space-y-2">
+             {activeLayout?.sections.map(s => (
+               <button 
+                key={s.id}
+                onClick={() => {
+                  setSelectedElementId(s.id);
+                  if (!s.visible) handleUpdateSection({ visible: true });
+                }}
+                className={cn(
+                  "w-full flex items-center justify-between p-3 rounded-xl transition-all group",
+                  selectedElementId === s.id ? "bg-white shadow-md ring-1 ring-slate-200" : "hover:bg-white/50"
+                )}
+               >
+                 <span className={cn("text-[9px] font-bold uppercase truncate", s.visible ? "text-slate-900" : "text-slate-300")}>{s.label}</span>
+                 {s.visible ? <CheckCircle2 className="h-3 w-3 text-emerald-500" /> : <Plus className="h-3 w-3 text-slate-300" />}
+               </button>
+             ))}
+           </div>
+        </ScrollArea>
+      </aside>
+
+      {/* CENTER: CANVAS */}
+      <div className="flex-1 flex flex-col bg-slate-100/50 relative overflow-hidden">
+        <header className="h-14 border-b bg-white/80 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-40 no-print">
+           <div className="flex items-center gap-6">
+              <Select value={selectedDocType} onValueChange={setSelectedDocType}>
+                <SelectTrigger className="w-48 h-9 text-[10px] font-black uppercase rounded-lg border-slate-200"><SelectValue /></SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  {DOCUMENT_TYPES.map(t => <SelectItem key={t.toLowerCase().replace(' ', '_')} value={t.toLowerCase().replace(' ', '_')} className="text-[10px] font-bold uppercase">{t}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <div className="h-6 w-[1px] bg-slate-200" />
+              <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
+                <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => setZoom(Math.max(0.3, zoom - 0.1))}><ZoomOut className="h-4 w-4" /></Button>
+                <span className="text-[9px] font-black w-10 text-center">{Math.round(zoom * 100)}%</span>
+                <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => setZoom(Math.min(1.2, zoom + 0.1))}><ZoomIn className="h-4 w-4" /></Button>
+              </div>
+           </div>
+
+           <div className="flex items-center gap-4">
+              <Select value={selectedRecordId || ''} onValueChange={setSelectedRecordId}>
+                <SelectTrigger className="w-64 h-9 text-[10px] font-black uppercase rounded-lg bg-primary/5 border-primary/20 text-primary">
+                  <div className="flex items-center gap-2"><Zap className="h-3 w-3" /><SelectValue placeholder="Live Data Sync" /></div>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  {previewRecords?.map(r => <SelectItem key={r.id} value={r.id} className="text-[10px] font-bold uppercase py-2">#{r.number || r.id} - {r.customerName || r.customer}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button size="sm" className="h-9 px-6 bg-slate-900 text-white rounded-lg font-black text-[9px] uppercase tracking-widest shadow-lg" onClick={() => activeLayout && onSaveLayout(activeLayout)}>Save Draft</Button>
+           </div>
+        </header>
+
+        <ScrollArea className="flex-1 p-12 print:p-0">
+          <div className="min-w-fit flex justify-center">
+            {activeLayout && (
+              <div className="print-matrix animate-in zoom-in-95 duration-500 shadow-2xl">
+                <DynamicA4Renderer record={activeRecord} layout={activeLayout} uiSettings={uiSettings} />
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+
+      {/* RIGHT: PROPERTIES */}
+      <aside className="w-[300px] border-l border-slate-100 bg-white flex flex-col shrink-0 no-print">
+        <div className="p-6 border-b flex items-center justify-between">
+          <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">Properties</h3>
+          {selectedElement && <Badge className="bg-primary text-white border-none text-[8px] font-bold">{selectedElement.id}</Badge>}
+        </div>
+        <ScrollArea className="flex-1">
+          {selectedElement ? (
+            <div className="p-6 space-y-8">
+              {/* Spatial Matrix */}
+              <div className="space-y-4">
+                <Label className="text-[9px] font-black uppercase text-slate-400">Position Matrix (mm)</Label>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">X-POS</span><Input type="number" className="h-9 text-xs" value={selectedElement.x} onChange={e => handleUpdateSection({ x: Number(e.target.value) })} /></div>
+                  <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">Y-POS</span><Input type="number" className="h-9 text-xs" value={selectedElement.y} onChange={e => handleUpdateSection({ y: Number(s.target.value) })} /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">WIDTH</span><Input type="number" className="h-9 text-xs" value={selectedElement.width} onChange={e => handleUpdateSection({ width: Number(e.target.value) })} /></div>
+                  <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">HEIGHT</span><Input type="number" className="h-9 text-xs" value={selectedElement.height} onChange={e => handleUpdateSection({ height: Number(e.target.value) })} /></div>
+                </div>
+              </div>
+
+              {/* Typography Center */}
+              <div className="space-y-4 pt-6 border-t">
+                <Label className="text-[9px] font-black uppercase text-slate-400">Typography Matrix</Label>
+                <div className="space-y-4">
+                   <div className="space-y-1.5">
+                      <span className="text-[8px] font-bold text-slate-400">FONT FAMILY</span>
+                      <Select value={selectedElement.fontFamily || 'Inter'} onValueChange={v => handleUpdateSection({ fontFamily: v })}>
+                        <SelectTrigger className="h-9 text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          {FONT_FAMILIES.map(f => <SelectItem key={f.value} value={f.value} className="text-[10px] font-bold uppercase" style={{ fontFamily: f.value }}>{f.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                   </div>
+                   
+                   <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1.5 flex-1">
+                        <span className="text-[8px] font-bold text-slate-400">FONT SIZE (PT)</span>
+                        <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-lg shadow-inner">
+                           <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => handleUpdateSection({ fontSize: Math.max(6, (selectedElement.fontSize || 10) - 1) })}><Minus className="h-3 w-3" /></Button>
+                           <Input type="number" className="h-7 border-none bg-transparent text-center font-black text-xs p-0 focus-visible:ring-0" value={selectedElement.fontSize} onChange={e => handleUpdateSection({ fontSize: Number(e.target.value) })} />
+                           <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => handleUpdateSection({ fontSize: Math.min(36, (selectedElement.fontSize || 10) + 1) })}><Plus className="h-3 w-3" /></Button>
+                        </div>
+                      </div>
+                   </div>
+
+                   <div className="grid grid-cols-2 gap-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className={cn("h-9 rounded-lg font-black uppercase text-[8px] gap-2", selectedElement.fontWeight === 'bold' ? "bg-slate-900 text-white" : "text-slate-400")}
+                        onClick={() => handleUpdateSection({ fontWeight: selectedElement.fontWeight === 'bold' ? 'normal' : 'bold' })}
+                      >
+                        <Bold className="h-3 w-3" /> Bold
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className={cn("h-9 rounded-lg font-black uppercase text-[8px] gap-2", selectedElement.fontStyle === 'italic' ? "bg-slate-900 text-white" : "text-slate-400")}
+                        onClick={() => handleUpdateSection({ fontStyle: selectedElement.fontStyle === 'italic' ? 'normal' : 'italic' })}
+                      >
+                        <Italic className="h-3 w-3" /> Italic
+                      </Button>
+                   </div>
+
+                   <div className="space-y-2">
+                      <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Text Alignment</span>
+                      <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
+                         {['left', 'center', 'right'].map(align => (
+                           <button 
+                            key={align} 
+                            onClick={() => handleUpdateSection({ textAlign: align as any })}
+                            className={cn(
+                              "flex-1 h-8 rounded-lg flex items-center justify-center transition-all",
+                              selectedElement.textAlign === align ? "bg-white text-primary shadow-md" : "text-slate-400 hover:bg-white/50"
+                            )}
+                           >
+                             {align === 'left' && <AlignLeft className="h-3.5 w-3.5" />}
+                             {align === 'center' && <AlignCenter className="h-3.5 w-3.5" />}
+                             {align === 'right' && <AlignRight className="h-3.5 w-3.5" />}
+                           </button>
+                         ))}
+                      </div>
+                   </div>
+                </div>
+              </div>
+
+              {/* Watermark/Bg Controls */}
+              <div className="space-y-4 pt-6 border-t">
+                 <Label className="text-[9px] font-black uppercase text-slate-400">Background Transparency</Label>
+                 <div className="px-1 pt-2 space-y-4">
+                    <Slider 
+                      value={[Math.round((selectedElement.opacity || 0) * 100)]} 
+                      onValueChange={([v]) => handleUpdateSection({ opacity: v / 100 })} 
+                      max={100} step={1} 
+                    />
+                    <div className="flex justify-between items-center text-[10px] font-bold font-code text-slate-500">
+                       <span>{Math.round((selectedElement.opacity || 0) * 100)}%</span>
+                       <span className="text-[8px] uppercase tracking-widest text-slate-300">Opacity Node</span>
+                    </div>
+                 </div>
+              </div>
+
+              <div className="pt-10 space-y-4">
+                 <Button variant="ghost" className="w-full text-red-500 font-bold uppercase text-[9px] tracking-widest h-10 gap-2 hover:bg-red-50" onClick={() => handleUpdateSection({ visible: false, locked: false })}>
+                    <X className="h-3.5 w-3.5" /> Purge Section Node
+                 </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center opacity-30">
+               <ShieldAlert className="h-10 w-10 mb-4" />
+               <p className="text-[10px] font-bold uppercase tracking-widest">Select a section to modify its presentation matrix.</p>
+            </div>
+          )}
+        </ScrollArea>
+      </aside>
+    </div>
+  );
+}

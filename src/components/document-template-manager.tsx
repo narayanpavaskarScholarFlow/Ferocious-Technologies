@@ -188,7 +188,7 @@ const DynamicA4Renderer = ({
         <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700 pointer-events-none">
            <p className="text-[1.2em] font-black text-[#001F3D]">{record.companyName || uiSettings.erpCompanyName}</p>
            <p className="text-[0.7em] text-primary">{record.companyTagline || uiSettings.erpTagline}</p>
-           <p className="text-[0.65em] text-slate-500 mt-1 whitespace-pre-wrap">{record.companyAddress || uiSettings.erpAddress}</p>
+           <p className="text-[0.65em] text-slate-50 mt-1 whitespace-pre-wrap">{record.companyAddress || uiSettings.erpAddress}</p>
            <p className="text-[0.65em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
@@ -306,6 +306,8 @@ const DynamicA4Renderer = ({
 
   const matrixSection = layout.sections.find(s => s.id === 'productMatrix');
   const pivotY = matrixSection?.y || 120;
+  const matrixOrigHeight = matrixSection?.height || 50;
+  const matrixBottom = pivotY + matrixOrigHeight;
 
   const topSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y < pivotY);
   const bottomSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y >= pivotY);
@@ -358,34 +360,37 @@ const DynamicA4Renderer = ({
           ))}
        </div>
 
-       <div 
-         className="relative w-full flex-1 z-10" 
-         style={{ paddingLeft: `${matrixSection?.x || 10}mm`, width: `${matrixSection?.width || 190}mm` }}
-       >
+       <div className="relative w-full flex-1 z-10">
           <div 
             onPointerDown={(e) => onDragStart('productMatrix', e)}
             onClick={(e) => { e.stopPropagation(); onElementClick('productMatrix'); }}
             className={cn(
-              "mb-10 transition-all select-none",
+              "mb-10 transition-all select-none relative",
               selectedElementId === 'productMatrix' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
               draggingId === 'productMatrix' && "transition-none ring-4 ring-primary bg-white opacity-80"
             )}
+            style={{ 
+              left: `${matrixSection?.x || 10}mm`, 
+              width: `${matrixSection?.width || 190}mm` 
+            }}
           >
             {renderSection('productMatrix')}
           </div>
           
-          <div className="space-y-10 relative">
+          <div className="relative">
             {bottomSections.map(s => (
               <div 
                 key={s.id} 
                 onPointerDown={(e) => onDragStart(s.id, e)}
                 onClick={(e) => { e.stopPropagation(); onElementClick(s.id); }}
                 className={cn(
-                  "overflow-hidden p-1 transition-all select-none",
+                  "absolute overflow-hidden p-1 transition-all select-none",
                   selectedElementId === s.id ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
-                  draggingId === s.id && "transition-none ring-4 ring-primary bg-white opacity-80"
+                  draggingId === s.id && "transition-none shadow-2xl scale-[1.02] z-50 ring-4 ring-primary bg-white opacity-80"
                 )}
                 style={{ 
+                  left: `${s.x}mm`,
+                  top: `${s.y - matrixBottom}mm`,
                   width: `${s.width}mm`, 
                   minHeight: `${s.height || 10}mm`,
                   ...getSectionStyles(s.id)
@@ -404,7 +409,7 @@ const DynamicA4Renderer = ({
             selectedElementId === 'footer' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
             draggingId === 'footer' && "transition-none ring-4 ring-primary bg-white opacity-80"
            )}
-           onPointerDown={(e) => onDragStart(s.id, e)}
+           onPointerDown={(e) => onDragStart('footer', e)}
            onClick={(e) => { e.stopPropagation(); onElementClick('footer'); }}
          >
            {renderSection('footer')}

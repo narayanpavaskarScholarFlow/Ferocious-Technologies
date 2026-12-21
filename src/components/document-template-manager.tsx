@@ -17,7 +17,6 @@ import {
   ZoomOut,
   X,
   RotateCcw,
-  Layers,
   Layout,
   Settings2,
   Box,
@@ -29,26 +28,24 @@ import {
   Eye,
   Lock,
   Unlock,
-  Move,
-  ArrowUp,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  RotateCw,
-  AlertTriangle,
   Undo,
   Redo,
   TableProperties,
-  Palette,
   ShieldCheck,
   Send,
   FileCheck,
-  FileBadge
+  FileBadge,
+  Database,
+  FileDown,
+  Printer,
+  Loader2,
+  AlertTriangle,
+  ImageIcon
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { PrintLayout, LayoutElement, UISettings, TemplateStatus } from '@/lib/types';
+import { PrintLayout, LayoutElement, UISettings, TemplateStatus, BillingRecord, Customer } from '@/lib/types';
 import { 
   Select, 
   SelectContent, 
@@ -56,8 +53,11 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, where, orderBy } from 'firebase/firestore';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const DOCUMENT_TYPES = [
   { id: 'quotation', label: 'Quotation' },
@@ -112,14 +112,30 @@ export function DocumentTemplateManager({
   onPublishLayout: (layout: PrintLayout) => void,
   onActivateLayout?: (layout: PrintLayout) => void
 }) {
+  const { firestore: db } = useFirestore();
   const { toast } = useToast();
   const canvasRef = useRef<HTMLDivElement>(null);
+  const printRef = useRef<HTMLDivElement>(null);
   
   const [selectedDocType, setSelectedDocType] = useState('quotation');
   const [zoom, setZoom] = useState(0.6);
   const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
   
+  // LIVE DATA SYNC STATE (ES-04B)
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+  const [isGeneratingTest, setIsGeneratingTest] = useState(false);
+
+  // DATA FETCHING
+  const quoteQuery = useMemoFirebase(() => {
+    return query(collection(db, 'billing'), where('type', '==', 'quotation'), orderBy('date', 'desc'));
+  }, [db]);
+  const { data: allQuotes } = useCollection<BillingRecord>(quoteQuery);
+
+  const activeQuoteData = useMemo(() => {
+    return allQuotes?.find(q => q.id === selectedQuoteId) || null;
+  }, [allQuotes, selectedQuoteId]);
+
   // Undo/Redo Stack
   const [history, setHistory] = useState<PrintLayout[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -154,7 +170,6 @@ export function DocumentTemplateManager({
       const prev = history[historyIndex - 1];
       setLocalLayout(JSON.parse(JSON.stringify(prev)));
       setHistoryIndex(historyIndex - 1);
-      toast({ title: "Undo executed" });
     }
   };
 
@@ -163,7 +178,6 @@ export function DocumentTemplateManager({
       const next = history[historyIndex + 1];
       setLocalLayout(JSON.parse(JSON.stringify(next)));
       setHistoryIndex(historyIndex + 1);
-      toast({ title: "Redo executed" });
     }
   };
 
@@ -175,24 +189,6 @@ export function DocumentTemplateManager({
       setActiveLayoutId(active.id);
       setHistory([JSON.parse(JSON.stringify(layout))]);
       setHistoryIndex(0);
-    } else {
-      const newId = `layout-${selectedDocType}-${Date.now()}`;
-      const layout: PrintLayout = {
-        id: newId,
-        name: `Original ${selectedDocType.toUpperCase()} Matrix`,
-        documentType: selectedDocType,
-        orientation: 'portrait',
-        sections: DEFAULT_ELEMENTS,
-        isPublished: false,
-        isDraft: true,
-        status: 'Draft',
-        version: 1,
-        margins: { top: 10, right: 10, bottom: 10, left: 10 }
-      };
-      setLocalLayout(layout);
-      setActiveLayoutId(newId);
-      setHistory([JSON.parse(JSON.stringify(layout))]);
-      setHistoryIndex(0);
     }
   }, [selectedDocType, docLayouts]);
 
@@ -200,12 +196,6 @@ export function DocumentTemplateManager({
     localLayout.sections.find(s => s.id === activeElementId),
     [localLayout, activeElementId]
   );
-
-  const handleUpdateLayout = (updates: Partial<PrintLayout>) => {
-    const newLayout = { ...localLayout, ...updates };
-    setLocalLayout(newLayout);
-    pushToHistory(newLayout);
-  };
 
   const handleUpdateElement = (id: string, updates: Partial<LayoutElement>) => {
     const section = localLayout.sections.find(s => s.id === id);
@@ -249,37 +239,28 @@ export function DocumentTemplateManager({
     });
   };
 
-  const onMouseMove = (e: MouseEvent) => {
+  const onMouseMove = useCallback((e: MouseEvent) => {
     if (!isInteracting) return;
     const { type, id, startX, startY, startValX, startValY, startW, startH } = isInteracting;
-    
-    // Calculate movement in mm (approx 3.78px per mm, but we use zoom factor)
     const mmPerPx = 1 / (3.78 * zoom);
     const dx = (e.clientX - startX) * mmPerPx;
     const dy = (e.clientY - startY) * mmPerPx;
-
-    const snap = 2; // 2mm snap
+    const snap = 1;
     const roundToSnap = (val: number) => Math.round(val / snap) * snap;
 
     if (type === 'drag') {
-      handleUpdateElement(id, { 
-        x: roundToSnap(startValX + dx), 
-        y: roundToSnap(startValY + dy) 
-      });
+      handleUpdateElement(id, { x: roundToSnap(startValX + dx), y: roundToSnap(startValY + dy) });
     } else if (type === 'resize') {
-      handleUpdateElement(id, { 
-        width: Math.max(10, roundToSnap(startW + dx)), 
-        height: Math.max(5, roundToSnap(startH + dy)) 
-      });
+      handleUpdateElement(id, { width: Math.max(10, roundToSnap(startW + dx)), height: Math.max(5, roundToSnap(startH + dy)) });
     }
-  };
+  }, [isInteracting, zoom]);
 
-  const onMouseUp = () => {
+  const onMouseUp = useCallback(() => {
     if (isInteracting) {
       pushToHistory(localLayout);
       setIsInteracting(null);
     }
-  };
+  }, [isInteracting, localLayout, pushToHistory]);
 
   useEffect(() => {
     if (isInteracting) {
@@ -290,47 +271,108 @@ export function DocumentTemplateManager({
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [isInteracting, localLayout]);
+  }, [isInteracting, onMouseMove, onMouseUp]);
 
-  // Overflow Detection
   const overflowAlerts = useMemo(() => {
     const pageWidth = localLayout.orientation === 'portrait' ? 210 : 297;
     const pageHeight = localLayout.orientation === 'portrait' ? 297 : 210;
     const { top, right, bottom, left } = localLayout.margins || { top: 10, right: 10, bottom: 10, left: 10 };
-    
     return localLayout.sections.filter(s => s.visible).some(s => {
-      const outside = s.x < left || s.y < top || (s.x + s.width) > (pageWidth - right) || (s.y + (s.height || 0)) > (pageHeight - bottom);
-      return outside;
+      return s.x < left || s.y < top || (s.x + s.width) > (pageWidth - right) || (s.y + (s.height || 0)) > (pageHeight - bottom);
     });
   }, [localLayout]);
 
-  const handleAddSection = (sectionId: string) => {
-    if (localLayout.sections.some(s => s.id === sectionId)) return;
-    const libItem = SECTION_LIBRARY.find(l => l.id === sectionId);
-    if (!libItem) return;
-
-    const newSec: LayoutElement = {
-      id: sectionId, label: libItem.label, x: 20, y: 20, width: 60, height: 20,
-      fontSize: 10, fontWeight: 'normal', textAlign: 'left', visible: true, locked: false
-    };
-    const newLayout = { ...localLayout, sections: [...localLayout.sections, newSec] };
-    setLocalLayout(newLayout);
-    pushToHistory(newLayout);
-    setActiveElementId(sectionId);
+  const handleTestPDF = async () => {
+    if (!selectedQuoteId) {
+      toast({ variant: "destructive", title: "Identity Node Missing", description: "Please identify a quotation for live preview." });
+      return;
+    }
+    setIsGeneratingTest(true);
+    setTimeout(async () => {
+      const element = printRef.current;
+      if (!element) { setIsGeneratingTest(false); return; }
+      try {
+        element.classList.remove('hidden');
+        const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jsPDF({ orientation: localLayout.orientation === 'landscape' ? 'l' : 'p', unit: 'mm', format: 'a4' });
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+        pdf.save(`TEST_LAYOUT_${localLayout.documentType.toUpperCase()}.pdf`);
+        element.classList.add('hidden');
+        toast({ title: "Test Document Transmitted" });
+      } catch (err) {
+        toast({ variant: "destructive", title: "PDF Protocol Error" });
+      } finally {
+        setIsGeneratingTest(false);
+      }
+    }, 500);
   };
 
-  const getStatusColor = (status: TemplateStatus = 'Draft') => {
-    switch (status) {
-      case 'Active': return 'bg-emerald-500 text-white';
-      case 'Published': return 'bg-blue-500 text-white';
-      case 'Archived': return 'bg-slate-400 text-white';
-      default: return 'bg-amber-500 text-white';
+  const getSectionContent = (id: string) => {
+    if (!activeQuoteData) return <div className="p-4 border-2 border-dashed opacity-20">Awaiting_Data_Sync</div>;
+    const q = activeQuoteData;
+    
+    switch (id) {
+      case 'logo': return <div className="w-full h-full flex items-center justify-center p-2"><img src={q.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" /></div>;
+      case 'companyInfo': return (
+        <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700">
+           <p className="text-[1.2em] font-black text-[#001F3D]">{q.companyName || uiSettings.erpCompanyName}</p>
+           <p className="text-[0.8em] text-primary">{q.companyTagline || uiSettings.erpTagline}</p>
+           <p className="text-[0.7em] text-slate-500 mt-1">{q.companyAddress || uiSettings.erpAddress}</p>
+           <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {q.companyGst || uiSettings.erpGstNumber}</p>
+        </div>
+      );
+      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">QUOTATION</h2>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{q.number?.split(' (PRO')[0]}</p>;
+      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {q.date}</p>;
+      case 'billTo': return (
+        <div className="space-y-1 text-slate-700 uppercase">
+           <p className="text-[11px] font-black text-[#001F3D]">{q.customerName}</p>
+           <p className="text-[9px] font-medium leading-relaxed">{q.address}</p>
+           <p className="text-[9px] font-black text-slate-900 mt-2">GST: {q.gstNumber || '---'}</p>
+        </div>
+      );
+      case 'productMatrix': return (
+        <div className="w-full border-2 border-[#001F3D]">
+           <div className="bg-[#001F3D] text-white flex text-[8px] font-black p-1">
+              <span className="w-10 text-center">SR.</span>
+              <span className="flex-1">IDENTITY_PROTOCOL</span>
+              <span className="w-20 text-center">HSN</span>
+              <span className="w-12 text-center">QTY</span>
+              <span className="w-24 text-right pr-2">RATE</span>
+           </div>
+           {(q.items || []).map((item, idx) => (
+             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold">
+                <span className="w-10 text-center text-slate-300">{idx+1}</span>
+                <span className="flex-1 text-[#001F3D] truncate">{item.description}</span>
+                <span className="w-20 text-center font-code">{item.hsn}</span>
+                <span className="w-12 text-center">{item.qty}</span>
+                <span className="w-24 text-right pr-2">₹ {item.price?.toLocaleString()}</span>
+             </div>
+           ))}
+        </div>
+      );
+      case 'billingDetails': return (
+        <div className="space-y-2 text-right">
+           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {q.subTotal?.toLocaleString()}</span></div>
+           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {q.taxTotal?.toLocaleString()}</span></div>
+           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {q.amount?.toLocaleString()}</span></div>
+        </div>
+      );
+      case 'signature': return (
+        <div className="flex flex-col items-center gap-2">
+           {q.signatorySignature || uiSettings.signatorySignature ? <img src={q.signatorySignature || uiSettings.signatorySignature} className="max-h-12 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
+           <div className="text-center"><p className="text-[9px] font-black uppercase">{q.signatoryName || uiSettings.signatoryName}</p><p className="text-[7px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
+        </div>
+      );
+      default: return <div className="flex items-center justify-center h-full text-[8px] font-bold uppercase opacity-30 tracking-widest">{id}_NODE</div>;
     }
   };
 
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
-      {/* Sidebar Controls */}
       <aside className="w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
@@ -341,13 +383,20 @@ export function DocumentTemplateManager({
               </Select>
            </div>
            
-           <div className="flex items-center justify-between gap-2">
-             <Button variant="outline" size="sm" onClick={undo} disabled={historyIndex <= 0} className="h-9 px-4 rounded-xl text-[10px] font-bold uppercase gap-2">
-               <Undo className="h-3.5 w-3.5" /> Undo
-             </Button>
-             <Button variant="outline" size="sm" onClick={redo} disabled={historyIndex >= history.length - 1} className="h-9 px-4 rounded-xl text-[10px] font-bold uppercase gap-2">
-               Redo <Redo className="h-3.5 w-3.5" />
-             </Button>
+           <div className="space-y-2">
+              <Label className="text-[10px] font-black uppercase text-primary tracking-widest flex items-center gap-2">
+                <Database className="h-3 w-3" /> Live Data Sync
+              </Label>
+              <Select value={selectedQuoteId || ''} onValueChange={setSelectedQuoteId}>
+                <SelectTrigger className="h-10 bg-blue-50/50 border-none rounded-xl text-[10px] font-black uppercase shadow-sm">
+                  <SelectValue placeholder="Identify Preview Record..." />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl shadow-2xl border-slate-100">
+                  {allQuotes?.map(q => (
+                    <SelectItem key={q.id} value={q.id} className="text-[10px] font-bold uppercase py-2">#{q.number} - {q.customerName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
            </div>
         </div>
 
@@ -367,123 +416,36 @@ export function DocumentTemplateManager({
                     <Button variant="ghost" size="icon" onClick={() => setActiveElementId(null)} className="h-8 w-8 text-slate-300"><X className="h-4 w-4" /></Button>
                   </div>
                 </header>
-
                 <div className="space-y-6">
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-[9px] font-black uppercase text-slate-400">Position X (mm)</Label>
-                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-[9px] font-black uppercase text-slate-400">Position Y (mm)</Label>
-                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-[9px] font-black uppercase text-slate-400">Width (mm)</Label>
-                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.width} onChange={(e) => handleUpdateElementFinal(activeElement.id, { width: Number(e.target.value) })} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-[9px] font-black uppercase text-slate-400">Height (mm)</Label>
-                      <Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.height || 0} onChange={(e) => handleUpdateElementFinal(activeElement.id, { height: Number(e.target.value) })} />
-                    </div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos X</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.x} onChange={(e) => handleUpdateElementFinal(activeElement.id, { x: Number(e.target.value) })} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-black uppercase text-slate-400">Pos Y</Label><Input type="number" className="h-10 bg-slate-50 border-none rounded-xl font-bold" value={activeElement.y} onChange={(e) => handleUpdateElementFinal(activeElement.id, { y: Number(e.target.value) })} /></div>
                   </div>
-
                   <div className="space-y-4 pt-6 border-t">
-                    <Label className="text-[9px] font-black uppercase text-slate-400">Typography Matrix</Label>
+                    <Label className="text-[9px] font-black uppercase text-slate-400">Typography</Label>
                     <Select value={activeElement.fontSize.toString()} onValueChange={(v) => handleUpdateElementFinal(activeElement.id, { fontSize: Number(v) })}>
-                      <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold"><SelectValue placeholder="Font Size" /></SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        {[8, 9, 10, 11, 12, 14, 16, 18, 24].map(s => <SelectItem key={s} value={s.toString()}>{s}pt</SelectItem>)}
-                      </SelectContent>
+                      <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold"><SelectValue /></SelectTrigger>
+                      <SelectContent className="rounded-xl">{[8, 9, 10, 11, 12, 14, 16, 18, 24].map(s => <SelectItem key={s} value={s.toString()}>{s}pt</SelectItem>)}</SelectContent>
                     </Select>
-                    <div className="flex bg-slate-50 p-1 rounded-xl">
-                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { textAlign: 'left' })} className={cn("flex-1 h-8 rounded-lg flex items-center justify-center transition-all", activeElement.textAlign === 'left' ? "bg-white shadow-sm text-primary" : "text-slate-400")}><AlignLeft className="h-3.5 w-3.5" /></button>
-                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { textAlign: 'center' })} className={cn("flex-1 h-8 rounded-lg flex items-center justify-center transition-all", activeElement.textAlign === 'center' ? "bg-white shadow-sm text-primary" : "text-slate-400")}><AlignCenter className="h-3.5 w-3.5" /></button>
-                       <button onClick={() => handleUpdateElementFinal(activeElement.id, { textAlign: 'right' })} className={cn("flex-1 h-8 rounded-lg flex items-center justify-center transition-all", activeElement.textAlign === 'right' ? "bg-white shadow-sm text-primary" : "text-slate-400")}><AlignRight className="h-3.5 w-3.5" /></button>
-                    </div>
                   </div>
-
-                  <div className="space-y-4 pt-6 border-t">
-                    <div className="flex justify-between items-center"><Label className="text-[9px] font-black uppercase text-slate-400">Opacity Control</Label><span className="text-[10px] font-bold text-slate-600">{Math.round((activeElement.opacity || 1) * 100)}%</span></div>
-                    <Slider value={[(activeElement.opacity || 1) * 100]} onValueChange={([v]) => handleUpdateElement(activeElement.id, { opacity: v / 100 })} onValueCommit={([v]) => handleUpdateElementFinal(activeElement.id, { opacity: v / 100 })} max={100} step={5} />
-                  </div>
-
-                  <Button variant="ghost" className="w-full text-red-500 hover:bg-red-50 rounded-xl h-12 font-black uppercase text-[10px] tracking-widest gap-2" onClick={() => {
-                    const newLayout = { ...localLayout, sections: localLayout.sections.filter(s => s.id !== activeElementId) };
-                    setLocalLayout(newLayout);
-                    pushToHistory(newLayout);
-                    setActiveElementId(null);
-                  }}><Trash2 className="h-4 w-4" /> Purge node</Button>
                 </div>
               </div>
             ) : (
               <div className="space-y-10">
-                <div className="space-y-6">
-                   <div className="flex items-center gap-3 mb-2">
-                     <FileBadge className="h-4 w-4 text-primary" />
-                     <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.4em]">Protocol Status</h4>
-                   </div>
-                   <Card className="p-6 bg-slate-50 border-none rounded-3xl space-y-4">
-                      <div className="flex justify-between items-center">
-                         <span className="text-[9px] font-bold text-slate-400 uppercase">Current State</span>
-                         <Badge className={cn("rounded-none text-[8px] font-black uppercase tracking-widest px-3 py-1", getStatusColor(localLayout.status))}>
-                           {localLayout.status || 'Draft'}
-                         </Badge>
-                      </div>
-                      <div className="flex justify-between items-center">
-                         <span className="text-[9px] font-bold text-slate-400 uppercase">Version Node</span>
-                         <span className="text-sm font-black text-[#001F3D]">v{localLayout.version || 1}</span>
-                      </div>
-                   </Card>
-                </div>
-
+                <Card className="p-6 bg-slate-50 border-none rounded-3xl space-y-4">
+                  <div className="flex justify-between items-center"><span className="text-[9px] font-bold text-slate-400 uppercase">Current State</span><Badge className={cn("rounded-none text-[8px] font-black uppercase px-3 py-1", localLayout.status === 'Active' ? 'bg-emerald-500' : 'bg-amber-500')}>{localLayout.status || 'Draft'}</Badge></div>
+                </Card>
                 <div className="space-y-4">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Section Library</p>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Section Matrix</p>
                   <div className="grid grid-cols-1 gap-2">
                     {SECTION_LIBRARY.map(item => {
                       const exists = localLayout.sections.some(s => s.id === item.id);
                       return (
-                        <button key={item.id} disabled={exists} onClick={() => handleAddSection(item.id)} className={cn("w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all group", exists ? "bg-slate-50 border-slate-50 opacity-40 grayscale" : "bg-white border-slate-50 hover:border-primary/20")}>
-                          <div className="flex items-center gap-3">
-                            <div className={cn("p-2 rounded-xl transition-all", exists ? "bg-slate-100" : "bg-primary/5")}><Plus className="h-3.5 w-3.5 text-slate-400" /></div>
-                            <span className="text-[11px] font-bold uppercase text-slate-600">{item.label}</span>
-                          </div>
-                          {exists && <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
+                        <button key={item.id} onClick={() => { if(!exists) { const ns = {id: item.id, label: item.label, x: 20, y: 20, width: 60, height: 20, fontSize: 10, fontWeight: 'normal', textAlign: 'left' as const, visible: true, locked: false}; setLocalLayout({...localLayout, sections: [...localLayout.sections, ns]}); pushToHistory({...localLayout, sections: [...localLayout.sections, ns]}); } }} className={cn("w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all", exists ? "bg-slate-50 border-slate-50 opacity-40" : "bg-white border-slate-50 hover:border-primary/20")}>
+                          <div className="flex items-center gap-3"><div className={cn("p-2 rounded-xl", exists ? "bg-slate-100" : "bg-primary/5")}><Plus className="h-3.5 w-3.5" /></div><span className="text-[11px] font-bold uppercase text-slate-600">{item.label}</span></div>
                         </button>
                       );
                     })}
-                  </div>
-                </div>
-
-                <div className="space-y-4 pt-10 border-t border-slate-50">
-                  <div className="flex items-center gap-3 mb-2">
-                    <History className="h-4 w-4 text-primary" />
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Version Hub</h4>
-                  </div>
-                  <div className="space-y-2">
-                    {docLayouts.sort((a,b) => b.version - a.version).map(layout => (
-                      <button 
-                        key={layout.id} 
-                        onClick={() => {
-                          setLocalLayout(layout);
-                          setActiveLayoutId(layout.id);
-                          pushToHistory(layout);
-                        }}
-                        className={cn(
-                          "w-full flex items-center justify-between p-4 rounded-2xl border transition-all text-left group",
-                          activeLayoutId === layout.id ? "bg-slate-900 border-slate-900 text-white shadow-lg" : "bg-white border-slate-100 hover:border-primary/20"
-                        )}
-                      >
-                         <div>
-                            <div className="flex items-center gap-2">
-                               <span className={cn("text-[11px] font-black", activeLayoutId === layout.id ? "text-white" : "text-slate-700")}>v{layout.version}</span>
-                               <Badge className={cn("text-[6px] font-black uppercase px-1.5 h-3", activeLayoutId === layout.id ? "bg-white/10 text-white" : "bg-slate-100 text-slate-400")}>{layout.status}</Badge>
-                            </div>
-                            <p className={cn("text-[8px] font-bold uppercase mt-1", activeLayoutId === layout.id ? "text-white/40" : "text-slate-400")}>{layout.publishedDate ? layout.publishedDate.split('T')[0] : 'In Sandbox'}</p>
-                         </div>
-                         <ChevronRight className={cn("h-3 w-3", activeLayoutId === layout.id ? "text-primary" : "text-slate-200 group-hover:text-primary")} />
-                      </button>
-                    ))}
                   </div>
                 </div>
               </div>
@@ -493,54 +455,29 @@ export function DocumentTemplateManager({
 
         <div className="p-8 border-t border-slate-50 bg-slate-50/50 space-y-4">
           <div className="grid grid-cols-2 gap-3">
-             <Button 
-               variant="outline" 
-               className="h-12 bg-white rounded-xl font-black uppercase text-[10px] tracking-widest gap-2" 
-               onClick={() => onSaveLayout(localLayout)}
-             >
-               <Save className="h-4 w-4" /> Draft
+             <Button variant="outline" className="h-12 bg-white rounded-xl font-black uppercase text-[10px] tracking-widest" onClick={() => onSaveLayout(localLayout)}><Save className="h-4 w-4 mr-2" /> Draft</Button>
+             <Button className="h-12 bg-blue-600 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl" onClick={() => onPublishLayout(localLayout)}><FileCheck className="h-4 w-4 mr-2" /> Publish</Button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+             <Button variant="outline" disabled={isGeneratingTest} className="h-12 border-slate-200 bg-white text-slate-600 rounded-xl font-black uppercase text-[10px] gap-2" onClick={handleTestPDF}>
+               {isGeneratingTest ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} TEST PDF
              </Button>
-             <Button 
-               className="h-12 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3" 
-               onClick={() => onPublishLayout(localLayout)}
-             >
-                <FileCheck className="h-4 w-4" /> Publish
+             <Button variant="outline" className="h-12 border-slate-200 bg-white text-slate-600 rounded-xl font-black uppercase text-[10px] gap-2" onClick={() => window.print()}>
+               <Printer className="h-4 w-4" /> TEST PRINT
              </Button>
           </div>
-          {localLayout.status === 'Published' && (
-            <Button 
-              className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black uppercase text-[10px] tracking-[0.2em] shadow-2xl flex gap-3 group"
-              onClick={() => onActivateLayout?.(localLayout)}
-            >
-               <ShieldCheck className="h-5 w-5 animate-pulse" /> Activate Primary Protocol
-            </Button>
-          )}
-          {localLayout.status === 'Active' && (
-            <div className="w-full h-12 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center gap-3 text-emerald-700">
-               <ShieldCheck className="h-4 w-4" />
-               <span className="text-[10px] font-black uppercase tracking-widest">Active Primary Node</span>
-            </div>
-          )}
         </div>
       </aside>
 
-      {/* Workspace Canvas */}
       <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50">
         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-10 shrink-0 z-20">
-          <div className="flex items-center gap-6">
-             <div className="flex bg-slate-100 p-1 rounded-xl border">
-                <button onClick={() => setZoom(Math.max(0.2, zoom - 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg transition-all"><ZoomOut className="h-4 w-4" /></button>
-                <div className="w-16 flex items-center justify-center text-[10px] font-black font-code text-slate-500">{Math.round(zoom * 100)}%</div>
-                <button onClick={() => setZoom(Math.min(1.5, zoom + 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg transition-all"><ZoomIn className="h-4 w-4" /></button>
-             </div>
-             {overflowAlerts && (
-               <div className="flex items-center gap-2 text-red-500 bg-red-50 px-4 h-9 rounded-xl border border-red-100 animate-pulse">
-                 <AlertTriangle className="h-4 w-4" />
-                 <span className="text-[9px] font-black uppercase tracking-widest">Bounds Overflow Detected</span>
-               </div>
-             )}
+          <div className="flex bg-slate-100 p-1 rounded-xl border">
+             <button onClick={() => setZoom(Math.max(0.2, zoom - 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomOut className="h-4 w-4" /></button>
+             <div className="w-16 flex items-center justify-center text-[10px] font-black font-code text-slate-500">{Math.round(zoom * 100)}%</div>
+             <button onClick={() => setZoom(Math.min(1.5, zoom + 0.1))} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomIn className="h-4 w-4" /></button>
           </div>
           <div className="flex items-center gap-4">
+             {overflowAlerts && <div className="flex items-center gap-2 text-red-500 bg-red-50 px-4 h-9 rounded-xl border border-red-100 animate-pulse"><AlertTriangle className="h-4 w-4" /><span className="text-[9px] font-black uppercase tracking-widest">Bounds Overflow</span></div>}
              <Badge className="bg-slate-900 text-white border-none px-4 py-1.5 rounded-full font-black text-[9px] uppercase tracking-widest">A4_MATRIX_SANDBOX</Badge>
           </div>
         </header>
@@ -554,53 +491,56 @@ export function DocumentTemplateManager({
             )}
             style={{ transform: `scale(${zoom})` }}
           >
-             {/* Grid and Margins */}
              <div className="absolute inset-0 pointer-events-none opacity-[0.03] z-0" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 0)', backgroundSize: '10mm 10mm' }} />
              <div className="absolute inset-[10mm] border border-dashed border-primary/20 pointer-events-none z-0" />
 
-             {localLayout.sections.map(section => (
+             {localLayout.sections.filter(s => s.visible).map(section => (
                <div 
                  key={section.id}
                  onMouseDown={(e) => onMouseDown(e, section.id, 'drag')}
                  className={cn(
-                   "absolute border-2 transition-all flex items-center justify-center overflow-hidden select-none",
-                   section.visible ? (activeElementId === section.id ? "border-primary ring-8 ring-primary/5 bg-primary/5 z-40" : "border-slate-100 hover:border-primary/40 bg-white") : "opacity-20 bg-slate-50 border-transparent",
-                   section.locked && "cursor-not-allowed opacity-80" || "cursor-move"
+                   "absolute border-2 transition-all overflow-hidden",
+                   activeElementId === section.id ? "border-primary ring-8 ring-primary/5 bg-primary/5 z-40" : "border-slate-100 hover:border-primary/40 bg-white",
+                   section.locked ? "cursor-not-allowed" : "cursor-move"
                  )}
                  style={{ 
-                   left: `${section.x}mm`, 
-                   top: `${section.y}mm`, 
-                   width: `${section.width}mm`, 
-                   height: `${section.height || 10}mm`,
-                   textAlign: section.textAlign,
-                   fontSize: `${section.fontSize}pt`,
-                   fontWeight: section.fontWeight,
-                   opacity: section.opacity ?? 1
+                   left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
+                   textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
                  }}
                >
                   {!section.locked && activeElementId === section.id && (
-                    <div 
-                      onMouseDown={(e) => onMouseDown(e, section.id, 'resize')}
-                      className="absolute bottom-0 right-0 h-4 w-4 bg-primary cursor-nwse-resize flex items-center justify-center text-white"
-                    >
-                      <div className="w-1.5 h-1.5 border-b border-r border-white" />
-                    </div>
+                    <div onMouseDown={(e) => onMouseDown(e, section.id, 'resize')} className="absolute bottom-0 right-0 h-4 w-4 bg-primary cursor-nwse-resize flex items-center justify-center text-white"><div className="w-1.5 h-1.5 border-b border-r border-white" /></div>
                   )}
-
-                  <div className="absolute top-1 left-1 flex items-center gap-1.5">
-                     <Badge className={cn("rounded-none text-[7px] font-black uppercase tracking-tighter h-3.5 px-1", activeElementId === section.id ? "bg-primary text-white" : "bg-slate-900 text-white")}>{section.label}</Badge>
-                     {section.locked && <Lock className="h-2.5 w-2.5 text-red-500" />}
+                  <div className="absolute top-1 left-1 flex items-center gap-1.5 z-20 no-print">
+                     <Badge className={cn("rounded-none text-[7px] font-black uppercase tracking-tighter h-3.5 px-1", activeElementId === section.id ? "bg-primary" : "bg-slate-900")}>{section.label}</Badge>
                   </div>
-
-                  <div className="w-full h-full flex flex-col items-center justify-center gap-1 px-4 opacity-20 pointer-events-none">
-                     <div className="h-1 w-full bg-slate-400 rounded-full" />
-                     <div className="h-1 w-3/4 bg-slate-300 rounded-full" />
+                  <div className="w-full h-full relative z-10 pointer-events-none">
+                     {getSectionContent(section.id)}
                   </div>
                </div>
              ))}
           </div>
         </div>
       </main>
+
+      {/* HIDDEN PRINT NODE FOR TEST PDF (REPLICATES CANVAS WITHOUT CONTROLS) */}
+      <div id="designer-test-print-node" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black p-0 m-0 z-[-1]">
+        <div className={cn("relative bg-white", localLayout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]")}>
+           {localLayout.sections.filter(s => s.visible).map(section => (
+             <div 
+               key={section.id}
+               className="absolute overflow-hidden"
+               style={{ 
+                 left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
+                 textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight, opacity: section.opacity ?? 1
+               }}
+             >
+                {getSectionContent(section.id)}
+             </div>
+           ))}
+        </div>
+      </div>
     </div>
   );
 }
+

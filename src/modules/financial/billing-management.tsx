@@ -265,7 +265,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
         </div>
       );
-      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.05] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" /></div>;
+      case 'watermark': return <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm]" /></div>;
       case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName} • Institutional Fidelity v2.4</p></div>;
       default: return null;
     }
@@ -275,7 +275,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
     <div className={cn("relative bg-white mx-auto", layout.orientation === 'landscape' ? "w-[297mm] h-[210mm]" : "w-[210mm] h-[297mm]")}>
        {layout.sections.filter(s => s.visible).map(section => (
          <div 
-           key={section.id}
+           key={section.id} 
            className="absolute overflow-hidden"
            style={{ 
              left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
@@ -483,7 +483,7 @@ const FullPageEditor = ({
         </div>
       </div>
 
-      <div className="max-w-[1400px] mx-auto w-full p-6 space-y-6">
+      <div className="max-w-[1400px] mx-auto w-full p-6 space-y-6 no-print">
         <Card className="p-8 md:p-10 border-slate-200 shadow-sm rounded-none bg-white relative overflow-hidden">
           <div
             className="absolute inset-0 opacity-[0.02] pointer-events-none"
@@ -711,7 +711,7 @@ const FullPageEditor = ({
           </div>
         </Card>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 no-print">
           <div className="col-span-12 lg:col-span-7 space-y-6">
             <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-6">
               <div className="flex justify-between items-center border-b pb-4">
@@ -1173,7 +1173,7 @@ export function BillingManagement({
           showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
         />
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-8 no-print">
           <div className="flex flex-col lg:flex-row justify-between items-center gap-6 px-1 no-print">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 flex-1 w-full">
               <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
@@ -1194,7 +1194,7 @@ export function BillingManagement({
               </Card>
             </div>
             {!readOnly && (
-              <div className="w-full lg:w-auto flex justify-end shrink-0">
+              <div className="w-full lg:w-auto flex justify-end shrink-0 no-print">
                 <Button 
                   className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" 
                   onClick={() => handleOpenForm(activeTab)}
@@ -1204,8 +1204,8 @@ export function BillingManagement({
               </div>
             )}
           </div>
-          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4"><div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div></Card>
-          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none">
+          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4 no-print"><div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div></Card>
+          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none no-print">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader className="bg-slate-50 dark:bg-slate-900"><TableRow className="hover:bg-transparent border-none"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase w-20">Action</TableHead></TableRow></TableHeader>
@@ -1240,7 +1240,7 @@ export function BillingManagement({
       )}
 
       {/* PDF PRINT MATRIX (Hoisted to root level for global visibility) */}
-      <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[-1]">
+      <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[1000] print:block print:relative print:z-auto">
         {activeDesignerTemplate ? (
           <DynamicA4Renderer record={formData} layout={activeDesignerTemplate} uiSettings={uiSettings} />
         ) : (

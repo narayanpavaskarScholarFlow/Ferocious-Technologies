@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -87,7 +88,7 @@ export function OperationalQuickLinks({
   if (selectedDocType) {
     return (
       <div className="space-y-8 animate-in zoom-in-95 duration-500">
-        <div className="flex justify-between items-center bg-white p-6 rounded-none shadow-xl border border-slate-100">
+        <div className="flex justify-between items-center bg-white p-6 rounded-none shadow-xl border border-slate-100 no-print">
            <div className="flex items-center gap-6">
               <div className="flex flex-col">
                  <div className="flex items-center gap-2 mb-0.5">

@@ -217,19 +217,29 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       case 'productMatrix': return (
         <div className="w-full border-2 border-[#001F3D]">
            <div className="bg-[#001F3D] text-white flex text-[8px] font-black p-1">
-              <span className="w-10 text-center">SR.</span>
-              <span className="flex-1">IDENTITY_PROTOCOL</span>
-              <span className="w-20 text-center">HSN</span>
-              <span className="w-12 text-center">QTY</span>
-              <span className="w-24 text-right pr-2">RATE</span>
+              <span className="w-10 text-center shrink-0">SR.</span>
+              <span className="flex-1 px-2">IDENTITY PROTOCOL & DESCRIPTION</span>
+              <span className="w-20 text-center shrink-0">HSN</span>
+              <span className="w-12 text-center shrink-0">QTY</span>
+              <span className="w-24 text-right pr-2 shrink-0">RATE</span>
            </div>
            {(record.items || []).map((item, idx) => (
-             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold">
-                <span className="text-center text-slate-300 w-10">{idx+1}</span>
-                <span className="flex-1 text-[#001F3D] truncate">{item.description}</span>
-                <span className="w-20 text-center font-code">{item.hsn}</span>
-                <span className="w-12 text-center">{item.qty}</span>
-                <span className="w-24 text-right pr-2">₹ {item.price?.toLocaleString()}</span>
+             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold min-h-[15mm]">
+                <span className="text-center text-slate-300 w-10 shrink-0">{idx+1}</span>
+                <div className="flex-1 flex gap-4 min-w-0 px-2">
+                  {item.imageUrl && (
+                    <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                      <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                    </div>
+                  )}
+                  <div className="flex flex-col min-w-0 flex-1 space-y-1">
+                    <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
+                    {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
+                  </div>
+                </div>
+                <span className="w-20 text-center font-code shrink-0 text-slate-500">{item.hsn}</span>
+                <span className="w-12 text-center shrink-0 text-[#001F3D]">{item.qty}</span>
+                <span className="w-24 text-right pr-2 shrink-0 text-[#001F3D]">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
              </div>
            ))}
         </div>
@@ -290,6 +300,49 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
 };
 
 // --- SUB-COMPONENTS ---
+
+const RevisionHistoryDialog = ({ 
+  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records, handleOpenForm 
+}: { 
+  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[], handleOpenForm: (type: string, record: BillingRecord) => void 
+}) => {
+  const revisions = useMemo(() => {
+    if (!historyBaseNumber) return [];
+    return records
+      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
+      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
+  }, [historyBaseNumber, records]);
+
+  return (
+    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+      <DialogContent className="max-w-2xl bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
+        <DialogHeader className="p-8 bg-slate-900 text-white flex flex-row items-center gap-6 shrink-0">
+          <RevisionIcon className="h-10 w-10 text-primary" />
+          <div>
+            <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision Matrix Hub</DialogTitle>
+            <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Audit Trail for {historyBaseNumber}</DialogDescription>
+          </div>
+        </DialogHeader>
+        <ScrollArea className="max-h-[500px]">
+           <div className="p-8 space-y-4">
+              {revisions.map((rev) => (
+                <div key={rev.id} className="p-5 border border-slate-100 rounded-none bg-slate-50/50 flex justify-between items-center hover:bg-white transition-all group">
+                   <div>
+                      <Badge className="bg-[#001F3D] text-white border-none rounded-none px-2 py-0.5 text-[8px] font-black uppercase mb-1">R{rev.revisionNumber || '00'}</Badge>
+                      <p className="text-xs font-bold text-slate-700 uppercase">Valuation: ₹ {rev.amount?.toLocaleString()}</p>
+                      <p className="text-[8px] text-slate-400 font-bold uppercase mt-1">Sync Date: {rev.date}</p>
+                   </div>
+                   <Button variant="outline" size="sm" className="h-9 px-4 rounded-none font-black uppercase text-[8px] gap-2 opacity-0 group-hover:opacity-100" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}>
+                      Restore Matrix <ChevronRight className="h-3 w-3" />
+                   </Button>
+                </div>
+              ))}
+           </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+};
 
 const FullPageEditor = ({
   formData,
@@ -746,7 +799,7 @@ const FullPageEditor = ({
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-6">
               <div className="flex items-center justify-between border-b pb-4">
                 <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2"><Receipt className="h-4 w-4" /> Billing Details</h3>
-                {!readOnly && <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5 hover:bg-primary/5"><PlusCircle className="h-3.5 w-3.5" /> Add Charge</Button>}
+                {!readOnly && <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5 hover:bg-primary/10"><PlusCircle className="h-3.5 w-3.5" /> Add Charge</Button>}
               </div>
 
               <div className="space-y-4">
@@ -813,431 +866,6 @@ const FullPageEditor = ({
           </div>
         </div>
       </div>
-    </div>
-  );
-};
-
-interface RevisionHistoryDialogProps {
-  historyBaseNumber: string | null;
-  isHistoryOpen: boolean;
-  setIsHistoryOpen: (b: boolean) => void;
-  records: BillingRecord[];
-  handleOpenForm: (type: string, record: BillingRecord) => void;
-}
-
-const RevisionHistoryDialog = ({
-  historyBaseNumber,
-  isHistoryOpen,
-  setIsHistoryOpen,
-  records,
-  handleOpenForm,
-}: RevisionHistoryDialogProps) => {
-  const history = useMemo(() => {
-    if (!historyBaseNumber) return [];
-    return records
-      .filter(r => r.parentNumber === historyBaseNumber || r.number === historyBaseNumber)
-      .sort((a, b) => parseInt(a.revisionNumber || '0') - parseInt(b.revisionNumber || '0'));
-  }, [historyBaseNumber, records]);
-
-  return (
-    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-4xl h-[90vh] bg-white border-none shadow-2xl rounded-[2rem] p-0 overflow-hidden flex flex-col">
-        <DialogHeader className="p-8 bg-slate-900 text-white shrink-0">
-          <div className="flex items-center gap-4">
-            <RevisionIcon className="h-8 w-8 text-primary" />
-            <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle></div>
-          </div>
-        </DialogHeader>
-        <ScrollArea className="flex-1 overflow-y-auto">
-          <div className="p-8">
-            <Table>
-              <TableHeader className="bg-slate-50">
-                <TableRow><TableHead className="px-6 py-4 font-black text-[9px] uppercase">Rev</TableHead><TableHead className="font-black text-[9px] uppercase">Number</TableHead><TableHead className="font-black text-[9px] uppercase text-right">Total</TableHead><TableHead className="text-right px-6"></TableHead></TableRow>
-              </TableHeader>
-              <TableBody>
-                {history.map(rev => (
-                  <TableRow key={rev.id} className="h-16 hover:bg-slate-50/50">
-                    <TableCell className="px-6"><Badge variant="outline" className="font-code font-bold">R{rev.revisionNumber || '00'}</Badge></TableCell>
-                    <TableCell className="font-bold text-[#001F3D] uppercase">{rev.number}</TableCell>
-                    <TableCell className="text-right font-display font-bold">₹ {rev.amount?.toLocaleString()}</TableCell>
-                    <TableCell className="text-right px-6"><Button variant="ghost" size="icon" onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}><Eye className="h-4 w-4" /></Button></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-interface BillingManagementProps {
-  currentUser: string | null;
-  customers: Customer[];
-  vendors: Vendor[];
-  records: BillingRecord[];
-  orders: Order[];
-  users: SystemUser[];
-  inventory: InventoryItem[];
-  products: ProductMaster[];
-  permissions: Record<string, PermissionLevel>;
-  onSaveRecord: (record: BillingRecord) => void;
-  onDeleteRecord: (id: string) => void;
-  uiSettings: UISettings;
-  initialTab?: string;
-  onNavigateToWorkOrder?: (data: any) => void;
-}
-
-export function BillingManagement({
-  currentUser,
-  customers,
-  vendors,
-  records,
-  orders,
-  users,
-  inventory,
-  products,
-  permissions,
-  onSaveRecord,
-  onDeleteRecord,
-  uiSettings,
-  initialTab = 'invoice',
-  onNavigateToWorkOrder
-}: BillingManagementProps) {
-  const {firestore: db, isOnline} = useFirebase();
-  const {toast} = useToast();
-
-  const isMasterAdmin = useMemo(() => {
-    return currentUser === 'admin-master-node' || 
-           currentUser === 'Master Admin' || 
-           users.find(u => u.id === currentUser)?.role === 'Master Admin' ||
-           users.find(u => u.id === currentUser)?.role === 'Super Master Admin';
-  }, [currentUser, users]);
-
-  const [formData, setFormData] = useState<Partial<BillingRecord>>({});
-  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState(initialTab);
-  const [searchTerm, setSearchTerm] = useState('');
-  const printRef = useRef<HTMLDivElement>(null);
-
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
-
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [deleteStep, setDeleteStep] = useState(1);
-  const [passwordAttempt, setPasswordAttempt] = useState('');
-  const [showDeletePassword, setShowDeletePassword] = useState(false);
-  const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
-  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
-
-  // Financial Calculations
-  const totalQuotationVal = useMemo(() => {
-    return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
-  }, [formData.items]);
-
-  const totalTax = useMemo(() => {
-    return (formData.items || []).reduce((acc, i) => acc + (i.total * ((i.gstRate || 0) / 100)), 0);
-  }, [formData.items]);
-
-  const totalAdditionalChargesValue = useMemo(() => {
-    return (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
-  }, [formData.additionalChargesList]);
-
-  const grandTotal = useMemo(() => {
-    let total = totalQuotationVal + totalTax + totalAdditionalChargesValue;
-    total += formData.tcsAmount || 0;
-    total -= formData.discountTotal || 0;
-    return formData.isRoundOffActive ? Math.round(total) : total;
-  }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.tcsAmount, formData.discountTotal, formData.isRoundOffActive]);
-
-  // ES-10: Resolution Node for Active Designer Template
-  const activeDesignerTemplate = useMemo(() => {
-    return uiSettings.allLayouts?.find(l => l.documentType === activeTab && l.status === 'Active');
-  }, [uiSettings.allLayouts, activeTab]);
-
-  const showDiscount = useMemo(() => {
-    return parseInt(formData.revisionNumber || '0') > 0;
-  }, [formData.revisionNumber]);
-
-  const currentTabPermission = useMemo(() => {
-    const mapping: Record<string, string> = {
-      quotation: 'billing-quotation', invoice: 'billing-invoice', purchase_order: 'billing-po', delivery_challan: 'billing-dc', proforma: 'billing-proforma', inward_payment: 'billing-inward', outward_payment: 'billing-outward',
-    };
-    const key = mapping[activeTab] || 'billing';
-    return permissions[key] || 'none';
-  }, [activeTab, permissions]);
-
-  const readOnly = currentTabPermission === 'read';
-
-  const summaryStats = useMemo(() => {
-    const tabRecords = records.filter(r => r.type === activeTab);
-    const latestRevs: Record<string, BillingRecord> = {};
-    tabRecords.forEach(r => {
-      const base = r.parentNumber || r.number || r.id;
-      const rev = parseInt(r.revisionNumber || '0');
-      if (!latestRevs[base] || parseInt(latestRevs[base].revisionNumber || '0') < rev) latestRevs[base] = r;
-    });
-    const items = Object.values(latestRevs);
-    let valuationTotal = 0; let pendingCount = 0; let settledCount = 0;
-    items.forEach(r => {
-      valuationTotal += Number(r.amount) || 0;
-      const s = (r.status || '').toLowerCase();
-      if (['paid', 'completed', 'authorized', 'settled', 'revised'].includes(s)) settledCount++; else pendingCount++;
-    });
-    return {total: items.length, valuation: valuationTotal, pending: pendingCount, settled: settledCount};
-  }, [records, activeTab]);
-
-  const filteredRecords = useMemo(() => {
-    const tabRecords = records.filter(r => r.type === activeTab);
-    const latestRevs: Record<string, BillingRecord> = {};
-    tabRecords.forEach(r => {
-      const baseNumber = r.parentNumber || r.number || r.id;
-      const currentRev = parseInt(r.revisionNumber || '0');
-      if (!latestRevs[baseNumber] || parseInt(latestRevs[baseNumber].revisionNumber || '0') < currentRev) latestRevs[baseNumber] = r;
-    });
-    return Object.values(latestRevs).filter(r => (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()));
-  }, [records, activeTab, searchTerm]);
-
-  const handleOpenForm = (type: string, record?: BillingRecord) => {
-    if (record) {
-      setEditingRecordId(record.id);
-      const mappedStatus = record.status === 'REVISION CHANGE' ? 'Revised' : record.status;
-      setFormData({ ...record, status: mappedStatus, additionalChargesList: record.additionalChargesList || [], shippingSameAsBilling: record.shippingSameAsBilling ?? record.shipTo === record.address });
-    } else {
-      setEditingRecordId(null);
-      const fy = getFinancialYear();
-      const seriesKey = `${type}_${fy}`;
-      const nextNum = (uiSettings.numberSeries?.[seriesKey]?.currentNumber || 0) + 1;
-      const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC', length: 3 };
-      const generatedNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
-      const defaultTemplate = (uiSettings.commercialTemplates || []).find(t => t.documentGroup === type && t.isDefault && t.isActive !== false);
-      setFormData({
-        id: '', type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0], number: `${generatedNumber} (PROVISIONAL)`, status: 'Draft',
-        items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 }],
-        additionalChargesList: [], terms: defaultTemplate?.content || '', termsTemplateId: defaultTemplate?.id || '', shippingSameAsBilling: true, revisionNumber: '00', parentNumber: '', dueDate: '',
-        erpBankName: uiSettings.erpBankName || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', erpBankAccountNumber: uiSettings.erpBankAccountNumber || '', erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankBranch: uiSettings.erpBankBranch || '',
-        signatoryName: uiSettings.signatoryName || '', signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.autoApplySignature ? uiSettings.signatorySignature || '' : '',
-        companyLogo: uiSettings.brandLogo || '', companyName: uiSettings.erpCompanyName || '', companyTagline: uiSettings.erpTagline || '', companyAddress: uiSettings.erpAddress || '', companyAddress2: uiSettings.erpAddress2 || '', companyCity: uiSettings.erpCity || '', companyState: uiSettings.erpState || '', companyPinCode: uiSettings.erpPinCode || '', companyGst: uiSettings.erpGstNumber || '', companyPan: uiSettings.erpPanNumber || '', companyPhone: uiSettings.erpContactNumber || '', companyEmail: uiSettings.erpEmail || '', companyWebsite: uiSettings.erpWebsite || ''
-      });
-    }
-    setIsRecordFormOpen(true);
-  };
-
-  const handleSave = async () => {
-    if (readOnly || !formData.customerId) return;
-    setIsSaving(true);
-    try {
-      const type = formData.type || activeTab;
-      const dateVal = formData.date || new Date().toISOString().split('T')[0];
-      const fy = getFinancialYear(new Date(dateVal));
-      const cleanData = {...formData, amount: grandTotal, subTotal: totalQuotationVal, taxTotal: totalTax}; delete cleanData.id;
-
-      if (formData.status === 'Revised' || formData.status === 'REVISION CHANGE') {
-        if (!isOnline) { toast({variant: 'destructive', title: 'Offline'}); setIsSaving(false); return; }
-        const baseNumber = formData.parentNumber || (formData.number ? formData.number.split(' (PRO')[0] : '');
-        const snapshots = await getDocs(query(collection(db, 'billing'), where('parentNumber', '==', baseNumber)));
-        await runTransaction(db, async transaction => {
-          let maxRev = parseInt(formData.revisionNumber || '0');
-          snapshots.forEach(doc => { const revNum = parseInt(doc.data().revisionNumber || '0'); if (revNum > maxRev) maxRev = revNum; });
-          const nextRev = (maxRev + 1).toString().padStart(2, '0');
-          const newNumber = `${baseNumber}/R${nextRev}`;
-          const newId = `REC-REV-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-          transaction.set(doc(db, 'billing', newId), { ...cleanData, id: newId, number: newNumber, revisionNumber: nextRev, parentNumber: baseNumber, date: new Date().toISOString().split('T')[0], status: 'Revised', updatedAt: new Date().toISOString() });
-        });
-        toast({title: 'Revision Committed'});
-      } else if (!editingRecordId) {
-        if (!isOnline) { toast({variant: 'destructive', title: 'Offline'}); setIsSaving(false); return; }
-        await runTransaction(db, async transaction => {
-          const seriesKey = `${type}_${fy}`;
-          const counterRef = doc(db, 'counters', `billing_sequence_${seriesKey}`);
-          const counterDoc = await transaction.get(counterRef);
-          let current = counterDoc.exists() ? counterDoc.data().current : (uiSettings.numberSeries?.[seriesKey]?.startingNumber || 1) - 1;
-          const nextNum = current + 1;
-          const seriesConfig = uiSettings.numberSeries?.[seriesKey] || { prefix: DOCUMENT_TYPES.find(t => t.id === type)?.prefix || 'DOC', length: 3 };
-          const finalNumber = formatDocNumber(seriesConfig.prefix, nextNum, seriesConfig.length, fy);
-          const finalId = `REC-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          transaction.set(doc(db, 'billing', finalId), { ...cleanData, id: finalId, number: finalNumber, date: dateVal, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
-          transaction.set(counterRef, {current: nextNum}, {merge: true});
-        });
-        toast({title: 'Document Synchronized'});
-      } else {
-        onSaveRecord(formData as BillingRecord);
-        toast({title: 'Ledger Updated'});
-      }
-      setIsRecordFormOpen(false); setEditingRecordId(null);
-    } catch (error: any) {
-      toast({variant: 'destructive', title: 'Persistence Failure', description: error.message});
-    } finally { setIsSaving(false); }
-  };
-
-  const handleVerifyPassword = async () => {
-    if (!passwordAttempt) return;
-    setIsVerifyingPassword(true);
-    try {
-      const currentIdentity = users.find(u => u.id === currentUser || u.name === currentUser || u.email === currentUser);
-      let isVerified = false;
-      if (isMasterAdmin || currentUser === 'admin-master-node') {
-        isVerified = passwordAttempt === 'admin123' || (currentIdentity?.password === passwordAttempt);
-      } else if (currentIdentity) {
-        isVerified = passwordAttempt === (currentIdentity.password || 'user123');
-      }
-      if (!isVerified) throw new Error("Identity security key mismatch.");
-      setDeleteStep(3);
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Authentication Failed", description: "Protocol rejected." });
-    } finally {
-      setIsVerifyingPassword(false);
-      setPasswordAttempt('');
-    }
-  };
-
-  const handleFinalDelete = () => { 
-    if (recordToDelete) { 
-      onDeleteRecord(recordToDelete.id); 
-      setIsDeleteModalOpen(false); 
-      setRecordToDelete(null); 
-      toast({title: 'Ledger Node Purged'}); 
-    } 
-  };
-
-  const executePDFExport = useCallback(async (record: BillingRecord) => {
-    setIsGeneratingPDF(true);
-    setFormData({...record, additionalChargesList: record.additionalChargesList || []});
-    
-    setTimeout(async () => {
-      const element = printRef.current;
-      if (!element) { 
-        setIsGeneratingPDF(false); 
-        toast({variant: 'destructive', title: 'PDF Engine Failure'}); 
-        return; 
-      }
-      try {
-        element.classList.remove('hidden');
-        const canvas = await html2canvas(element, {
-          scale: 2, 
-          useCORS: true, 
-          logging: false, 
-          windowWidth: 794,
-          backgroundColor: '#ffffff'
-        });
-        const imgData = canvas.toDataURL('image/png');
-        const pdf = new jsPDF({orientation: 'p', unit: 'mm', format: 'a4'});
-        const pdfWidth = pdf.internal.pageSize.getWidth();
-        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-        pdf.save(`${record.type?.toUpperCase()}_${record.number || 'DOC'}.pdf`);
-        element.classList.add('hidden');
-        toast({title: 'PDF Transmitted Successfully'});
-      } catch (error) { 
-        toast({variant: 'destructive', title: 'PDF Capture Error'}); 
-      } finally { 
-        setIsGeneratingPDF(false); 
-      }
-    }, 800);
-  }, [toast]);
-
-  const executePrint = useCallback((record: BillingRecord) => {
-    setFormData({...record, additionalChargesList: record.additionalChargesList || []});
-    setTimeout(() => { 
-      const el = printRef.current; 
-      if (el) { 
-        el.classList.remove('hidden'); 
-        window.print(); 
-        el.classList.add('hidden'); 
-      } 
-    }, 800);
-  }, []);
-
-  const handleSaveAndPrint = async () => {
-    setIsSaving(true);
-    try {
-      await handleSave();
-      executePrint(formData as BillingRecord);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  return (
-    <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
-      {isRecordFormOpen ? (
-        <FullPageEditor
-          formData={formData} setFormData={setFormData} readOnly={readOnly} isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => executePDFExport(formData as BillingRecord)} handleSave={handleSave} handleSaveAndPrint={handleSaveAndPrint}
-          customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal}
-          showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
-        />
-      ) : (
-        <div className="space-y-8 no-print">
-          <div className="flex flex-col lg:flex-row justify-between items-center gap-6 px-1 no-print">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 flex-1 w-full">
-              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
-                <p className="text-2xl font-display font-black text-[#001F3D] dark:text-white leading-none">{summaryStats.total}</p>
-              </Card>
-              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
-                <p className="text-2xl font-display font-black text-emerald-600 leading-none">₹ {summaryStats.valuation.toLocaleString()}</p>
-              </Card>
-              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
-                <p className="text-2xl font-display font-black text-orange-500 leading-none">{summaryStats.pending}</p>
-              </Card>
-              <Card className="p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-none flex flex-col justify-between">
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
-                <p className="text-2xl font-display font-black text-blue-500 leading-none">{summaryStats.settled}</p>
-              </Card>
-            </div>
-            {!readOnly && (
-              <div className="w-full lg:w-auto flex justify-end shrink-0 no-print">
-                <Button 
-                  className="h-14 bg-[#001F3D] dark:bg-primary hover:bg-black text-white dark:text-card rounded-none font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3 px-8" 
-                  onClick={() => handleOpenForm(activeTab)}
-                >
-                  <Plus className="h-4 w-4" /> NEW {activeTab.replace('_', ' ').toUpperCase()}
-                </Button>
-              </div>
-            )}
-          </div>
-          <Card className="p-4 bg-white dark:bg-card border-slate-200 dark:border-border rounded-none flex gap-4 no-print"><div className="relative flex-1"><Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="SEARCH..." className="h-12 pl-12 bg-slate-50 dark:bg-slate-900 border-none rounded-none text-[10px] font-black uppercase" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div></Card>
-          <Card className="overflow-hidden border-none bg-white dark:bg-card shadow-sm rounded-none no-print">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-slate-50 dark:bg-slate-900"><TableRow className="hover:bg-transparent border-none"><TableHead className="px-8 py-5 font-black text-[9px] uppercase">Document Node</TableHead><TableHead className="font-black text-[9px] uppercase">Identity Account</TableHead><TableHead className="text-right font-black text-[9px] uppercase">Grand Total</TableHead><TableHead className="text-center font-black text-[9px] uppercase">State</TableHead><TableHead className="text-right px-8 font-black text-[9px] uppercase w-20">Action</TableHead></TableRow></TableHeader>
-                <TableBody>{filteredRecords.map(r => (
-                  <TableRow key={r.id} className="h-20 border-b border-slate-50 dark:border-border hover:bg-slate-50/30 transition-all group">
-                    <TableCell className="px-8"><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code">{r.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{r.date}</span></div></TableCell>
-                    <TableCell><span className="text-sm font-black text-[#001F3D] dark:text-white uppercase tracking-tight">{r.customerName}</span></TableCell>
-                    <TableCell className="text-right font-display font-black text-sm px-6">₹ {r.amount?.toLocaleString()}</TableCell>
-                    <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-black uppercase px-4 py-1.5 rounded-full border-slate-100">{r.status}</Badge></TableCell>
-                    <TableCell className="text-right px-8">
-                      <DropdownMenu onOpenChange={(open) => { if(!open) setTimeout(() => { document.body.style.pointerEvents = 'auto'; }, 150); }}><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-10 w-10 rounded-none"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenForm(r.type, r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> Open / Edit</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); executePDFExport(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> Convert to PDF</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); executePrint(r); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> Print</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={(e) => { 
-                          e.preventDefault(); 
-                          setRecordToDelete(r); 
-                          setTimeout(() => { 
-                            setIsDeleteModalOpen(true); 
-                            setDeleteStep(1);
-                          }, 150); 
-                        }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
-                      </DropdownMenuContent></DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}</TableBody>
-              </Table>
-            </div>
-          </Card>
-        </div>
-      )}
 
       {/* PDF PRINT MATRIX (Hoisted to root level for global visibility) */}
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[1000] print:block print:relative print:z-auto">
@@ -1264,7 +892,7 @@ export function BillingManagement({
                   <div className="text-[8px] text-slate-500 max-w-[110mm] mt-2 font-medium uppercase leading-relaxed space-y-0.5">
                     <p className="font-bold text-slate-800">{formData.companyAddress || uiSettings.erpAddress}</p>
                     <p>{formData.companyCity || uiSettings.erpCity}, {formData.companyState || uiSettings.erpState} {formData.companyPinCode || uiSettings.erpPinCode}</p>
-                    <div className="pt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+                    <div className="pt-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
                       {(formData.companyGst || uiSettings.erpGstNumber) && <p className="font-black text-[#001F3D]">GSTIN: {formData.companyGst || uiSettings.erpGstNumber}</p>}
                       <p className="text-slate-600">PHONE: {formData.companyPhone || uiSettings.erpContactNumber}</p>
                       {(formData.companyEmail || uiSettings.erpEmail) && <p className="text-slate-600">EMAIL: {formData.companyEmail || uiSettings.erpEmail}</p>}
@@ -1323,10 +951,10 @@ export function BillingManagement({
                     <tr key={idx} className="border-b border-slate-100 align-top">
                       <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
                       <td className="p-2 border-r border-slate-100 flex gap-3 items-start">
-                        {item.imageUrl && <div className="w-10 h-10 bg-white border p-0.5 shrink-0"><img src={item.imageUrl} className="w-full h-full object-contain" /></div>}
-                        <div className="space-y-0.5 flex-1">
+                        {item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}
+                        <div className="space-y-1 flex-1 min-w-0">
                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>
-                            {item.note && <p className="text-[7px] text-slate-400 normal-case italic">{item.note}</p>}
+                            {item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}
                         </div>
                       </td>
                       <td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td>
@@ -1446,7 +1074,157 @@ export function BillingManagement({
            </div>
         </DialogContent>
       </Dialog>
-      
+    </div>
+  );
+};
+
+interface BillingManagementProps {
+  currentUser: string | null;
+  customers: Customer[];
+  vendors: Vendor[];
+  records: BillingRecord[];
+  orders: Order[];
+  users: SystemUser[];
+  inventory: InventoryItem[];
+  products: ProductMaster[];
+  permissions: Record<string, PermissionLevel>;
+  onSaveRecord: (record: BillingRecord) => void;
+  onDeleteRecord: (id: string) => void;
+  uiSettings: UISettings;
+  initialTab?: string;
+  jobWorks?: JobWork[];
+  onNavigateToJobWork?: (id: string) => void;
+  onNavigateToWorkOrder?: (data: any) => void;
+}
+
+export function BillingManagement({ 
+  customers, vendors, records, orders, users, inventory, products, permissions, 
+  onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
+  jobWorks = [], onNavigateToJobWork, onNavigateToWorkOrder
+}: BillingManagementProps) {
+  const db = useFirestore();
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
+  const [editingRecordId, setEditingProductId] = useState<string | null>(null);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
+
+  const [formData, setFormData] = useState<Partial<BillingRecord>>({
+    id: '', type: 'invoice', customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
+    number: '', status: 'Pending', items: [], subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0,
+    roundOff: 0, notes: '', terms: '', quotationId: '', poId: '', poNumber: '', referenceNumber: '', deliveryMode: '',
+    placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
+    revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0
+  });
+
+  const activeDesignerTemplate = useMemo(() => {
+    return uiSettings.allLayouts?.find(l => l.documentType === (activeTab === 'invoice' ? 'invoice' : activeTab) && l.status === 'Active');
+  }, [uiSettings.allLayouts, activeTab]);
+
+  const totalQuotationVal = useMemo(() => {
+    return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
+  }, [formData.items]);
+
+  const totalTax = useMemo(() => {
+    return (formData.items || []).reduce((acc, i) => acc + (i.total * (i.gstRate/100)), 0);
+  }, [formData.items]);
+
+  const totalAdditionalChargesValue = useMemo(() => {
+    return (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
+  }, [formData.additionalChargesList]);
+
+  const grandTotal = useMemo(() => {
+    let total = totalQuotationVal + totalTax + totalAdditionalChargesValue;
+    if (formData.isRoundOffActive) return Math.round(total);
+    return total;
+  }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.isRoundOffActive]);
+
+  const showDiscount = activeTab === 'quotation' || activeTab === 'invoice';
+
+  const handleOpenForm = (type: string, record?: BillingRecord) => {
+    if (record) {
+      setEditingProductId(record.id);
+      setFormData(record);
+    } else {
+      setEditingProductId(null);
+      const prefix = DOCUMENT_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
+      setFormData({
+        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
+        number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Pending', 
+        items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
+        subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
+        placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
+        revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0,
+        companyName: uiSettings.erpCompanyName, companyTagline: uiSettings.erpTagline, companyAddress: uiSettings.erpAddress, companyGst: uiSettings.erpGstNumber, companyLogo: uiSettings.brandLogo, erpBankName: uiSettings.erpBankName, erpBankAccountNumber: uiSettings.erpBankAccountNumber, erpBankIFSC: uiSettings.erpBankIFSC, erpBankAccountHolder: uiSettings.erpBankAccountHolder, signatoryName: uiSettings.signatoryName, signatoryDesignation: uiSettings.signatoryDesignation, signatorySignature: uiSettings.signatorySignature
+      });
+    }
+    setIsRecordFormOpen(true);
+  };
+
+  const executeSave = async () => {
+    if (!formData.customerId || !formData.number) return;
+    setIsSaving(true);
+    const finalRecord = { ...formData, subTotal: totalQuotationVal, taxTotal: totalTax, amount: grandTotal } as BillingRecord;
+    onSaveRecord(finalRecord);
+    setIsSaving(false);
+    setIsRecordFormOpen(false);
+  };
+
+  const handleExportPDF = async () => {
+    const element = document.getElementById('quotation-print-matrix');
+    if (!element) return;
+    setIsGeneratingPDF(true);
+    element.classList.remove('hidden');
+    try {
+      const canvas = await html2canvas(element, { scale: 2 });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`${formData.number}.pdf`);
+    } finally {
+      element.classList.add('hidden');
+      setIsGeneratingPDF(false);
+    }
+  };
+
+  return (
+    <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
+      {isRecordFormOpen ? (
+        <FullPageEditor 
+          formData={formData} setFormData={setFormData} readOnly={permissions[activeTab] === 'read'} isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={executeSave} handleSaveAndPrint={() => { executeSave().then(handleExportPDF); }} customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
+        />
+      ) : (
+        <div className="p-8 space-y-8 no-print">
+          <div className="flex justify-between items-center">
+            <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">{activeTab.replace('_', ' ')} Registry</h3>
+            <Button onClick={() => handleOpenForm(activeTab)} className="bg-[#001F3D] text-white rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3"><Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
+          </div>
+          <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
+             <Table>
+                <TableHeader className="bg-slate-50/50">
+                   <TableRow><TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Identity Node</TableHead><TableHead className="text-[10px] font-bold uppercase">Customer</TableHead><TableHead className="text-right text-[10px] font-bold uppercase">Amount</TableHead><TableHead className="text-center text-[10px] font-bold uppercase">Status</TableHead><TableHead className="text-right px-8"></TableHead></TableRow>
+                </TableHeader>
+                <TableBody>
+                   {records.filter(r => r.type === activeTab).map(r => (
+                     <TableRow key={r.id} className="h-20 hover:bg-slate-50/50 transition-all cursor-pointer group" onClick={() => handleOpenForm(r.type, r)}>
+                        <TableCell className="px-8 font-code font-bold text-primary">{r.number}</TableCell>
+                        <TableCell className="font-bold text-slate-700 uppercase">{r.customerName}</TableCell>
+                        <TableCell className="text-right font-display font-bold">₹ {r.amount?.toLocaleString()}</TableCell>
+                        <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-bold uppercase">{r.status}</Badge></TableCell>
+                        <TableCell className="text-right px-8"><ChevronRight className="h-4 w-4 text-slate-200 group-hover:text-primary ml-auto" /></TableCell>
+                     </TableRow>
+                   ))}
+                </TableBody>
+             </Table>
+          </Card>
+        </div>
+      )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
     </div>
   );

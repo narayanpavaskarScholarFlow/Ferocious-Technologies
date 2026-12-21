@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -172,19 +171,29 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       case 'productMatrix': return (
         <div className="w-full border-2 border-[#001F3D]">
            <div className="bg-[#001F3D] text-white flex text-[8px] font-black p-1">
-              <span className="w-10 text-center">SR.</span>
-              <span className="flex-1">IDENTITY_PROTOCOL</span>
-              <span className="w-20 text-center">HSN</span>
-              <span className="w-12 text-center">QTY</span>
-              <span className="w-24 text-right pr-2">RATE</span>
+              <span className="w-10 text-center shrink-0">SR.</span>
+              <span className="flex-1 px-2">IDENTITY PROTOCOL & DESCRIPTION</span>
+              <span className="w-20 text-center shrink-0">HSN/SAC</span>
+              <span className="w-12 text-center shrink-0">QTY</span>
+              <span className="w-24 text-right pr-2 shrink-0">RATE (₹)</span>
            </div>
            {(record.items || []).map((item, idx) => (
-             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold">
-                <span className="text-center text-slate-300 w-10">{idx+1}</span>
-                <span className="flex-1 text-[#001F3D] truncate">{item.description}</span>
-                <span className="w-20 text-center font-code">{item.hsn}</span>
-                <span className="w-12 text-center">{item.qty}</span>
-                <span className="w-24 text-right pr-2">₹ {item.price?.toLocaleString()}</span>
+             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold min-h-[15mm]">
+                <span className="text-center text-slate-300 w-10 shrink-0">{idx+1}</span>
+                <div className="flex-1 flex gap-4 min-w-0 px-2">
+                  {item.imageUrl && (
+                    <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                      <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                    </div>
+                  )}
+                  <div className="flex flex-col min-w-0 flex-1 space-y-1">
+                    <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
+                    {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
+                  </div>
+                </div>
+                <span className="w-20 text-center font-code shrink-0 text-slate-500">{item.hsn}</span>
+                <span className="w-12 text-center shrink-0 text-[#001F3D]">{item.qty}</span>
+                <span className="w-24 text-right pr-2 shrink-0 text-[#001F3D]">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
              </div>
            ))}
         </div>
@@ -874,3 +883,4 @@ export function DocumentTemplateManager({
     </div>
   );
 }
+

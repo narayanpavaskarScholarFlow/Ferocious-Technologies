@@ -140,7 +140,11 @@ const DynamicA4Renderer = ({
   selectedElementId, 
   onElementClick,
   isPickAndPlaceActive,
-  ghostElement
+  ghostElement,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+  draggingId
 }: { 
   record: Partial<BillingRecord>, 
   layout: PrintLayout, 
@@ -148,7 +152,11 @@ const DynamicA4Renderer = ({
   selectedElementId: string | null,
   onElementClick: (id: string) => void,
   isPickAndPlaceActive: boolean,
-  ghostElement?: { x: number, y: number, label: string } | null
+  ghostElement?: { x: number, y: number, label: string } | null,
+  onDragStart: (id: string, e: React.PointerEvent) => void,
+  onDragMove: (e: React.PointerEvent) => void,
+  onDragEnd: (e: React.PointerEvent) => void,
+  draggingId: string | null
 }) => {
   const isRevised = record.revisionNumber && parseInt(record.revisionNumber) > 0;
 
@@ -189,9 +197,9 @@ const DynamicA4Renderer = ({
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter pointer-events-none">DATE: {record.date || record.startDate}</p>;
       case 'billTo': return (
         <div className="space-y-1 text-slate-700 uppercase pointer-events-none">
-           <p className="text-[1.1em] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
-           <p className="text-[0.8em] font-medium leading-relaxed whitespace-pre-wrap">{record.address}</p>
-           <p className="text-[0.8em] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
+           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
+           <p className="text-[9px] font-medium leading-relaxed whitespace-pre-wrap">{record.address}</p>
+           <p className="text-[9px] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
         </div>
       );
       case 'productMatrix': 
@@ -306,15 +314,24 @@ const DynamicA4Renderer = ({
   return (
     <div 
       id="a4-canvas-root"
+      onPointerMove={onDragMove}
+      onPointerUp={onDragEnd}
       className={cn(
-        "relative bg-white mx-auto flex flex-col shadow-2xl", 
+        "relative bg-white mx-auto flex flex-col shadow-2xl touch-none", 
         layout.orientation === 'landscape' ? "w-[297mm]" : "w-[210mm]",
         isPickAndPlaceActive && "cursor-crosshair"
       )} 
       style={{ minHeight: layout.orientation === 'landscape' ? '210mm' : '297mm' }}
     >
        {backgroundSections.map(s => (
-         <div key={s.id} className="absolute inset-0 z-0">
+         <div 
+          key={s.id} 
+          className={cn(
+            "absolute inset-0 z-0",
+            selectedElementId === s.id && "ring-2 ring-primary bg-primary/5"
+          )}
+          onPointerDown={(e) => onDragStart(s.id, e)}
+         >
            {renderSection(s.id)}
          </div>
        ))}
@@ -323,11 +340,13 @@ const DynamicA4Renderer = ({
           {topSections.map(s => (
             <div 
               key={s.id} 
+              onPointerDown={(e) => onDragStart(s.id, e)}
               onClick={(e) => { e.stopPropagation(); onElementClick(s.id); }}
               className={cn(
-                "absolute overflow-hidden p-1 z-10 transition-all",
+                "absolute overflow-hidden p-1 z-10 transition-all select-none",
                 selectedElementId === s.id ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
-                isPickAndPlaceActive && "cursor-move"
+                isPickAndPlaceActive && "cursor-move",
+                draggingId === s.id && "transition-none shadow-2xl scale-[1.02] z-50 ring-4 ring-primary bg-white opacity-80"
               )}
               style={{ 
                 left: `${s.x}mm`, top: `${s.y}mm`, width: `${s.width}mm`, height: `${s.height || 10}mm`,
@@ -344,23 +363,27 @@ const DynamicA4Renderer = ({
          style={{ paddingLeft: `${matrixSection?.x || 10}mm`, width: `${matrixSection?.width || 190}mm` }}
        >
           <div 
+            onPointerDown={(e) => onDragStart('productMatrix', e)}
             onClick={(e) => { e.stopPropagation(); onElementClick('productMatrix'); }}
             className={cn(
-              "mb-10 transition-all",
-              selectedElementId === 'productMatrix' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40"
+              "mb-10 transition-all select-none",
+              selectedElementId === 'productMatrix' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
+              draggingId === 'productMatrix' && "transition-none ring-4 ring-primary bg-white opacity-80"
             )}
           >
             {renderSection('productMatrix')}
           </div>
           
-          <div className="space-y-10">
+          <div className="space-y-10 relative">
             {bottomSections.map(s => (
               <div 
                 key={s.id} 
+                onPointerDown={(e) => onDragStart(s.id, e)}
                 onClick={(e) => { e.stopPropagation(); onElementClick(s.id); }}
                 className={cn(
-                  "overflow-hidden p-1 transition-all",
-                  selectedElementId === s.id ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40"
+                  "overflow-hidden p-1 transition-all select-none",
+                  selectedElementId === s.id ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
+                  draggingId === s.id && "transition-none ring-4 ring-primary bg-white opacity-80"
                 )}
                 style={{ 
                   width: `${s.width}mm`, 
@@ -377,9 +400,11 @@ const DynamicA4Renderer = ({
        {layout.sections.find(s => s.id === 'footer')?.visible && (
          <div 
            className={cn(
-            "mt-auto z-10 transition-all",
-            selectedElementId === 'footer' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40"
+            "mt-auto z-10 transition-all select-none",
+            selectedElementId === 'footer' ? "ring-2 ring-primary bg-primary/5" : "hover:ring-1 hover:ring-primary/40",
+            draggingId === 'footer' && "transition-none ring-4 ring-primary bg-white opacity-80"
            )}
+           onPointerDown={(e) => onDragStart(s.id, e)}
            onClick={(e) => { e.stopPropagation(); onElementClick('footer'); }}
          >
            {renderSection('footer')}
@@ -421,6 +446,10 @@ export function DocumentTemplateManager({
   const [isPickAndPlaceActive, setIsPickAndPlaceActive] = useState(false);
   const [placementSectionId, setPlacementSectionId] = useState<string | null>(null);
   const [ghostElement, setGhostElement] = useState<{ x: number, y: number, label: string } | null>(null);
+
+  // Dragging State
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number, y: number } | null>(null);
 
   const collectionName = useMemo(() => {
     if (selectedDocType === 'order' || selectedDocType === 'timeline') return 'orders';
@@ -494,8 +523,9 @@ export function DocumentTemplateManager({
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
     
-    // Scale factor based on A4 standard width (210mm) and actual bounding box width (zoom included)
-    const mmPerPixel = 210 / rect.width;
+    // Scale factor based on orientation and active zoom
+    const pageWidthMM = activeLayout?.orientation === 'landscape' ? 297 : 210;
+    const mmPerPixel = pageWidthMM / rect.width;
     
     const x = Math.round((clientX - rect.left) * mmPerPixel);
     const y = Math.round((clientY - rect.top) * mmPerPixel);
@@ -503,15 +533,55 @@ export function DocumentTemplateManager({
     return { x, y };
   };
 
+  // Dragging Protocols
+  const handleDragStart = (id: string, e: React.PointerEvent) => {
+    if (!isPickAndPlaceActive) return;
+    e.stopPropagation();
+    
+    const section = activeLayout?.sections.find(s => s.id === id);
+    if (!section || section.locked) return;
+
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    
+    const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
+    setDraggingId(id);
+    setDragOffset({ x: x - section.x, y: y - section.y });
+    setSelectedElementId(id);
+  };
+
+  const handleDragMove = (e: React.PointerEvent) => {
+    if (!draggingId || !dragOffset || !activeLayout) return;
+    
+    const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
+    const newX = x - dragOffset.x;
+    const newY = y - dragOffset.y;
+
+    // Boundary constraints
+    const pageWidthMM = activeLayout.orientation === 'landscape' ? 297 : 210;
+    const pageHeightMM = activeLayout.orientation === 'landscape' ? 210 : 297;
+    
+    const constrainedX = Math.max(0, Math.min(newX, pageWidthMM - 20));
+    const constrainedY = Math.max(0, Math.min(newY, pageHeightMM - 10));
+
+    handleUpdateSection({ x: constrainedX, y: constrainedY }, draggingId);
+  };
+
+  const handleDragEnd = (e: React.PointerEvent) => {
+    if (!draggingId) return;
+    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    setDraggingId(null);
+    setDragOffset(null);
+  };
+
   const handleCanvasMouseMove = (e: React.MouseEvent) => {
-    if (!isPickAndPlaceActive || !placementSectionId) return;
+    if (!isPickAndPlaceActive || !placementSectionId || draggingId) return;
     const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
     const section = SECTION_LIBRARY.find(s => s.id === placementSectionId);
     setGhostElement({ x, y, label: section?.label || 'Target Node' });
   };
 
   const handleCanvasClick = (e: React.MouseEvent) => {
-    if (!isPickAndPlaceActive || !placementSectionId) return;
+    if (!isPickAndPlaceActive || !placementSectionId || draggingId) return;
     const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
     
     handleUpdateSection({ x, y, visible: true }, placementSectionId);
@@ -524,16 +594,19 @@ export function DocumentTemplateManager({
   // Keyboard Shortcuts node
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isPickAndPlaceActive) {
-        setIsPickAndPlaceActive(false);
-        setPlacementSectionId(null);
-        setGhostElement(null);
-        toast({ title: "Placement Cancelled" });
+      if (e.key === 'Escape') {
+        if (isPickAndPlaceActive || placementSectionId) {
+          setIsPickAndPlaceActive(false);
+          setPlacementSectionId(null);
+          setGhostElement(null);
+          setDraggingId(null);
+          toast({ title: "Operation Aborted" });
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPickAndPlaceActive, toast]);
+  }, [isPickAndPlaceActive, placementSectionId, toast]);
 
   const selectedElement = useMemo(() => 
     activeLayout?.sections.find(s => s.id === selectedElementId),
@@ -579,8 +652,8 @@ export function DocumentTemplateManager({
            <div className="flex items-center gap-6">
               <Select value={selectedDocType} onValueChange={setSelectedDocType}>
                 <SelectTrigger className="w-48 h-9 text-[10px] font-black uppercase rounded-lg border-slate-200"><SelectValue /></SelectTrigger>
-                <SelectContent className="rounded-xl">
-                  {DOCUMENT_TYPES.map(t => <SelectItem key={t.toLowerCase().replace(' ', '_')} value={t.toLowerCase().replace(' ', '_')} className="text-[10px] font-bold uppercase">{t}</SelectItem>)}
+                <SelectContent className="rounded-xl shadow-2xl">
+                  {DOCUMENT_TYPES.map(t => <SelectItem key={t.toLowerCase().replace(' ', '_')} value={t.toLowerCase().replace(' ', '_')} className="text-[10px] font-bold uppercase py-2">{t}</SelectItem>)}
                 </SelectContent>
               </Select>
               
@@ -605,7 +678,8 @@ export function DocumentTemplateManager({
                   setIsPickAndPlaceActive(!isPickAndPlaceActive);
                   setPlacementSectionId(null);
                   setGhostElement(null);
-                  if (!isPickAndPlaceActive) toast({ title: "Pick & Place Enabled", description: "Select a section, then click on canvas." });
+                  setDraggingId(null);
+                  if (!isPickAndPlaceActive) toast({ title: "Pick & Place Enabled", description: "Select a section, then click or drag on canvas." });
                 }}
               >
                 <MousePointer2 className={cn("h-4 w-4", isPickAndPlaceActive && "animate-pulse")} /> PICK & PLACE
@@ -617,7 +691,7 @@ export function DocumentTemplateManager({
                 <SelectTrigger className="w-64 h-9 text-[10px] font-black uppercase rounded-lg bg-primary/5 border-primary/20 text-primary">
                   <div className="flex items-center gap-2"><Zap className="h-3 w-3" /><SelectValue placeholder="Live Data Sync" /></div>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl">
+                <SelectContent className="rounded-xl shadow-2xl">
                   {previewRecords?.map(r => <SelectItem key={r.id} value={r.id} className="text-[10px] font-bold uppercase py-2">#{r.number || r.id} - {r.customerName || r.customer}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -644,6 +718,10 @@ export function DocumentTemplateManager({
                   onElementClick={(id) => setSelectedElementId(id)}
                   isPickAndPlaceActive={isPickAndPlaceActive}
                   ghostElement={ghostElement}
+                  onDragStart={handleDragStart}
+                  onDragMove={handleDragMove}
+                  onDragEnd={handleDragEnd}
+                  draggingId={draggingId}
                 />
               </div>
             )}

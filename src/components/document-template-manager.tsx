@@ -32,6 +32,7 @@ import {
   Redo,
   TableProperties,
   ShieldCheck,
+  ShieldAlert,
   Send,
   FileCheck,
   FileBadge,
@@ -813,4 +814,3 @@ export function DocumentTemplateManager({
     </div>
   );
 }
-

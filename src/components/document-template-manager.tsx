@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -140,12 +140,12 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{layout.documentType?.replace('_', ' ')}</h2>;
-      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0]}</p>;
-      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date}</p>;
-      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || '---'}</p>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0] || record.id}</p>;
+      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date || record.startDate}</p>;
+      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || record.endDate || '---'}</p>;
       case 'billTo': return (
         <div className="space-y-1 text-slate-700 uppercase">
-           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName}</p>
+           <p className="text-[11px] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
            <p className="text-[9px] font-medium leading-relaxed">{record.address}</p>
            <p className="text-[9px] font-black text-slate-900 mt-2">GST: {record.gstNumber || '---'}</p>
         </div>
@@ -177,9 +177,9 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       );
       case 'billingDetails': return (
         <div className="space-y-2 text-right">
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString()}</span></div>
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString()}</span></div>
-           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString()}</span></div>
+           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {record.subTotal?.toLocaleString() || '0.00'}</span></div>
+           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {record.taxTotal?.toLocaleString() || '0.00'}</span></div>
+           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {record.amount?.toLocaleString() || '0.00'}</span></div>
            <div className="pt-2"><p className="text-[8px] font-black uppercase text-slate-300">In Words: {numberToWords(record.amount || 0)}</p></div>
         </div>
       );
@@ -272,15 +272,36 @@ export function DocumentTemplateManager({
     }
   }, [activeModule]);
 
-  const quoteQuery = useMemoFirebase(() => {
+  // ES-16: Dynamic Preview Matrix Resolver
+  const previewQuery = useMemoFirebase(() => {
     if (!db) return null;
-    return query(collection(db, 'billing'), where('type', '==', 'quotation'), orderBy('date', 'desc'));
-  }, [db]);
-  const { data: allQuotes } = useCollection<BillingRecord>(quoteQuery);
+    // Route to correct collection based on document type node
+    if (selectedDocType === 'order' || selectedDocType === 'timeline') {
+      return query(collection(db, 'orders'), orderBy('endDate', 'desc'));
+    }
+    // All other financial types resolve from the billing matrix
+    return query(collection(db, 'billing'), where('type', '==', selectedDocType), orderBy('date', 'desc'));
+  }, [db, selectedDocType]);
+
+  const { data: previewRecords } = useCollection<any>(previewQuery);
 
   const activeQuoteData = useMemo(() => {
-    return allQuotes?.find(q => q.id === selectedQuoteId) || null;
-  }, [allQuotes, selectedQuoteId]);
+    if (!previewRecords || !selectedQuoteId) return null;
+    return previewRecords.find(r => r.id === selectedQuoteId) || null;
+  }, [previewRecords, selectedQuoteId]);
+
+  // ES-16: Automated Preview Record Allocation
+  useEffect(() => {
+    if (previewRecords && previewRecords.length > 0) {
+      // Pick the first available node if current selection is invalid for this source
+      const isStillValid = previewRecords.some(r => r.id === selectedQuoteId);
+      if (!isStillValid) {
+        setSelectedQuoteId(previewRecords[0].id);
+      }
+    } else {
+      setSelectedQuoteId(null);
+    }
+  }, [previewRecords, selectedDocType]);
 
   const docLayouts = useMemo(() => {
     return uiSettings.allLayouts?.filter(l => l.documentType === selectedDocType) || [];
@@ -418,7 +439,7 @@ export function DocumentTemplateManager({
 
   const handleTestPDF = async () => {
     if (!selectedQuoteId) {
-      toast({ variant: "destructive", title: "Identity Node Missing", description: "Please identify a quotation for live preview." });
+      toast({ variant: "destructive", title: "Identity Node Missing", description: "Please identify a record for live preview." });
       return;
     }
     setIsGeneratingTest(true);
@@ -442,95 +463,6 @@ export function DocumentTemplateManager({
         setIsGeneratingTest(false);
       }
     }, 500);
-  };
-
-  const getSectionPreviewContent = (id: string) => {
-    if (!activeQuoteData) return <div className="p-4 border-2 border-dashed opacity-20 flex items-center justify-center h-full text-[8px] uppercase tracking-tighter">Awaiting_Data_Sync</div>;
-    const q = activeQuoteData;
-    switch (id) {
-      case 'logo': return <div className="w-full h-full flex items-center justify-center p-2"><img src={q.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" /></div>;
-      case 'companyInfo': return (
-        <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700">
-           <p className="text-[1.2em] font-black text-[#001F3D]">{q.companyName || uiSettings.erpCompanyName}</p>
-           <p className="text-[0.8em] text-primary">{q.companyTagline || uiSettings.erpTagline}</p>
-           <p className="text-[0.7em] text-slate-500 mt-1">{q.companyAddress || uiSettings.erpAddress}</p>
-           <p className="text-[0.7em] text-slate-900 mt-1">GSTIN: {q.companyGst || uiSettings.erpGstNumber}</p>
-        </div>
-      );
-      case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{selectedDocType.replace('_', ' ')}</h2>;
-      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{q.number?.split(' (PRO')[0]}</p>;
-      case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {q.date}</p>;
-      case 'billTo': return (
-        <div className="space-y-1 text-slate-700 uppercase">
-           <p className="text-[11px] font-black text-[#001F3D]">{q.customerName}</p>
-           <p className="text-[9px] font-medium leading-relaxed">{q.address}</p>
-           <p className="text-[9px] font-black text-slate-900 mt-2">GST: {q.gstNumber || '---'}</p>
-        </div>
-      );
-      case 'shipTo': return (
-        <div className="space-y-1 text-slate-700 uppercase">
-           <p className="text-[9px] font-medium leading-relaxed">{q.shipTo || q.address}</p>
-        </div>
-      );
-      case 'productMatrix': return (
-        <div className="w-full border-2 border-[#001F3D]">
-           <div className="bg-[#001F3D] text-white flex text-[8px] font-black p-1">
-              <span className="w-10 text-center">SR.</span>
-              <span className="flex-1">IDENTITY_PROTOCOL</span>
-              <span className="w-20 text-center">HSN</span>
-              <span className="w-12 text-center">QTY</span>
-              <span className="w-24 text-right pr-2">RATE</span>
-           </div>
-           {(q.items || []).map((item, idx) => (
-             <div key={idx} className="flex border-t border-slate-100 p-2 text-[9px] font-bold">
-                <span className="w-10 text-center text-slate-300">{idx+1}</span>
-                <span className="flex-1 text-[#001F3D] truncate">{item.description}</span>
-                <span className="w-20 text-center font-code">{item.hsn}</span>
-                <span className="w-12 text-center">{item.qty}</span>
-                <span className="w-24 text-right pr-2">₹ {item.price?.toLocaleString()}</span>
-             </div>
-           ))}
-        </div>
-      );
-      case 'billingDetails': return (
-        <div className="space-y-2 text-right">
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>SUB TOTAL</span><span>₹ {q.subTotal?.toLocaleString()}</span></div>
-           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400"><span>GST MATRIX</span><span>₹ {q.taxTotal?.toLocaleString()}</span></div>
-           <div className="border-t-2 border-[#001F3D] pt-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D]"><span>TOTAL</span><span>₹ {q.amount?.toLocaleString()}</span></div>
-        </div>
-      );
-      case 'commercialTerms': return (
-        <div className="space-y-1">
-           <h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-primary pl-2 mb-1">TERMS & CONDITIONS</h4>
-           <div className="text-[8px] text-slate-500 whitespace-pre-wrap leading-relaxed">{q.terms || 'Standard industrial terms apply.'}</div>
-        </div>
-      );
-      case 'bankDetails': return (
-        <div className="space-y-1">
-           <h4 className="text-[9px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK DETAILS</h4>
-           <div className="text-[8px] text-slate-500 font-bold uppercase">
-              <p>{q.erpBankName || uiSettings.erpBankName}</p>
-              <p>A/C: {q.erpBankAccountNumber || uiSettings.erpBankAccountNumber}</p>
-              <p>IFSC: {q.erpBankIFSC || uiSettings.erpBankIFSC}</p>
-           </div>
-        </div>
-      );
-      case 'signature': return (
-        <div className="flex flex-col items-center gap-2">
-           {q.signatorySignature || uiSettings.signatorySignature ? <img src={q.signatorySignature || uiSettings.signatorySignature} className="max-h-12 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
-           <div className="text-center"><p className="text-[9px] font-black uppercase">{q.signatoryName || uiSettings.signatoryName}</p><p className="text-[7px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
-        </div>
-      );
-      case 'watermark': return (
-        <div 
-          className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
-          style={{ opacity: localLayout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}
-        >
-          <img src={q.companyLogo || uiSettings.brandLogo} className="w-[100mm]" />
-        </div>
-      );
-      default: return <div className="flex items-center justify-center h-full text-[8px] font-bold uppercase opacity-30 tracking-widest">{id}_NODE</div>;
-    }
   };
 
   const handleRequestActivation = () => {
@@ -591,9 +523,9 @@ export function DocumentTemplateManager({
   };
 
   return (
-    <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
+    <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative" onClick={() => setActiveElementId(null)}>
       {/* SIDEBAR: Optimized for ES-09 15% Additional Width Increase */}
-      <aside className="w-full md:w-[280px] bg-white border-r border-slate-200 flex flex-col shrink-0 no-print">
+      <aside className="w-full md:w-[280px] bg-white border-r border-slate-200 flex flex-col shrink-0 no-print" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-slate-50 space-y-6">
            <div className="space-y-2">
               <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Document Node</Label>
@@ -612,9 +544,14 @@ export function DocumentTemplateManager({
                   <SelectValue placeholder="Identify Preview Record..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl shadow-2xl border-slate-100">
-                  {allQuotes?.map(q => (
-                    <SelectItem key={q.id} value={q.id} className="text-[10px] font-bold uppercase py-2">#{q.number} - {q.customerName}</SelectItem>
+                  {previewRecords?.map(r => (
+                    <SelectItem key={r.id} value={r.id} className="text-[10px] font-bold uppercase py-2">
+                      #{r.number || r.id} - {r.customerName || r.customer}
+                    </SelectItem>
                   ))}
+                  {(!previewRecords || previewRecords.length === 0) && (
+                    <div className="p-4 text-center text-[10px] font-bold uppercase text-slate-400 italic">No Records Discovered</div>
+                  )}
                 </SelectContent>
               </Select>
            </div>
@@ -739,8 +676,8 @@ export function DocumentTemplateManager({
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50" onClick={() => setActiveElementId(null)}>
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20 no-print">
+      <main className="flex-1 flex flex-col relative overflow-hidden bg-slate-200/50">
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20 no-print" onClick={(e) => e.stopPropagation()}>
           <div className="flex bg-slate-100 p-1 rounded-xl border">
              <button onClick={(e) => { e.stopPropagation(); setZoom(Math.max(0.2, zoom - 0.1)); }} className="h-8 w-8 flex items-center justify-center hover:bg-white rounded-lg"><ZoomOut className="h-4 w-4" /></button>
              <div className="w-16 flex items-center justify-center text-[10px] font-black font-code text-slate-500">{Math.round(zoom * 100)}%</div>
@@ -793,7 +730,11 @@ export function DocumentTemplateManager({
                      <Badge className={cn("rounded-none text-[7px] font-black uppercase tracking-tighter h-3.5 px-1", activeElementId === section.id ? "bg-primary" : "bg-slate-900")}>{section.label}</Badge>
                   </div>
                   <div className="w-full h-full relative z-10 pointer-events-none">
-                     {getSectionPreviewContent(section.id)}
+                     {activeQuoteData ? (
+                       <DynamicA4Renderer record={activeQuoteData} layout={localLayout} uiSettings={uiSettings} />
+                     ) : (
+                       <div className="flex items-center justify-center h-full text-[8px] font-bold uppercase opacity-30 tracking-widest">{section.id}_NODE</div>
+                     )}
                   </div>
                </div>
              ))}

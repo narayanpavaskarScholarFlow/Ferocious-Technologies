@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -51,9 +51,11 @@ import {
   Columns,
   Truck,
   FileBarChart,
-  PlusCircle
+  PlusCircle,
+  Zap,
+  CheckCircle2
 } from 'lucide-react';
-import { SystemUser, ExperienceStudioConfig, PrintLayout, UISettings } from '@/lib/types';
+import { SystemUser, ExperienceStudioConfig, PrintLayout, UISettings, AuditLog } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -122,6 +124,18 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
 
   const isSystemOwner = currentUser?.role === 'Master Admin' || currentUser?.id === 'admin-master-node';
 
+  const addAuditEntry = useCallback((action: string, details: string) => {
+    const entryId = `AUDIT-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const entry: AuditLog = {
+      id: entryId,
+      timestamp: new Date().toISOString(),
+      user: currentUser?.name || 'System',
+      action,
+      details
+    };
+    setDocumentNonBlocking(doc(db, 'audit_logs', entryId), entry, { merge: true });
+  }, [db, currentUser]);
+
   const handleSaveLayout = (layout: PrintLayout) => {
     if (!isSystemOwner || !masterAdmin) return;
     const currentLayouts = localUI.allLayouts || [];
@@ -153,6 +167,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
       publishedDate: new Date().toISOString()
     };
     handleSaveLayout(published);
+    addAuditEntry('TEMPLATE_PUBLISH', `Approved layout v${published.version} for ${published.documentType}`);
     toast({ title: "Architecture Published", description: "Design protocol approved for A4 matrix production." });
   };
 
@@ -160,6 +175,8 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     if (!isSystemOwner || !masterAdmin) return;
     
     const currentLayouts = localUI.allLayouts || [];
+    const prevActive = currentLayouts.find(l => l.documentType === layout.documentType && l.status === 'Active');
+
     const updated = currentLayouts.map(l => {
       // Logic Isolation: Only affect the same document type
       if (l.documentType === layout.documentType) {
@@ -183,6 +200,7 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
       uiSettings: { ...localUI, allLayouts: updated }
     }, { merge: true });
     
+    addAuditEntry('TEMPLATE_ACTIVATE', `Transferred primary node for ${layout.documentType} from v${prevActive?.version || 'LEGACY'} to v${layout.version}`);
     setActivationLayout(null);
     toast({ title: "Activation Protocol Executed", description: "Identity node assigned as primary." });
   };
@@ -526,9 +544,16 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
                                   </TableCell>
                                   <TableCell className="text-center"><Badge className={cn("text-[8px] font-black uppercase px-4 py-1 rounded-full", log.status === 'Active' ? "bg-emerald-50 text-emerald-700" : log.status === 'Published' ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-400")}>{log.status || 'Archived'}</Badge></TableCell>
                                   <TableCell className="text-right px-10">
-                                    <Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2" onClick={() => handleSaveLayout({ ...log, isDraft: true, id: `layout-${log.documentType}-${Date.now()}` })}>
-                                      Restore Draft <RotateCcw className="h-3 w-3" />
-                                    </Button>
+                                    <div className="flex justify-end gap-3">
+                                       <Button variant="ghost" size="sm" className="text-primary font-bold uppercase text-[9px] gap-2" onClick={() => handleSaveLayout({ ...log, isDraft: true, id: `layout-${log.documentType}-${Date.now()}` })}>
+                                         Restore Draft <RotateCcw className="h-3 w-3" />
+                                       </Button>
+                                       {log.status !== 'Active' && log.status !== 'Archived' && (
+                                         <Button size="sm" className="bg-[#001F3D] text-white font-bold uppercase text-[9px] gap-2 px-6 rounded-lg shadow-lg" onClick={() => setActivationLayout(log)}>
+                                            <Zap className="h-3 w-3" /> Activate
+                                         </Button>
+                                       )}
+                                    </div>
                                   </TableCell>
                                 </TableRow>
                              ))}
@@ -595,3 +620,4 @@ export function ExperienceStudio({ currentUser }: { currentUser: SystemUser | nu
     </div>
   );
 }
+

@@ -372,6 +372,14 @@ export function DocumentTemplateManager({
     }
   };
 
+  const handleRequestActivation = () => {
+    if (!localLayout.isPublished) {
+       toast({ variant: "destructive", title: "Activation Protocol Refused", description: "Template must be Published before it can be assigned to live production nodes." });
+       return;
+    }
+    onActivateLayout?.(localLayout);
+  };
+
   return (
     <div className="flex h-full bg-slate-50 border border-slate-200 rounded-[2.5rem] overflow-hidden font-body shadow-inner relative">
       <aside className="w-[400px] bg-white border-r border-slate-200 flex flex-col shrink-0">
@@ -411,10 +419,10 @@ export function DocumentTemplateManager({
                     <h3 className="text-xs font-black uppercase text-slate-900">{activeElement.label}</h3>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="icon" className={cn("h-8 w-8 rounded-lg", activeElement.locked ? "text-red-500 bg-red-50" : "text-slate-300")} onClick={() => handleUpdateElementFinal(activeElement.id, { locked: !activeElement.locked })}>
+                    <button className={cn("p-2 rounded-lg transition-all", activeElement.locked ? "text-red-500 bg-red-50" : "text-slate-300")} onClick={() => handleUpdateElementFinal(activeElement.id, { locked: !activeElement.locked })}>
                       {activeElement.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={() => setActiveElementId(null)} className="h-8 w-8 text-slate-300"><X className="h-4 w-4" /></Button>
+                    </button>
+                    <button onClick={() => setActiveElementId(null)} className="p-2 text-slate-300 hover:text-slate-900"><X className="h-4 w-4" /></button>
                   </div>
                 </header>
                 <div className="space-y-6">
@@ -433,8 +441,11 @@ export function DocumentTemplateManager({
               </div>
             ) : (
               <div className="space-y-10">
-                <Card className="p-6 bg-slate-50 border-none rounded-3xl space-y-4">
-                  <div className="flex justify-between items-center"><span className="text-[9px] font-bold text-slate-400 uppercase">Current State</span><Badge className={cn("rounded-none text-[8px] font-black uppercase px-3 py-1", localLayout.status === 'Active' ? 'bg-emerald-500' : 'bg-amber-500')}>{localLayout.status || 'Draft'}</Badge></div>
+                <Card className="p-6 bg-slate-50 border-none rounded-3xl space-y-4 shadow-inner">
+                  <div className="flex justify-between items-center"><span className="text-[9px] font-bold text-slate-400 uppercase">Status Node</span><Badge className={cn("rounded-none text-[8px] font-black uppercase px-3 py-1", localLayout.status === 'Active' ? 'bg-emerald-500' : 'bg-amber-500')}>{localLayout.status || 'Draft'}</Badge></div>
+                  <Button disabled={localLayout.status === 'Active'} className="w-full h-11 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg" onClick={handleRequestActivation}>
+                    {localLayout.status === 'Active' ? <CheckCircle2 className="mr-2 h-4 w-4" /> : <Zap className="mr-2 h-4 w-4" />} {localLayout.status === 'Active' ? 'ACTIVE_PROTOCOL' : 'ACTIVATE_LAYOUT'}
+                  </Button>
                 </Card>
                 <div className="space-y-4">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Section Matrix</p>

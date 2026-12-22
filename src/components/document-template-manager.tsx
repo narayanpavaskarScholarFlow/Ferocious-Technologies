@@ -106,6 +106,7 @@ const SECTION_LIBRARY = [
   { id: 'title', label: 'Document Title' },
   { id: 'docNumber', label: 'Doc Number' },
   { id: 'docDate', label: 'Doc Date' },
+  { id: 'validityDate', label: 'Validity Date' }, // ES-23: Positioned after Doc Date
   { id: 'billTo', label: 'Bill To' },
   { id: 'shipTo', label: 'Ship To' },
   { id: 'productMatrix', label: 'Product Matrix' },
@@ -181,6 +182,7 @@ const DynamicA4Renderer = ({
       case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D] pointer-events-none">{record.type?.replace('_', ' ')}</h2>;
       case 'docNumber': return <p className="font-code font-bold text-[#001F3D] pointer-events-none">#{record.number || record.id}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter pointer-events-none">DATE: {record.date || record.startDate}</p>;
+      case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter pointer-events-none">VALID UNTIL: {record.dueDate || record.endDate || '---'}</p>; // ES-23: Data Binding
       case 'billTo': return (
         <div className="space-y-1 text-slate-700 uppercase pointer-events-none">
            <p className="text-[11px] font-black text-[#001F3D]">{record.customerName || record.customer}</p>
@@ -273,7 +275,7 @@ const DynamicA4Renderer = ({
       case 'signature': return (
         <div className="flex flex-col items-center gap-2 pointer-events-none">
            {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-16 object-contain" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
-           <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">Authorized Signatory</p></div>
+           <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter">Authorized Signatory</p></div>
         </div>
       );
       case 'watermark': return (
@@ -472,7 +474,29 @@ export function DocumentTemplateManager({
   useEffect(() => {
     const existing = uiSettings.allLayouts?.find(l => l.documentType === selectedDocType && l.isDraft);
     if (existing) {
-      setActiveLayout(existing);
+      // ES-23 Reconciliation Logic: Ensure newly added library sections are incorporated into the active draft.
+      const existingIds = new Set(existing.sections.map(s => s.id));
+      const missingSections = SECTION_LIBRARY
+        .filter(lib => !existingIds.has(lib.id))
+        .map((lib, idx) => ({
+          id: lib.id,
+          label: lib.label,
+          x: 10, y: 10 + (idx * 20),
+          width: lib.id === 'productMatrix' ? 190 : 80,
+          height: lib.id === 'productMatrix' ? 100 : 20,
+          fontSize: 10,
+          fontWeight: 'normal',
+          textAlign: 'left' as const,
+          visible: false, // Default new sections to hidden in existing templates
+          locked: false,
+          opacity: lib.id === 'watermark' ? 0.05 : 0
+        }));
+
+      if (missingSections.length > 0) {
+        setActiveLayout({ ...existing, sections: [...existing.sections, ...missingSections] });
+      } else {
+        setActiveLayout(existing);
+      }
     } else {
       setActiveLayout({
         id: `draft-${selectedDocType}-${Date.now()}`,
@@ -487,7 +511,7 @@ export function DocumentTemplateManager({
           height: s.id === 'productMatrix' ? 100 : 20,
           fontSize: 10,
           fontWeight: 'normal',
-          textAlign: 'left',
+          textAlign: 'left' as const,
           visible: ['logo', 'companyInfo', 'title', 'docNumber', 'docDate', 'billTo', 'productMatrix', 'billingDetails', 'commercialTerms', 'bankDetails', 'signature', 'footer'].includes(s.id),
           locked: false,
           opacity: s.id === 'watermark' ? 0.05 : 0
@@ -596,28 +620,31 @@ export function DocumentTemplateManager({
         </div>
         <ScrollArea className="flex-1 p-4">
            <div className="space-y-2">
-             {activeLayout?.sections.map(s => (
-               <button 
-                key={s.id}
-                onClick={() => {
-                  if (isPickAndPlaceActive) {
-                    setPlacementSectionId(s.id);
-                    toast({ title: "Identify Placement Node", description: `Click on A4 canvas to position ${s.label}.` });
-                  } else {
-                    setSelectedElementId(s.id);
-                    if (!s.visible) handleUpdateSection({ visible: true }, s.id);
-                  }
-                }}
-                className={cn(
-                  "w-full flex items-center justify-between p-3 rounded-xl transition-all group",
-                  selectedElementId === s.id ? "bg-white shadow-md ring-1 ring-slate-200" : "hover:bg-white/50",
-                  placementSectionId === s.id && "ring-2 ring-primary bg-primary/10 animate-pulse"
-                )}
-               >
-                 <span className={cn("text-[9px] font-bold uppercase truncate", s.visible ? "text-slate-900" : "text-slate-300")}>{s.label}</span>
-                 {s.visible ? <CheckCircle2 className="h-3 w-3 text-emerald-500" /> : <Plus className="h-3 w-3 text-slate-300" />}
-               </button>
-             ))}
+             {SECTION_LIBRARY.map(lib => {
+               const s = activeLayout?.sections.find(sec => sec.id === lib.id);
+               return (
+                 <button 
+                  key={lib.id}
+                  onClick={() => {
+                    if (isPickAndPlaceActive) {
+                      setPlacementSectionId(lib.id);
+                      toast({ title: "Identify Placement Node", description: `Click on A4 canvas to position ${lib.label}.` });
+                    } else {
+                      setSelectedElementId(lib.id);
+                      if (s && !s.visible) handleUpdateSection({ visible: true }, lib.id);
+                    }
+                  }}
+                  className={cn(
+                    "w-full flex items-center justify-between p-3 rounded-xl transition-all group",
+                    selectedElementId === lib.id ? "bg-white shadow-md ring-1 ring-slate-200" : "hover:bg-white/50",
+                    placementSectionId === lib.id && "ring-2 ring-primary bg-primary/10 animate-pulse"
+                  )}
+                 >
+                   <span className={cn("text-[9px] font-bold uppercase truncate", s?.visible ? "text-slate-900" : "text-slate-300")}>{lib.label}</span>
+                   {s?.visible ? <CheckCircle2 className="h-3 w-3 text-emerald-500" /> : <Plus className="h-3 w-3 text-slate-300" />}
+                 </button>
+               );
+             })}
            </div>
         </ScrollArea>
       </aside>
@@ -761,3 +788,4 @@ export function DocumentTemplateManager({
     </div>
   );
 }
+

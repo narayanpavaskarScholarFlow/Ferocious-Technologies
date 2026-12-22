@@ -1,5 +1,5 @@
 
-"use client";
+'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
@@ -154,11 +154,8 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    <td className="text-center py-4 border-r border-slate-100 align-top text-slate-300">{idx+1}</td>
                    <td className="p-2 border-r border-slate-100">
                       <div className="flex flex-col gap-2 items-start">
-                        {/* 1. PART NAME */}
                         <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
-                        {/* 2. PART DESCRIPTION */}
                         {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
-                        {/* 3. PART IMAGE */}
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                             <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
@@ -184,19 +181,17 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
           </div>
           
-          {isRevised && record.discountTotal && record.discountTotal > 0 ? (
+          {isRevised && record.discountTotal && record.discountTotal > 0 && (
             <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
               <span>DISCOUNT</span>
               <span>- ₹ {record.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
             </div>
-          ) : null}
-
-          {record.taxableValue !== undefined && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-              <span>TAXABLE VALUE</span>
-              <span className="text-slate-700">₹ {record.taxableValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-            </div>
           )}
+
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+            <span>TAXABLE VALUE</span>
+            <span className="text-slate-700">₹ {record.taxableValue?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+          </div>
 
           {record.cgst !== undefined && record.cgst > 0 && (
             <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
@@ -275,7 +270,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
           className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
           style={{ opacity: layout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}
         >
-          <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm] object-contain" alt="Watermark" />
+          <img src={record.companyLogo || uiSettings.brandLogo} className="w-[100mm] object-contain grayscale opacity-10" alt="Watermark" />
         </div>
       );
       case 'footer': return <div className="w-full text-center py-4 border-t border-slate-100"><p className="text-[7px] font-bold text-slate-300 uppercase tracking-[0.5em]">{record.companyName || uiSettings.erpCompanyName} • Institutional Fidelity v2.4</p></div>;
@@ -472,7 +467,7 @@ const FullPageEditor = ({
 
   const handleAddItem = () => {
     if (readOnly) return;
-    const newItem: BillingLineItem = { id: Math.random().toString(36).substr(2, 9), description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 };
+    const newItem: BillingLineItem = { id: Math.random().toString(36).substr(2, 9), description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 };
     setFormData(prev => ({...prev, items: [...(prev.items || []), newItem]}));
   };
 
@@ -770,7 +765,7 @@ const FullPageEditor = ({
                      </tr>
                   </thead>
                   <tbody>
-                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" /></div>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
+                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
                   </tbody>
                </table>
             </div>
@@ -993,13 +988,13 @@ export function BillingManagement({
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                          <DropdownMenuItem onClick={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleRegistryExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleRegistryPrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onNavigateToWorkOrder?.(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer" disabled={r.type !== 'quotation'}><Plus className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleRegistryExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleRegistryPrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => onNavigateToWorkOrder?.(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer" disabled={r.type !== 'quotation'}><Plus className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -1012,7 +1007,6 @@ export function BillingManagement({
       )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
       <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); } }}><DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none"><DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>{deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}<div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription></div></DialogHeader><div className="p-10 space-y-8">{deleteStep === 1 && recordToDelete && (<div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500"><div className="p-8 bg-slate-50 border-slate-100 rounded-none space-y-4 shadow-inner"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Target Document</span><p className="text-sm font-black text-[#001F3D] uppercase">{recordToDelete.number}</p></div><div className="grid grid-cols-2 gap-4"><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Identity Account</span><p className="text-xs font-bold text-slate-600 uppercase truncate">{recordToDelete.customerName}</p></div><div><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Revision</span><p className="text-xs font-bold text-slate-600 uppercase">R{recordToDelete.revisionNumber || '00'}</p></div></div></div><div className="space-y-4"><Label className="text-[10px] font-black uppercase text-slate-500 ml-1">ENTER YOUR LOGIN PASSWORD</Label><div className="relative"><Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold tracking-[0.5em]" placeholder="••••••••" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} /><button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-[#001F3D]">{showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div><div className="flex gap-4"><Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button><Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>{isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY PASSWORD'}</Button></div></div>)}{deleteStep === 3 && recordToDelete && (<div className="space-y-8 text-center animate-in zoom-in-95 duration-500"><p className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-snug">Confirm permanent destruction of <br/> {recordToDelete.number}?</p><div className="flex gap-4"><Button variant="ghost" className="flex-1 h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsDeleteModalOpen(false)}>Cancel Deletion</Button><Button className="flex-1 bg-red-600 text-white h-14 font-black uppercase text-[10px] shadow-2xl shadow-red-600/30" onClick={handleFinalDelete}>CONFIRM DELETE</Button></div></div>)}</div></DialogContent></Dialog>
-
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[1000] print:block print:relative print:z-auto">
         {activeDesignerTemplate ? (
           <DynamicA4Renderer record={formData} layout={activeDesignerTemplate} uiSettings={uiSettings} />
@@ -1034,7 +1028,7 @@ export function BillingManagement({
                      </tr>
                   </thead>
                   <tbody>
-                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" /></div>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
+                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
                   </tbody>
                </table>
             </div>
@@ -1043,7 +1037,7 @@ export function BillingManagement({
       </div>
     </div>
   );
-};
+}
 
 const DOCUMENT_NUMBERING_TYPES = [
   { id: 'quotation', label: 'Quotation', prefix: 'QT' },

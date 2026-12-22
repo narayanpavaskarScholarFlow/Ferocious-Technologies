@@ -54,7 +54,8 @@ import {
   Minus,
   Columns,
   MousePointer2,
-  Crosshair
+  Crosshair,
+  CircleDot
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
@@ -116,21 +117,6 @@ const SECTION_LIBRARY = [
   { id: 'footer', label: 'Footer' },
 ];
 
-function numberToWords(num: number): string {
-  if (num === 0) return "ZERO RUPEES ONLY";
-  const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
-  const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
-  function convert(n: number): string {
-    if (n < 20) return single[n];
-    if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
-    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
-    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
-    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
-    return convert(Math.floor(num)) + " RUPEES ONLY";
-  }
-  return (convert(Math.floor(num)) + " RUPEES ONLY").trim().replace(/\s+/g, ' ');
-}
-
 // --- DYNAMIC RENDERER ---
 
 const DynamicA4Renderer = ({ 
@@ -188,7 +174,7 @@ const DynamicA4Renderer = ({
         <div className="space-y-0.5 leading-tight uppercase font-bold text-slate-700 pointer-events-none">
            <p className="text-[1.2em] font-black text-[#001F3D]">{record.companyName || uiSettings.erpCompanyName}</p>
            <p className="text-[0.7em] text-primary">{record.companyTagline || uiSettings.erpTagline}</p>
-           <p className="text-[0.65em] text-slate-50 mt-1 whitespace-pre-wrap">{record.companyAddress || uiSettings.erpAddress}</p>
+           <p className="text-[0.65em] text-slate-500 mt-1 whitespace-pre-wrap">{record.companyAddress || uiSettings.erpAddress}</p>
            <p className="text-[0.65em] text-slate-900 mt-1">GSTIN: {record.companyGst || uiSettings.erpGstNumber}</p>
         </div>
       );
@@ -223,13 +209,16 @@ const DynamicA4Renderer = ({
                    <td className="text-center py-4 border-r border-slate-100 align-top text-slate-300">{idx+1}</td>
                    <td className="p-2 border-r border-slate-100">
                       <div className="flex flex-col gap-2 items-start">
+                        {/* 1. PART NAME */}
                         <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
+                        {/* 2. PART DESCRIPTION */}
+                        {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
+                        {/* 3. PART IMAGE */}
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                             <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
                           </div>
                         )}
-                        {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
                       </div>
                    </td>
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
@@ -262,10 +251,6 @@ const DynamicA4Renderer = ({
           <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
             <span>GRAND TOTAL</span>
             <span>₹ {record.amount?.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
-          </div>
-          <div className="pt-2 text-left">
-            <p className="text-[7px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount In Words</p>
-            <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
           </div>
         </div>
       );
@@ -464,7 +449,8 @@ export function DocumentTemplateManager({
   const previewQuery = useMemoFirebase(() => {
     let q = query(collection(db, collectionName), limit(5));
     if (collectionName === 'billing') {
-      q = query(collection(db, 'billing'), where('type', '==', selectedDocType === 'invoice' ? 'invoice' : selectedDocType.toLowerCase().replace(' ', '_')), limit(5));
+      const typeStr = selectedDocType === 'invoice' ? 'invoice' : selectedDocType.toLowerCase().replace(' ', '_');
+      q = query(collection(db, 'billing'), where('type', '==', typeStr), limit(5));
     }
     return q;
   }, [db, collectionName, selectedDocType]);
@@ -522,32 +508,23 @@ export function DocumentTemplateManager({
     setActiveLayout({ ...activeLayout, sections: updatedSections });
   }, [activeLayout, selectedElementId]);
 
-  // Coordinate Conversion Node
   const calculateMMFromPixels = (clientX: number, clientY: number) => {
     const canvas = document.getElementById('a4-canvas-root');
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    
-    // Scale factor based on orientation and active zoom
     const pageWidthMM = activeLayout?.orientation === 'landscape' ? 297 : 210;
     const mmPerPixel = pageWidthMM / rect.width;
-    
     const x = Math.round((clientX - rect.left) * mmPerPixel);
     const y = Math.round((clientY - rect.top) * mmPerPixel);
-    
     return { x, y };
   };
 
-  // Dragging Protocols
   const handleDragStart = (id: string, e: React.PointerEvent) => {
     if (!isPickAndPlaceActive) return;
     e.stopPropagation();
-    
     const section = activeLayout?.sections.find(s => s.id === id);
     if (!section || section.locked) return;
-
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    
     const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
     setDraggingId(id);
     setDragOffset({ x: x - section.x, y: y - section.y });
@@ -556,18 +533,13 @@ export function DocumentTemplateManager({
 
   const handleDragMove = (e: React.PointerEvent) => {
     if (!draggingId || !dragOffset || !activeLayout) return;
-    
     const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
     const newX = x - dragOffset.x;
     const newY = y - dragOffset.y;
-
-    // Boundary constraints
     const pageWidthMM = activeLayout.orientation === 'landscape' ? 297 : 210;
     const pageHeightMM = activeLayout.orientation === 'landscape' ? 210 : 297;
-    
     const constrainedX = Math.max(0, Math.min(newX, pageWidthMM - 20));
     const constrainedY = Math.max(0, Math.min(newY, pageHeightMM - 10));
-
     handleUpdateSection({ x: constrainedX, y: constrainedY }, draggingId);
   };
 
@@ -588,7 +560,6 @@ export function DocumentTemplateManager({
   const handleCanvasClick = (e: React.MouseEvent) => {
     if (!isPickAndPlaceActive || !placementSectionId || draggingId) return;
     const { x, y } = calculateMMFromPixels(e.clientX, e.clientY);
-    
     handleUpdateSection({ x, y, visible: true }, placementSectionId);
     setSelectedElementId(placementSectionId);
     setPlacementSectionId(null);
@@ -596,7 +567,6 @@ export function DocumentTemplateManager({
     toast({ title: "Section Node Placed" });
   };
 
-  // Keyboard Shortcuts node
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -661,17 +631,13 @@ export function DocumentTemplateManager({
                   {DOCUMENT_TYPES.map(t => <SelectItem key={t.toLowerCase().replace(' ', '_')} value={t.toLowerCase().replace(' ', '_')} className="text-[10px] font-bold uppercase py-2">{t}</SelectItem>)}
                 </SelectContent>
               </Select>
-              
               <div className="h-6 w-[1px] bg-slate-200" />
-              
               <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
                 <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => setZoom(Math.max(0.3, zoom - 0.1))}><ZoomOut className="h-4 w-4" /></Button>
                 <span className="text-[9px] font-black w-10 text-center">{Math.round(zoom * 100)}%</span>
                 <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => setZoom(Math.min(1.2, zoom + 0.1))}><ZoomIn className="h-4 w-4" /></Button>
               </div>
-
               <div className="h-6 w-[1px] bg-slate-200" />
-
               <Button 
                 variant="outline" 
                 size="sm" 
@@ -684,13 +650,12 @@ export function DocumentTemplateManager({
                   setPlacementSectionId(null);
                   setGhostElement(null);
                   setDraggingId(null);
-                  if (!isPickAndPlaceActive) toast({ title: "Pick & Place Enabled", description: "Select a section, then click or drag on canvas." });
+                  if (!isPickAndPlaceActive) toast({ title: "Pick & Place Enabled" });
                 }}
               >
                 <MousePointer2 className={cn("h-4 w-4", isPickAndPlaceActive && "animate-pulse")} /> PICK & PLACE
               </Button>
            </div>
-
            <div className="flex items-center gap-4">
               <Select value={selectedRecordId || ''} onValueChange={setSelectedRecordId}>
                 <SelectTrigger className="w-64 h-9 text-[10px] font-black uppercase rounded-lg bg-primary/5 border-primary/20 text-primary">
@@ -703,7 +668,6 @@ export function DocumentTemplateManager({
               <Button size="sm" className="h-9 px-6 bg-slate-900 text-white rounded-lg font-black text-[9px] uppercase tracking-widest shadow-lg" onClick={() => activeLayout && onSaveLayout(activeLayout)}>Save Draft</Button>
            </div>
         </header>
-
         <ScrollArea className="flex-1 p-12 print:p-0">
           <div 
             className="min-w-fit flex justify-center"
@@ -753,7 +717,6 @@ export function DocumentTemplateManager({
                   <div className="space-y-1.5"><span className="text-[8px] font-bold text-slate-400">HEIGHT</span><Input type="number" className="h-9 text-xs" value={selectedElement.height} onChange={e => handleUpdateSection({ height: Number(e.target.value) })} /></div>
                 </div>
               </div>
-
               <div className="space-y-4 pt-6 border-t">
                 <Label className="text-[9px] font-black uppercase text-slate-400">Typography Matrix</Label>
                 <div className="space-y-4">
@@ -766,84 +729,31 @@ export function DocumentTemplateManager({
                         </SelectContent>
                       </Select>
                    </div>
-                   
                    <div className="flex items-center justify-between gap-4">
                       <div className="space-y-1.5 flex-1">
                         <span className="text-[8px] font-bold text-slate-400">FONT SIZE (PT)</span>
-                        <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-lg shadow-inner">
-                           <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => handleUpdateSection({ fontSize: Math.max(6, (selectedElement.fontSize || 10) - 1) })}><Minus className="h-3 w-3" /></Button>
-                           <Input type="number" className="h-7 border-none bg-transparent text-center font-black text-xs p-0 focus-visible:ring-0" value={selectedElement.fontSize} onChange={e => handleUpdateSection({ fontSize: Number(e.target.value) })} />
-                           <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => handleUpdateSection({ fontSize: Math.min(36, (selectedElement.fontSize || 10) + 1) })}><Plus className="h-3 w-3" /></Button>
+                        <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-lg">
+                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleUpdateSection({ fontSize: Math.max(6, (selectedElement.fontSize || 10) - 1) })}><Minus className="h-3 w-3" /></Button>
+                           <Input type="number" className="h-7 border-none bg-transparent text-center font-black text-xs" value={selectedElement.fontSize} onChange={e => handleUpdateSection({ fontSize: Number(e.target.value) })} />
+                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleUpdateSection({ fontSize: Math.min(36, (selectedElement.fontSize || 10) + 1) })}><Plus className="h-3 w-3" /></Button>
                         </div>
                       </div>
                    </div>
-
                    <div className="grid grid-cols-2 gap-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className={cn("h-9 rounded-lg font-black uppercase text-[8px] gap-2", selectedElement.fontWeight === 'bold' ? "bg-slate-900 text-white" : "text-slate-400")}
-                        onClick={() => handleUpdateSection({ fontWeight: selectedElement.fontWeight === 'bold' ? 'normal' : 'bold' })}
-                      >
-                        <Bold className="h-3 w-3" /> Bold
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className={cn("h-9 rounded-lg font-black uppercase text-[8px] gap-2", selectedElement.fontStyle === 'italic' ? "bg-slate-900 text-white" : "text-slate-400")}
-                        onClick={() => handleUpdateSection({ fontStyle: selectedElement.fontStyle === 'italic' ? 'normal' : 'italic' })}
-                      >
-                        <Italic className="h-3 w-3" /> Italic
-                      </Button>
-                   </div>
-
-                   <div className="space-y-2">
-                      <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Text Alignment</span>
-                      <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
-                         {['left', 'center', 'right'].map(align => (
-                           <button 
-                            key={align} 
-                            onClick={() => handleUpdateSection({ textAlign: align as any })}
-                            className={cn(
-                              "flex-1 h-8 rounded-lg flex items-center justify-center transition-all",
-                              selectedElement.textAlign === align ? "bg-white text-primary shadow-md" : "text-slate-400 hover:bg-white/50"
-                            )}
-                           >
-                             {align === 'left' && <AlignLeft className="h-3.5 w-3.5" />}
-                             {align === 'center' && <AlignCenter className="h-3.5 w-3.5" />}
-                             {align === 'right' && <AlignRight className="h-3.5 w-3.5" />}
-                           </button>
-                         ))}
-                      </div>
+                      <Button variant="outline" size="sm" className={cn("h-9 rounded-lg font-black text-[8px]", selectedElement.fontWeight === 'bold' ? "bg-slate-900 text-white" : "text-slate-400")} onClick={() => handleUpdateSection({ fontWeight: selectedElement.fontWeight === 'bold' ? 'normal' : 'bold' })}>BOLD</Button>
+                      <Button variant="outline" size="sm" className={cn("h-9 rounded-lg font-black text-[8px]", selectedElement.fontStyle === 'italic' ? "bg-slate-900 text-white" : "text-slate-400")} onClick={() => handleUpdateSection({ fontStyle: selectedElement.fontStyle === 'italic' ? 'normal' : 'italic' })}>ITALIC</Button>
                    </div>
                 </div>
               </div>
-
               <div className="space-y-4 pt-6 border-t">
                  <Label className="text-[9px] font-black uppercase text-slate-400">Background Transparency</Label>
-                 <div className="px-1 pt-2 space-y-4">
-                    <Slider 
-                      value={[Math.round((selectedElement.opacity || 0) * 100)]} 
-                      onValueChange={([v]) => handleUpdateSection({ opacity: v / 100 })} 
-                      max={100} step={1} 
-                    />
-                    <div className="flex justify-between items-center text-[10px] font-bold font-code text-slate-500">
-                       <span>{Math.round((selectedElement.opacity || 0) * 100)}%</span>
-                       <span className="text-[8px] uppercase tracking-widest text-slate-300">Opacity Node</span>
-                    </div>
-                 </div>
-              </div>
-
-              <div className="pt-10 space-y-4">
-                 <Button variant="ghost" className="w-full text-red-500 font-bold uppercase text-[9px] tracking-widest h-10 gap-2 hover:bg-red-50" onClick={() => handleUpdateSection({ visible: false, locked: false })}>
-                    <X className="h-3.5 w-3.5" /> Purge Section Node
-                 </Button>
+                 <Slider value={[Math.round((selectedElement.opacity || 0) * 100)]} onValueChange={([v]) => handleUpdateSection({ opacity: v / 100 })} max={100} step={1} />
               </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-12 text-center opacity-30">
                <ShieldAlert className="h-10 w-10 mb-4" />
-               <p className="text-[10px] font-bold uppercase tracking-widest">Select a section to modify its presentation matrix.</p>
+               <p className="text-[10px] font-bold uppercase tracking-widest">Select a section matrix node.</p>
             </div>
           )}
         </ScrollArea>

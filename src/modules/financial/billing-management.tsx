@@ -1,15 +1,16 @@
-'use client';
 
-import {useState, useMemo, useEffect, useRef, useCallback} from 'react';
-import {Card} from '@/components/ui/card';
-import {Button} from '@/components/ui/button';
-import {Badge} from '@/components/ui/badge';
-import {
-  FileText,
-  ShoppingCart,
-  Truck,
-  Building2,
-  Receipt,
+"use client";
+
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { 
+  FileText, 
+  ShoppingCart, 
+  Truck, 
+  Building2, 
+  Receipt, 
   Plus,
   ChevronRight,
   X,
@@ -51,72 +52,50 @@ import {
   Camera,
   ImagePlus
 } from 'lucide-react';
-import {
-  Customer,
-  BillingRecord,
-  Order,
-  SystemUser,
-  PermissionLevel,
-  UISettings,
-  BillingLineItem,
-  ProductMaster,
-  AdditionalCharge,
-  BillingTemplate,
-  PrintLayout,
-} from '@/lib/types';
-import {cn, getFinancialYear, formatDocNumber} from '@/lib/utils';
-import {Input} from '@/components/ui/input';
-import {Label} from '@/components/ui/label';
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
-import {ScrollArea} from '@/components/ui/scroll-area';
-import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
-import {useToast} from '@/hooks/use-toast';
-import {DatePicker} from '@/components/ui/date-picker';
-import {Textarea} from '@/components/ui/textarea';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {Switch} from '@/components/ui/switch';
-import {useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirebase} from '@/firebase';
-import {doc} from 'firebase/firestore';
-import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter} from '@/components/ui/dialog';
+import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout } from '@/lib/types';
+import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useToast } from '@/hooks/use-toast';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Textarea } from '@/components/ui/textarea';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Switch } from '@/components/ui/switch';
+import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
-import {jsPDF} from 'jspdf';
+import { jsPDF } from 'jspdf';
 
 // --- INSTITUTIONAL UTILITIES ---
 
 function numberToWords(num: number): string {
-  if (num === 0) return 'ZERO RUPEES ONLY';
-  const single = [
-    '', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN',
-  ];
-  const double = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY', 'SIXTY', 'SEVENTY', 'EIGHTY', 'NINETY'];
-
+  if (num === 0) return "ZERO RUPEES ONLY";
+  const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
+  const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
   function convert(n: number): string {
     if (n < 20) return single[n];
-    if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + single[n % 10] : '');
+    if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
     if (n < 1000) {
       const remainder = n % 100;
-      return single[Math.floor(n / 100)] + ' HUNDRED' + (remainder !== 0 ? ' AND ' + convert(remainder) : '');
+      return single[Math.floor(n / 100)] + " HUNDRED" + (remainder !== 0 ? " AND " + convert(remainder) : "");
     }
     if (n < 100000) {
       const remainder = n % 1000;
-      return convert(Math.floor(n / 1000)) + ' THOUSAND' + (remainder !== 0 ? ' ' + convert(remainder) : '');
+      return convert(Math.floor(n / 1000)) + " THOUSAND" + (remainder !== 0 ? " " + convert(remainder) : "");
     }
     if (n < 10000000) {
       const remainder = n % 100000;
-      return convert(Math.floor(n / 100000)) + ' LAKH' + (remainder !== 0 ? ' ' + convert(remainder) : '');
+      return convert(Math.floor(n / 100000)) + " LAKH" + (remainder !== 0 ? " " + convert(remainder) : "");
     }
     const crore = Math.floor(n / 10000000);
     const croreRemainder = n % 10000000;
-    return convert(crore) + ' CRORE' + (croreRemainder !== 0 ? ' ' + convert(croreRemainder) : '');
+    return convert(crore) + " CRORE" + (croreRemainder !== 0 ? " " + convert(croreRemainder) : "");
   }
-
-  const result = (convert(Math.floor(num)) + ' RUPEES ONLY').trim();
+  const result = (convert(Math.floor(num)) + " RUPEES ONLY").trim();
   return result.replace(/\s+/g, ' ');
 }
 
@@ -150,6 +129,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       );
       case 'shipTo': return (
         <div className="space-y-1 text-slate-700 uppercase">
+           <p className="text-[11px] font-black text-[#001F3D]">Shipping Address</p>
            <p className="text-[9px] font-medium leading-relaxed whitespace-pre-wrap">{record.shipTo || record.address}</p>
         </div>
       );
@@ -174,13 +154,16 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    <td className="text-center py-4 border-r border-slate-100 align-top text-slate-300">{idx+1}</td>
                    <td className="p-2 border-r border-slate-100">
                       <div className="flex flex-col gap-2 items-start">
+                        {/* 1. PART NAME */}
                         <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
+                        {/* 2. PART DESCRIPTION */}
+                        {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
+                        {/* 3. PART IMAGE */}
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                             <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
                           </div>
                         )}
-                        {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
                       </div>
                    </td>
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
@@ -623,7 +606,7 @@ const FullPageEditor = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
-                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR..</th>
+                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
                   <th className="py-3 px-4 border-r dark:border-border">IDENTITY & DESCRIPTION</th>
                   <th className="py-3 px-4 w-24 border-r dark:border-border">HSN/SAC</th>
                   <th className="py-3 px-4 w-20 text-center border-r dark:border-border">QTY.</th>
@@ -639,11 +622,20 @@ const FullPageEditor = ({
                   <tr key={item.id} className="border-b border-slate-100 dark:border-border hover:bg-slate-50/50 align-top">
                     <td className="text-center py-6 border-r dark:border-border text-[10px] font-bold text-slate-300">{idx + 1}</td>
                     <td className="p-4 border-r dark:border-border space-y-4">
-                      <Select disabled={readOnly} value={item.productId} onValueChange={pId => { const p = products.find(x => x.id === pId); handleUpdateItem(idx, { productId: pId, description: p?.name || '', hsn: p?.hsn || '', price: p?.saleRate || 0, imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '', gstRate: p?.gstRate || 18, unit: p?.uom || 'Nos' }); }}>
+                      <Select disabled={readOnly} value={item.productId} onValueChange={pId => { const p = products.find(x => x.id === pId); handleUpdateItem(idx, { productId: pId, description: p?.name || '', note: p?.description || '', hsn: p?.hsn || '', price: p?.saleRate || 0, imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '', gstRate: p?.gstRate || 18, unit: p?.uom || 'Nos' }); }}>
                         <SelectTrigger className="border-none bg-slate-50 h-10 text-[11px] font-black uppercase rounded-lg shadow-inner focus:ring-0"><SelectValue placeholder="Identify Product..." /></SelectTrigger>
                         <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}</SelectContent>
                       </Select>
-                      <Textarea readOnly={readOnly} placeholder="Technical description..." className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium leading-relaxed resize-none" value={item.description} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
+                      <div className="space-y-3">
+                         <div className="space-y-1">
+                            <Label className="text-[8px] font-black uppercase text-slate-400">Part Name</Label>
+                            <Input readOnly={readOnly} placeholder="Product identification..." className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
+                         </div>
+                         <div className="space-y-1">
+                            <Label className="text-[8px] font-black uppercase text-slate-400">Technical Description</Label>
+                            <Textarea readOnly={readOnly} placeholder="Specs, tolerances, etc..." className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium leading-relaxed resize-none" value={item.note} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
+                         </div>
+                      </div>
                       
                       <div className="flex flex-col gap-3">
                          <div className="flex items-center justify-between px-1">
@@ -778,7 +770,7 @@ const FullPageEditor = ({
                      </tr>
                   </thead>
                   <tbody>
-                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
+                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" /></div>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
                   </tbody>
                </table>
             </div>
@@ -872,7 +864,7 @@ export function BillingManagement({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Draft', 
-        items: [{ id: '1', description: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
+        items: [{ id: '1', description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0,
@@ -1042,7 +1034,7 @@ export function BillingManagement({
                      </tr>
                   </thead>
                   <tbody>
-                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
+                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" /></div>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
                   </tbody>
                </table>
             </div>

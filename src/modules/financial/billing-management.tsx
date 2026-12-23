@@ -50,7 +50,8 @@ import {
   EyeOff,
   FileSignature,
   Camera,
-  ImagePlus
+  ImagePlus,
+  Copy
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -117,7 +118,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'title': return <h2 className="font-display font-black uppercase text-[#001F3D]">{record.type?.replace('_', ' ')}</h2>;
-      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number?.split(' (PRO')[0] || record.id}</p>;
+      case 'docNumber': return <p className="font-code font-bold text-[#001F3D]">#{record.number}</p>;
       case 'docDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">DATE: {record.date || record.startDate}</p>;
       case 'validityDate': return <p className="font-bold text-slate-500 uppercase tracking-tighter">VALID UNTIL: {record.dueDate || record.endDate || '---'}</p>;
       case 'billTo': return (
@@ -409,6 +410,7 @@ const FullPageEditor = ({
   handleExportPDF,
   handleSave,
   handleSaveAndPrint,
+  onCreateRevision,
   customers,
   products,
   uiSettings,
@@ -432,6 +434,7 @@ const FullPageEditor = ({
   handleExportPDF: () => void;
   handleSave: () => void;
   handleSaveAndPrint: () => void;
+  onCreateRevision?: () => void;
   customers: Customer[];
   products: ProductMaster[];
   uiSettings: UISettings;
@@ -489,13 +492,13 @@ const FullPageEditor = ({
     if (readOnly) return;
     const newCharges = [...(formData.additionalChargesList || [])];
     newCharges[idx] = {...newCharges[idx], ...updates};
-    setFormData(prev => ({...prev, additionalChargesList: newCharges}));
+    setFormData(prev => ({ ...prev, additionalChargesList: newCharges }));
   };
 
   const handleRemoveCharge = (idx: number) => {
     if (readOnly) return;
     const newCharges = (formData.additionalChargesList || []).filter((_, i) => i !== idx);
-    setFormData(prev => ({...prev, additionalChargesList: newCharges}));
+    setFormData(prev => ({ ...prev, additionalChargesList: newCharges }));
   };
 
   const handleImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
@@ -513,7 +516,6 @@ const FullPageEditor = ({
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === activeTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
 
-  // QR-60: High-fidelity billing summary calculations
   const totalBaseVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + ((i.qty || 0) * (i.price || 0)), 0);
   }, [formData.items]);
@@ -521,6 +523,18 @@ const FullPageEditor = ({
   const totalDiscountVal = useMemo(() => {
     return totalBaseVal - totalQuotationVal;
   }, [totalBaseVal, totalQuotationVal]);
+
+  // QR-61: Robust mismatch detection with detailed diagnostic instructions
+  useEffect(() => {
+    if (formData.status === 'Revised' && parseInt(formData.revisionNumber || '0') === 0) {
+       toast({
+         variant: "destructive",
+         title: "Data Matrix Mismatch",
+         description: "Status is REVISED but revision ID is R00. Create a quotation revision to unlock the discount matrix.",
+         duration: 6000
+       });
+    }
+  }, [formData.status, formData.revisionNumber, toast]);
 
   return (
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
@@ -535,6 +549,14 @@ const FullPageEditor = ({
           </div>
         </div>
         <div className="flex gap-3">
+          {parseInt(formData.revisionNumber || '0') === 0 && !readOnly && formData.id && (
+            <Button 
+              className="bg-primary text-slate-900 h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2"
+              onClick={onCreateRevision}
+            >
+              <Copy className="h-4 w-4" /> Create Revision
+            </Button>
+          )}
           {parseInt(formData.revisionNumber || '0') > 0 && <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 rounded-xl px-6 h-10 font-bold uppercase text-[9px] tracking-widest" onClick={() => { setHistoryBaseNumber(formData.parentNumber || formData.number || null); setIsHistoryOpen(true); }}><RevisionIcon className="h-4 w-4 mr-2" /> History</Button>}
           <Button disabled={isGeneratingPDF} className="bg-white/10 border-white/20 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={handleExportPDF}>{isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} PDF</Button>
           {!readOnly && (
@@ -592,7 +614,22 @@ const FullPageEditor = ({
               </div>
               <div className="space-y-1">
                 <Label className="text-[9px] font-bold uppercase text-slate-400">Status Node</Label>
-                <Select disabled={readOnly} value={formData.status} onValueChange={val => setFormData(prev => ({...prev, status: val}))}>
+                <Select 
+                  disabled={readOnly} 
+                  value={formData.status} 
+                  onValueChange={val => {
+                    // QR-61: Prevent manual transition to Revised for R00 documents
+                    if (val === 'Revised' && parseInt(formData.revisionNumber || '0') === 0) {
+                      toast({
+                        variant: "destructive",
+                        title: "Protocol Interrupted",
+                        description: "Create a quotation revision before applying revised pricing."
+                      });
+                      return;
+                    }
+                    setFormData(prev => ({...prev, status: val}))
+                  }}
+                >
                    <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
                    <SelectContent className="rounded-xl">
                       <SelectItem value="Draft" className="text-[10px] font-bold uppercase">DRAFT</SelectItem>
@@ -724,7 +761,6 @@ const FullPageEditor = ({
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-6">
               <div className="flex items-center justify-between border-b pb-4"><h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2"><Receipt className="h-4 w-4" /> Billing Summary</h3>{!readOnly && <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5 hover:bg-primary/10"><PlusCircle className="h-3.5 w-3.5" /> Add Charge</Button>}</div>
               
-              {/* QR-60: Revised Billing Summary Sequence */}
               <div className="space-y-4">
                 {(formData.additionalChargesList || []).map((charge, cIdx) => (
                   <div key={charge.id || cIdx} className="grid grid-cols-12 gap-2 items-end">
@@ -816,7 +852,7 @@ const FullPageEditor = ({
         ) : (
           <div className="p-[8mm] space-y-6 relative bg-white min-h-[297mm] flex flex-col">
             {(formData.companyLogo || uiSettings.brandLogo) && (<div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={formData.companyLogo || uiSettings.brandLogo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="" /></div>)}
-            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5 relative z-10"><div className="flex gap-6 items-start">{(formData.companyLogo || uiSettings.brandLogo) && (<div className="w-20 h-20 flex items-center justify-center bg-white p-1 border shadow-sm shrink-0"><img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" /></div>)}<div className="space-y-1"><h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS'}</h1><p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{formData.companyTagline || uiSettings.erpTagline}</p></div></div><div className="text-right space-y-4 shrink-0 mt-0"><div className="space-y-0.5"><h2 className="text-2xl font-black uppercase text-[#001F3D] tracking-tight leading-none">QUOTATION</h2><p className="text-xs font-bold text-primary font-code uppercase mt-1">#{formData.number?.split(' (PRO')[0]}</p></div></div></header>
+            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5 relative z-10"><div className="flex gap-6 items-start">{(formData.companyLogo || uiSettings.brandLogo) && (<div className="w-20 h-20 flex items-center justify-center bg-white p-1 border shadow-sm shrink-0"><img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" /></div>)}<div className="space-y-1"><h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS'}</h1><p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{formData.companyTagline || uiSettings.erpTagline}</p></div></div><div className="text-right space-y-4 shrink-0 mt-0"><div className="space-y-0.5"><h2 className="text-2xl font-black uppercase text-[#001F3D] tracking-tight leading-none">QUOTATION</h2><p className="text-xs font-bold text-primary font-code uppercase mt-1">#{formData.number}</p></div></div></header>
             <div className="relative z-10 overflow-hidden border border-slate-200">
                <table className="w-full border-collapse">
                   <thead className="bg-[#001F3D] text-white">
@@ -827,11 +863,12 @@ const FullPageEditor = ({
                         <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
                         <th className="p-2 border-r border-white/10 text-right w-[24mm] pr-2">RATE (₹)</th>
                         <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>
+                        {isRevised && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
                         <th className="p-2 text-right w-[24mm] pr-4">TOTAL (₹)</th>
                      </tr>
                   </thead>
                   <tbody>
-                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
+                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>{isRevised && <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-primary">{item.discount}%</td>}<td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
                   </tbody>
                </table>
             </div>
@@ -891,7 +928,6 @@ export function BillingManagement({
     return uiSettings.allLayouts?.find(l => l.documentType === docType && l.status === 'Active');
   }, [uiSettings.allLayouts, activeTab]);
 
-  // QR-60: Revised calculation hub for parent state synchronization
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
   }, [formData.items]);
@@ -916,23 +952,11 @@ export function BillingManagement({
     return total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.isRoundOffActive]);
 
-  // QR-60: Robust showDiscount calculation using revision identifier as source of truth
   const showDiscount = useMemo(() => {
      if (activeTab !== 'quotation' && activeTab !== 'invoice') return false;
      const revNum = parseInt(formData.revisionNumber || '0', 10);
      return revNum > 0;
   }, [activeTab, formData.revisionNumber]);
-
-  // QR-60: Inconsistency Alert
-  useEffect(() => {
-    if (isRecordFormOpen && formData.status === 'Revised' && !showDiscount) {
-       toast({
-         variant: "destructive",
-         title: "Data Matrix Mismatch",
-         description: "Status is REVISED but revision ID is R00. Discount matrix remains hidden per institutional rule."
-       });
-    }
-  }, [isRecordFormOpen, formData.status, showDiscount, toast]);
 
   const handleOpenForm = (type: string, record?: BillingRecord, isView: boolean = false) => {
     setIsViewMode(isView);
@@ -971,6 +995,48 @@ export function BillingManagement({
     onSaveRecord(finalRecord);
     setIsSaving(false);
     setIsRecordFormOpen(false);
+  };
+
+  // QR-61: Implementation of the Revision Creation Workflow
+  const handleCreateRevision = () => {
+    if (!editingRecordId || !formData.id) return;
+    
+    const currentRevNum = parseInt(formData.revisionNumber || '0', 10);
+    const nextRevNum = (currentRevNum + 1).toString();
+    const newId = `REC-${Date.now()}`;
+    
+    // Construct the revised document identifier (e.g. QT-1234/R1)
+    const baseNumber = formData.parentNumber || formData.number || '';
+    const cleanBaseNumber = baseNumber.split('/R')[0];
+    const newDocNumber = `${cleanBaseNumber}/R${nextRevNum}`;
+
+    const revisedRecord: Partial<BillingRecord> = {
+      ...formData,
+      id: newId,
+      number: newDocNumber,
+      parentNumber: cleanBaseNumber,
+      revisionNumber: nextRevNum,
+      status: 'Revised',
+      date: new Date().toISOString().split('T')[0],
+      updatedAt: new Date().toISOString(),
+      // Carry over calculations for initialization
+      subTotal: totalBaseVal,
+      discountTotal: totalDiscountVal,
+      taxableValue: totalQuotationVal,
+      taxTotal: totalTax,
+      amount: grandTotal
+    };
+
+    onSaveRecord(revisedRecord as BillingRecord);
+    
+    // Switch the editor context to the new revision node
+    setEditingRecordId(newId);
+    setFormData(revisedRecord);
+    
+    toast({
+      title: "Revision Initialized",
+      description: `New revision R${nextRevNum} created. Commercial Discount matrix is now enabled.`
+    });
   };
 
   const handleExportPDF = async () => {
@@ -1052,6 +1118,7 @@ export function BillingManagement({
           formData={formData} setFormData={setFormData} readOnly={isViewMode || permissions[activeTab] === 'read'} 
           isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={handleSave} 
           handleSaveAndPrint={() => { handleSave().then(handleExportPDF); }} 
+          onCreateRevision={handleCreateRevision}
           customers={customers} products={products} uiSettings={uiSettings} activeTab={activeTab} 
           isSaving={isSaving} totalQuotationVal={totalQuotationVal} totalTax={totalTax} 
           totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} 
@@ -1108,7 +1175,7 @@ export function BillingManagement({
         ) : (
           <div className="p-[8mm] space-y-6 relative bg-white min-h-[297mm] flex flex-col">
             {(formData.companyLogo || uiSettings.brandLogo) && (<div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0"><img src={formData.companyLogo || uiSettings.brandLogo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="" /></div>)}
-            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5 relative z-10"><div className="flex gap-6 items-start">{(formData.companyLogo || uiSettings.brandLogo) && (<div className="w-20 h-20 flex items-center justify-center bg-white p-1 border shadow-sm shrink-0"><img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" /></div>)}<div className="space-y-1"><h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS'}</h1><p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{formData.companyTagline || uiSettings.erpTagline}</p></div></div><div className="text-right space-y-4 shrink-0 mt-0"><div className="space-y-0.5"><h2 className="text-2xl font-black uppercase text-[#001F3D] tracking-tight leading-none">QUOTATION</h2><p className="text-xs font-bold text-primary font-code uppercase mt-1">#{formData.number?.split(' (PRO')[0]}</p></div></div></header>
+            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5 relative z-10"><div className="flex gap-6 items-start">{(formData.companyLogo || uiSettings.brandLogo) && (<div className="w-20 h-20 flex items-center justify-center bg-white p-1 border shadow-sm shrink-0"><img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" /></div>)}<div className="space-y-1"><h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS'}</h1><p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{formData.companyTagline || uiSettings.erpTagline}</p></div></div><div className="text-right space-y-4 shrink-0 mt-0"><div className="space-y-0.5"><h2 className="text-2xl font-black uppercase text-[#001F3D] tracking-tight leading-none">QUOTATION</h2><p className="text-xs font-bold text-primary font-code uppercase mt-1">#{formData.number}</p></div></div></header>
             <div className="relative z-10 overflow-hidden border border-slate-200">
                <table className="w-full border-collapse">
                   <thead className="bg-[#001F3D] text-white">
@@ -1119,11 +1186,12 @@ export function BillingManagement({
                         <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
                         <th className="p-2 border-r border-white/10 text-right w-[24mm] pr-2">RATE (₹)</th>
                         <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>
+                        {isRevised && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
                         <th className="p-2 text-right w-[24mm] pr-4">TOTAL (₹)</th>
                      </tr>
                   </thead>
                   <tbody>
-                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td><td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
+                     {(formData.items || []).map((item, idx) => (<tr key={idx} className="border-b border-slate-100 align-top"><td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td><td className="p-2 border-r border-slate-100"><div className="flex flex-col gap-2 items-start"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>{item.imageUrl && <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden"><img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" /></div>}{item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}</div></td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td><td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td><td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td><td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>{isRevised && <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-primary">{item.discount}%</td>}<td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td></tr>))}
                   </tbody>
                </table>
             </div>

@@ -47,7 +47,7 @@ import {
   EyeOff,
   Hash
 } from 'lucide-react';
-import { Customer, Vendor, BillingRecord, Order, SystemUser } from '@/lib/types';
+import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel } from '@/lib/types';
 import { cn, generateShortCode } from '@/lib/utils';
 import { 
   Dialog, 
@@ -78,10 +78,6 @@ import { Switch } from '@/components/ui/switch';
 import { useFirestore, deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 
-const CUSTOMER_TYPES = [
-  "OEM", "Corporate", "Dealer", "Government", "Service Customer"
-];
-
 interface CustomerOrdersProps {
   customers: Customer[];
   vendors: Vendor[];
@@ -93,7 +89,16 @@ interface CustomerOrdersProps {
   onSaveVendor: (vendor: Vendor) => void;
 }
 
-export function CustomerOrders({ customers, billing, orders, users, currentUser, onSaveCustomer }: CustomerOrdersProps) {
+export function CustomerOrders({ 
+  customers, 
+  vendors,
+  billing, 
+  orders, 
+  users, 
+  currentUser, 
+  onSaveCustomer,
+  onSaveVendor
+}: CustomerOrdersProps) {
   const db = useFirestore();
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
@@ -152,7 +157,13 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
     const active = customers.filter(c => c.status !== 'Closed').length;
     let totalOutstanding = 0;
     Object.values(customerIntelMap).forEach(intel => totalOutstanding += intel.outstanding);
-    return { total: customers.length, active, inactive: customers.length - active, totalPO: billing.filter(r => r.type === 'purchase_order').reduce((acc, r) => acc + (r.amount || 0), 0), outstanding: totalOutstanding };
+    return { 
+      total: customers.length, 
+      active, 
+      inactive: customers.length - active, 
+      totalPO: billing.filter(r => r.type === 'purchase_order').reduce((acc, r) => acc + (r.amount || 0), 0), 
+      outstanding: totalOutstanding 
+    };
   }, [customers, billing, customerIntelMap]);
 
   const filteredItems = useMemo(() => {
@@ -168,12 +179,9 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
   const handleInputChange = (field: string, value: any) => {
     setNewIdentity(prev => {
       const updated = { ...prev, [field]: value };
-      
-      // Auto-suggest code if name is entered and code is empty
       if (field === 'name' && !prev.shortCode) {
         updated.shortCode = generateShortCode(value);
       }
-      
       if (field === 'address' && updated.shippingSameAsBilling) updated.shippingAddress = value;
       if (field === 'shippingSameAsBilling' && value === true) updated.shippingAddress = updated.address;
       return updated;
@@ -211,13 +219,6 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
       return;
     }
     
-    // Check for short code uniqueness
-    const codeConflict = customers.find(c => c.shortCode?.toUpperCase() === newIdentity.shortCode.toUpperCase() && c.id !== editingIdentityId);
-    if (codeConflict) {
-      toast({ variant: "destructive", title: "Protocol Collision", description: `The code ${newIdentity.shortCode.toUpperCase()} is already assigned to ${codeConflict.name}.` });
-      return;
-    }
-
     const id = editingIdentityId || `CUST-${Math.floor(1000 + Math.random() * 9000)}`;
     const baseData: Customer = {
       ...newIdentity,
@@ -314,6 +315,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
         </div>
       </header>
 
+      {/* KPI SUMMARY CARDS: ES-09 Golden Metrics Restoration */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4 px-1">
         {[
           { label: 'Total', val: kpis.total, icon: Users, color: 'text-blue-600', bg: 'bg-blue-50' },
@@ -335,7 +337,19 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
       <Card className="overflow-hidden border-slate-200 bg-white shadow-2xl rounded-none">
         <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between rounded-none">
            <h3 className="text-xl font-display font-bold text-[#001F3D] uppercase">Customer List</h3>
-           <Badge variant="outline" className="bg-white border-slate-200 text-slate-400 font-bold text-[9px] h-8 px-4 uppercase rounded-none">{filteredItems.length} Records</Badge>
+           <div className="flex items-center gap-4">
+              <Select value={activeFilter} onValueChange={setActiveFilter}>
+                <SelectTrigger className="w-[180px] h-10 bg-white text-[10px] font-bold uppercase border-slate-200 rounded-none shadow-sm">
+                  <SelectValue placeholder="Filter Status" />
+                </SelectTrigger>
+                <SelectContent className="rounded-none">
+                  <SelectItem value="All" className="text-[10px] font-bold uppercase">All Nodes</SelectItem>
+                  <SelectItem value="Active" className="text-[10px] font-bold uppercase">Active Nodes</SelectItem>
+                  <SelectItem value="Closed" className="text-[10px] font-bold uppercase">Archived Nodes</SelectItem>
+                </SelectContent>
+              </Select>
+              <Badge variant="outline" className="bg-white border-slate-200 text-slate-400 font-bold text-[9px] h-10 px-4 uppercase rounded-none">{filteredItems.length} Records</Badge>
+           </div>
         </div>
         <Table className="rounded-none">
           <TableHeader className="bg-white border-b border-slate-100 rounded-none">
@@ -355,7 +369,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                 <TableCell className="px-8 text-center border-r border-slate-50">
                    <Badge className="bg-[#001F3D] text-white border-none font-code font-black text-[10px] uppercase tracking-tighter px-2.5 py-1">{item.shortCode || '???'}</Badge>
                 </TableCell>
-                <TableCell className="px-8 rounded-none" onClick={() => setTimeout(() => setSelectedCustomerId(item.id), 0)}>
+                <TableCell className="px-8 rounded-none" onClick={() => setSelectedCustomerId(item.id)}>
                    <div className="flex flex-col cursor-pointer"><span className="text-sm font-black text-[#001F3D] uppercase group-hover:text-primary">{item.name}</span><span className="text-[8px] text-slate-400 font-code font-bold uppercase mt-1">ID: {item.id}</span></div>
                 </TableCell>
                 <TableCell><span className="text-[10px] font-bold text-slate-700 uppercase">{item.city || item.location}</span></TableCell>
@@ -366,15 +380,28 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
                    <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(() => setSelectedCustomerId(item.id), 0); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
-                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditIdentity(item); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={() => setSelectedCustomerId(item.id)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><ExternalLink className="h-4 w-4" /> View Profile</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={() => handleEditIdentity(item)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit2 className="h-4 w-4" /> Edit</DropdownMenuItem>
                          <DropdownMenuSeparator />
-                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenDelete(item); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
+                         <DropdownMenuItem onSelect={() => handleOpenDelete(item)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                       </DropdownMenuContent>
                    </DropdownMenu>
                 </TableCell>
               </TableRow>
             ))}
+            {filteredItems.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} className="h-[400px] text-center bg-white">
+                  <div className="flex flex-col items-center justify-center opacity-30 py-10">
+                    <div className="p-6 bg-slate-50 rounded-full mb-6">
+                      <XCircle className="h-12 w-12 text-slate-300" />
+                    </div>
+                    <p className="text-[#001F3D] font-headline font-bold text-xs uppercase tracking-widest">Matrix Query Null</p>
+                    <p className="text-[10px] text-slate-400 mt-2 max-w-xs mx-auto">No identity nodes matched the current filter parameters.</p>
+                  </div>
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </Card>
@@ -561,7 +588,7 @@ export function CustomerOrders({ customers, billing, orders, users, currentUser,
         if (!open) { setCustomerToDelete(null); setDeleteStep(1); }
       }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none overflow-hidden">
-           <DialogHeader className="p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none">
+           <DialogHeader className={cn("p-8 bg-red-600 text-white flex flex-row items-center gap-4 rounded-none")}>
               <Trash2 className="h-8 w-8" />
               <DialogTitle className="text-2xl font-display font-black uppercase">Secure Purge Protocol</DialogTitle>
            </DialogHeader>

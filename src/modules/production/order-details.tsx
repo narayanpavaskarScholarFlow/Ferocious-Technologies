@@ -169,6 +169,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       if (custRecord?.shortCode) {
         setCustomerCode(custRecord.shortCode);
       } else if (custRecord) {
+        setCustomerCode("");
         toast({
           variant: "destructive",
           title: "Identity Protocol Error",
@@ -180,7 +181,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
   // PREVIEW PROTOCOL: Fetch next sequence node for preview
   useEffect(() => {
-    if (isNew && customerCode && typeOfWork) {
+    if (isNew && customerCode && customerCode.length === 3 && typeOfWork) {
       const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
       const sequencePath = `production_sequences/${customerCode}_${typeCode}`;
       const counterRef = doc(db, 'counters', sequencePath);
@@ -198,8 +199,8 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation requires a live connection for sequential matrix allocation." });
       return;
     }
-    if (!customer || !customerCode || !typeOfWork || !startDateStr || !endDateStr) {
-      toast({ variant: "destructive", title: "Validation Failure", description: "Identity Node (Customer + Code), Type of Work, and Timeline are mandatory." });
+    if (!customer || !customerCode || customerCode.length !== 3 || !typeOfWork || !startDateStr || !endDateStr) {
+      toast({ variant: "destructive", title: "Validation Failure", description: "Identity Node (Customer + Valid Code), Type of Work, and Timeline are mandatory." });
       return;
     }
 
@@ -263,9 +264,15 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
   const previewId = useMemo(() => {
     if (!isNew) return displayId;
-    if (!customerCode || !typeOfWork || !nextSerialPreview) return "CCC-TYPE-NNN";
-    return `${customerCode}-${WORK_TYPE_CODES[typeOfWork] || '???'}-${nextSerialPreview.toString().padStart(3, '0')}`;
+    const code = customerCode && customerCode.length === 3 ? customerCode : "CODE";
+    const type = typeOfWork ? (WORK_TYPE_CODES[typeOfWork] || 'TYPE') : "TYPE";
+    const seq = nextSerialPreview ? nextSerialPreview.toString().padStart(3, '0') : "SEQ";
+    return `${code}-${type}-${seq}`;
   }, [isNew, displayId, customerCode, typeOfWork, nextSerialPreview]);
+
+  const isCodeMissing = useMemo(() => {
+    return isNew && customer && (!customerCode || customerCode.length !== 3);
+  }, [isNew, customer, customerCode]);
 
   return (
     <div className="space-y-8 max-w-[1300px] mx-auto pb-20 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -295,7 +302,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
           </Button>
           {!readOnly && (
             <Button 
-              disabled={isCommitting || !isOnline}
+              disabled={isCommitting || !isOnline || isCodeMissing}
               type="button"
               className="flex-1 md:flex-none bg-[#001F3D] hover:bg-black text-white gap-3 h-12 px-8 font-bold text-[10px] uppercase tracking-widest rounded-xl shadow-xl shadow-primary/20 transition-all" 
               onClick={handleCommitOrder}
@@ -345,11 +352,19 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Input 
                   disabled={readOnly || isCommitting}
                   maxLength={3}
-                  placeholder="CCC" 
-                  className="h-12 bg-white border-2 border-primary/10 rounded-xl text-center font-code font-black text-lg uppercase focus-visible:ring-primary/20" 
+                  placeholder="???" 
+                  className={cn(
+                    "h-12 bg-white border-2 rounded-xl text-center font-code font-black text-lg uppercase focus-visible:ring-primary/20",
+                    isCodeMissing ? "border-red-500" : "border-primary/10"
+                  )} 
                   value={customerCode}
                   onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
                 />
+                {isCodeMissing && (
+                  <p className="text-[8px] text-red-500 font-bold uppercase mt-1 ml-1 animate-pulse">
+                    CUSTOMER SHORT CODE NOT CONFIGURED
+                  </p>
+                )}
               </div>
 
               <div className="space-y-3">

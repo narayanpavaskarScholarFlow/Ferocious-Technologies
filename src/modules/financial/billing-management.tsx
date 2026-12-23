@@ -426,6 +426,7 @@ const FullPageEditor = ({
   printRef,
   activeDesignerTemplate,
   onBack,
+  isExisting,
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -450,6 +451,7 @@ const FullPageEditor = ({
   printRef: React.RefObject<HTMLDivElement | null>;
   activeDesignerTemplate: PrintLayout | undefined;
   onBack: () => void;
+  isExisting: boolean;
 }) => {
   const {toast} = useToast();
 
@@ -524,18 +526,6 @@ const FullPageEditor = ({
     return totalBaseVal - totalQuotationVal;
   }, [totalBaseVal, totalQuotationVal]);
 
-  // QR-61: Robust mismatch detection with detailed diagnostic instructions
-  useEffect(() => {
-    if (formData.status === 'Revised' && parseInt(formData.revisionNumber || '0') === 0) {
-       toast({
-         variant: "destructive",
-         title: "Data Matrix Mismatch",
-         description: "Status is REVISED but revision ID is R00. Create a quotation revision to unlock the discount matrix.",
-         duration: 6000
-       });
-    }
-  }, [formData.status, formData.revisionNumber, toast]);
-
   return (
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
       <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
@@ -549,7 +539,7 @@ const FullPageEditor = ({
           </div>
         </div>
         <div className="flex gap-3">
-          {parseInt(formData.revisionNumber || '0') === 0 && !readOnly && formData.id && (
+          {parseInt(formData.revisionNumber || '0') === 0 && !readOnly && isExisting && (
             <Button 
               className="bg-primary text-slate-900 h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2"
               onClick={onCreateRevision}
@@ -997,7 +987,6 @@ export function BillingManagement({
     setIsRecordFormOpen(false);
   };
 
-  // QR-61: Implementation of the Revision Creation Workflow
   const handleCreateRevision = () => {
     if (!editingRecordId || !formData.id) return;
     
@@ -1005,7 +994,6 @@ export function BillingManagement({
     const nextRevNum = (currentRevNum + 1).toString();
     const newId = `REC-${Date.now()}`;
     
-    // Construct the revised document identifier (e.g. QT-1234/R1)
     const baseNumber = formData.parentNumber || formData.number || '';
     const cleanBaseNumber = baseNumber.split('/R')[0];
     const newDocNumber = `${cleanBaseNumber}/R${nextRevNum}`;
@@ -1019,7 +1007,6 @@ export function BillingManagement({
       status: 'Revised',
       date: new Date().toISOString().split('T')[0],
       updatedAt: new Date().toISOString(),
-      // Carry over calculations for initialization
       subTotal: totalBaseVal,
       discountTotal: totalDiscountVal,
       taxableValue: totalQuotationVal,
@@ -1029,7 +1016,6 @@ export function BillingManagement({
 
     onSaveRecord(revisedRecord as BillingRecord);
     
-    // Switch the editor context to the new revision node
     setEditingRecordId(newId);
     setFormData(revisedRecord);
     
@@ -1124,6 +1110,7 @@ export function BillingManagement({
           totalAdditionalChargesValue={totalAdditionalChargesValue} grandTotal={grandTotal} 
           showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} setHistoryBaseNumber={setHistoryBaseNumber}
           printRef={printRef} activeDesignerTemplate={activeDesignerTemplate} onBack={() => setIsRecordFormOpen(false)}
+          isExisting={!!editingRecordId}
         />
       ) : (
         <div className="p-8 space-y-8 no-print">

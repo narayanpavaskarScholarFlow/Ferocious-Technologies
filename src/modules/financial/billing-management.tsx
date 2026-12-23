@@ -513,6 +513,15 @@ const FullPageEditor = ({
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === activeTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
 
+  // QR-60: High-fidelity billing summary calculations
+  const totalBaseVal = useMemo(() => {
+    return (formData.items || []).reduce((acc, i) => acc + ((i.qty || 0) * (i.price || 0)), 0);
+  }, [formData.items]);
+
+  const totalDiscountVal = useMemo(() => {
+    return totalBaseVal - totalQuotationVal;
+  }, [totalBaseVal, totalQuotationVal]);
+
   return (
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
       <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
@@ -714,8 +723,65 @@ const FullPageEditor = ({
           <div className="col-span-12 lg:col-span-5 space-y-6">
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-6">
               <div className="flex items-center justify-between border-b pb-4"><h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2"><Receipt className="h-4 w-4" /> Billing Summary</h3>{!readOnly && <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5 hover:bg-primary/10"><PlusCircle className="h-3.5 w-3.5" /> Add Charge</Button>}</div>
-              <div className="space-y-4">{(formData.additionalChargesList || []).map((charge, cIdx) => (<div key={charge.id || cIdx} className="grid grid-cols-12 gap-2 items-end"><div className="col-span-5"><Select disabled={readOnly} value={charge.type} onValueChange={(val: any)=>handleUpdateCharge(cIdx, {type: val})}><SelectTrigger className="h-9 text-[10px] bg-slate-50 border-none rounded-lg"><SelectValue /></SelectTrigger><SelectContent className="rounded-lg shadow-xl"><SelectItem value="TRANSPORT" className="text-[10px] font-bold uppercase">TRANSPORT</SelectItem><SelectItem value="PACKING" className="text-[10px] font-bold uppercase">PACKING</SelectItem><SelectItem value="LIFTING" className="text-[10px] font-bold uppercase">LIFTING</SelectItem><SelectItem value="OTHER" className="text-[10px] font-bold uppercase">OTHER</SelectItem></SelectContent></Select></div><div className="col-span-5"><Input disabled={readOnly} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} /></div><div className="col-span-2"><Button disabled={readOnly} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button></div></div>))}</div>
-              <div className="space-y-4 pt-4"><div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase"><span>Sub Total (Excl. Tax)</span><span>₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>{formData.discountTotal && formData.discountTotal > 0 && (<div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest"><span>Total Discount</span><span>- ₹ {formData.discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>)}<div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>Taxable Value</span><span>₹ {(totalQuotationVal - (formData.discountTotal || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div><div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase"><span>GST Matrix</span><span>₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div><div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner"><span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span><span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div><div className="pt-4 space-y-1"><p className="text-[7px] font-black text-slate-300 tracking-[0.4em]">TRANSCRIPTION PROTOCOL</p><p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p></div></div>
+              
+              {/* QR-60: Revised Billing Summary Sequence */}
+              <div className="space-y-4">
+                {(formData.additionalChargesList || []).map((charge, cIdx) => (
+                  <div key={charge.id || cIdx} className="grid grid-cols-12 gap-2 items-end">
+                    <div className="col-span-5">
+                      <Select disabled={readOnly} value={charge.type} onValueChange={(val: any)=>handleUpdateCharge(cIdx, {type: val})}>
+                        <SelectTrigger className="h-9 text-[10px] bg-slate-50 border-none rounded-lg"><SelectValue /></SelectTrigger>
+                        <SelectContent className="rounded-lg shadow-xl">
+                          <SelectItem value="TRANSPORT" className="text-[10px] font-bold uppercase">TRANSPORT</SelectItem>
+                          <SelectItem value="PACKING" className="text-[10px] font-bold uppercase">PACKING</SelectItem>
+                          <SelectItem value="LIFTING" className="text-[10px] font-bold uppercase">LIFTING</SelectItem>
+                          <SelectItem value="OTHER" className="text-[10px] font-bold uppercase">OTHER</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="col-span-5">
+                      <Input disabled={readOnly} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
+                    </div>
+                    <div className="col-span-2">
+                      <Button disabled={readOnly} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-4 pt-4">
+                <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                  <span>SUBTOTAL (GROSS)</span>
+                  <span>₹ {totalBaseVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                </div>
+                
+                {showDiscount && (
+                  <div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest animate-in slide-in-from-top-1 duration-300">
+                    <span>TOTAL DISCOUNT (-)</span>
+                    <span>- ₹ {totalDiscountVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                  <span>TAXABLE VALUE (NET)</span>
+                  <span>₹ {totalQuotationVal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                </div>
+
+                <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                  <span>GST MATRIX</span>
+                  <span>₹ {totalTax.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                </div>
+
+                <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
+                  <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
+                  <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                </div>
+
+                <div className="pt-4 space-y-1">
+                  <p className="text-[7px] font-black text-slate-300 tracking-[0.4em]">TRANSCRIPTION PROTOCOL</p>
+                  <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p>
+                </div>
+              </div>
             </Card>
 
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-8">
@@ -825,12 +891,21 @@ export function BillingManagement({
     return uiSettings.allLayouts?.find(l => l.documentType === docType && l.status === 'Active');
   }, [uiSettings.allLayouts, activeTab]);
 
+  // QR-60: Revised calculation hub for parent state synchronization
   const totalQuotationVal = useMemo(() => {
     return (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0);
   }, [formData.items]);
 
+  const totalBaseVal = useMemo(() => {
+    return (formData.items || []).reduce((acc, i) => acc + ((i.qty || 0) * (i.price || 0)), 0);
+  }, [formData.items]);
+
+  const totalDiscountVal = useMemo(() => {
+    return totalBaseVal - totalQuotationVal;
+  }, [totalBaseVal, totalQuotationVal]);
+
   const totalTax = useMemo(() => {
-    return (formData.items || []).reduce((acc, i) => acc + (i.total * (i.gstRate/100)), 0);
+    return (formData.items || []).reduce((acc, i) => acc + ((i.total || 0) * ((i.gstRate || 0)/100)), 0);
   }, [formData.items]);
 
   const totalAdditionalChargesValue = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
@@ -841,11 +916,23 @@ export function BillingManagement({
     return total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.isRoundOffActive]);
 
+  // QR-60: Robust showDiscount calculation using revision identifier as source of truth
   const showDiscount = useMemo(() => {
      if (activeTab !== 'quotation' && activeTab !== 'invoice') return false;
-     const revNum = parseInt(formData.revisionNumber || '0');
+     const revNum = parseInt(formData.revisionNumber || '0', 10);
      return revNum > 0;
   }, [activeTab, formData.revisionNumber]);
+
+  // QR-60: Inconsistency Alert
+  useEffect(() => {
+    if (isRecordFormOpen && formData.status === 'Revised' && !showDiscount) {
+       toast({
+         variant: "destructive",
+         title: "Data Matrix Mismatch",
+         description: "Status is REVISED but revision ID is R00. Discount matrix remains hidden per institutional rule."
+       });
+    }
+  }, [isRecordFormOpen, formData.status, showDiscount, toast]);
 
   const handleOpenForm = (type: string, record?: BillingRecord, isView: boolean = false) => {
     setIsViewMode(isView);
@@ -859,6 +946,7 @@ export function BillingManagement({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Draft', 
+        revisionNumber: '0',
         items: [{ id: '1', description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
@@ -872,7 +960,14 @@ export function BillingManagement({
   const handleSave = async () => {
     if (!formData.customerId || !formData.number) return;
     setIsSaving(true);
-    const finalRecord = { ...formData, subTotal: totalQuotationVal, taxTotal: totalTax, amount: grandTotal } as BillingRecord;
+    const finalRecord = { 
+      ...formData, 
+      subTotal: totalBaseVal, 
+      discountTotal: totalDiscountVal,
+      taxableValue: totalQuotationVal,
+      taxTotal: totalTax, 
+      amount: grandTotal 
+    } as BillingRecord;
     onSaveRecord(finalRecord);
     setIsSaving(false);
     setIsRecordFormOpen(false);
@@ -989,10 +1084,10 @@ export function BillingManagement({
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-none hover:bg-slate-100"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleRegistryExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleRegistryPrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => onNavigateToWorkOrder?.(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer" disabled={r.type !== 'quotation'}><Plus className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleRegistryExportPDF(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleRegistryPrint(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => onNavigateToWorkOrder?.(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer" disabled={r.type !== 'quotation'}><Plus className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
                         </DropdownMenuContent>

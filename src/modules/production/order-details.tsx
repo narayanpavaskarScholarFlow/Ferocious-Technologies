@@ -86,6 +86,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const isNew = !orderId;
   const [displayId, setDisplayId] = useState("");
   const [customer, setCustomer] = useState("");
+  const [customerId, setCustomerId] = useState("");
   const [customerCode, setCustomerCode] = useState("");
   const [lead, setLead] = useState("");
   const [projectOwner, setProjectOwner] = useState("");
@@ -111,12 +112,14 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     return (billing || []).filter(record => record.type === 'purchase_order');
   }, [billing]);
 
+  // PRIMARY DATA LOADER
   useEffect(() => {
     if (orderId) {
       const existing = orders.find(o => o.id === orderId);
       if (existing) {
         setDisplayId(existing.id);
         setCustomer(existing.customer);
+        setCustomerId(existing.customerId || "");
         setCustomerCode(existing.customerCode || "");
         setLead(existing.owner || "");
         setProjectOwner(existing.projectOwner || "");
@@ -146,8 +149,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setDisplayId("PENDING_ALLOCATION");
       if (prefilledData) {
         setCustomer(prefilledData.customer || "");
-        const custRecord = customers.find(c => c.name === prefilledData.customer || c.id === prefilledData.customerId);
-        setCustomerCode(custRecord?.shortCode || "");
+        setCustomerId(prefilledData.customerId || "");
         setQuotationId(prefilledData.number || prefilledData.quotationNumber || "");
         setJobWorkId(prefilledData.jobWorkId || "");
         const sourceAmount = parseFloat(prefilledData.amount || prefilledData.targetBudget || "0");
@@ -155,29 +157,31 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         setOrderItems(prefilledData.items || []);
         setStartDateStr(new Date().toISOString().split('T')[0]);
       } else {
-        setCustomer(""); setCustomerCode(""); setLead(""); setProjectOwner(""); setPriority("Medium"); setStatus("Planning");
+        setCustomer(""); setCustomerId(""); setCustomerCode(""); setLead(""); setProjectOwner(""); setPriority("Medium"); setStatus("Planning");
         setStartDateStr(""); setEndDateStr(""); setPoNumber(""); setPoId(""); setQuotationId("");
         setJobWorkId(""); setTypeOfWork(""); setTargetBudget(""); setOrderItems([]);
       }
     }
-  }, [orderId, prefilledData, orders, customers]);
+  }, [orderId, prefilledData, orders]);
 
-  // SYNC: Auto-load Short Code from Customer Master
+  // IDENTITY SYNC: Enhanced 3-letter Short Code Lookup Node
   useEffect(() => {
-    if (!orderId && customer) {
-      const custRecord = customers.find(c => c.name === customer);
-      if (custRecord?.shortCode) {
-        setCustomerCode(custRecord.shortCode);
-      } else if (custRecord) {
-        setCustomerCode("");
-        toast({
-          variant: "destructive",
-          title: "Identity Protocol Error",
-          description: `Customer "${custRecord.name}" is missing a valid 3-letter Short Code. Update Customer Master to proceed.`
-        });
+    if (!orderId && (customerId || customer)) {
+      // High-fidelity lookup using stable ID with case-insensitive name fallback
+      const custRecord = customerId 
+        ? customers.find(c => c.id === customerId)
+        : customers.find(c => c.name.toLowerCase() === customer.toLowerCase());
+      
+      if (custRecord) {
+        if (!customerId) setCustomerId(custRecord.id); // Back-fill identity node if matched via name
+        if (custRecord.shortCode) {
+          setCustomerCode(custRecord.shortCode);
+        } else {
+          setCustomerCode("");
+        }
       }
     }
-  }, [customer, customers, orderId, toast]);
+  }, [customerId, customer, customers, orderId]);
 
   // PREVIEW PROTOCOL: Fetch next sequence node for preview
   useEffect(() => {
@@ -228,7 +232,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
         const orderToSave: Order = {
           id: finalId,
-          customer, customerCode, workTypeCode: typeCode,
+          customer, customerId, customerCode, workTypeCode: typeCode,
           poNumber, poId, quotationId, jobWorkId, typeOfWork,
           startDate: formatDate(startDateStr), endDate: formatDate(endDateStr),
           priority, status, owner: lead || 'Unassigned', projectOwner: projectOwner || 'Not Assigned',
@@ -271,8 +275,8 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   }, [isNew, displayId, customerCode, typeOfWork, nextSerialPreview]);
 
   const isCodeMissing = useMemo(() => {
-    return isNew && customer && (!customerCode || customerCode.length !== 3);
-  }, [isNew, customer, customerCode]);
+    return isNew && (customerId || customer) && (!customerCode || customerCode.length !== 3);
+  }, [isNew, customerId, customer, customerCode]);
 
   return (
     <div className="space-y-8 max-w-[1300px] mx-auto pb-20 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -333,13 +337,20 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                   <Building2 className="h-3 w-3" /> Customer Master
                 </Label>
-                <Select disabled={readOnly || isCommitting} value={customer} onValueChange={setCustomer}>
+                <Select disabled={readOnly || isCommitting} value={customerId} onValueChange={(id) => {
+                  const c = customers.find(x => x.id === id);
+                  if (c) {
+                    setCustomerId(id);
+                    setCustomer(c.name);
+                    setCustomerCode(c.shortCode || "");
+                  }
+                }}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner">
                     <SelectValue placeholder="Identify Account..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
                     {customers.filter(c => c.name).map(c => (
-                      <SelectItem key={c.id} value={c.name} className="text-xs font-bold uppercase tracking-wider">{c.name}</SelectItem>
+                      <SelectItem key={c.id} value={c.id} className="text-xs font-bold uppercase tracking-wider">{c.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

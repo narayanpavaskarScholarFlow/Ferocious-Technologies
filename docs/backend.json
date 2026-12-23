@@ -39,6 +39,8 @@
       "properties": {
         "id": { "type": "string" },
         "customer": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerCode": { "type": "string" },
         "startDate": { "type": "string" },
         "endDate": { "type": "string" },
         "priority": { "type": "string" },
@@ -81,6 +83,7 @@
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" },
+        "shortCode": { "type": "string" },
         "address": { "type": "string" },
         "contactNumber": { "type": "string" },
         "gstNumber": { "type": "string" },

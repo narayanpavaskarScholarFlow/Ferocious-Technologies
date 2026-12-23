@@ -38,8 +38,8 @@ import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
-import { useFirestore, updateDocumentNonBlocking, useFirebase } from '@/firebase';
-import { doc, increment, runTransaction, getDoc } from 'firebase/firestore';
+import { useFirestore, useFirebase } from '@/firebase';
+import { doc, runTransaction, getDoc } from 'firebase/firestore';
 
 interface OrderDetailsProps {
   orderId: string | null;
@@ -55,21 +55,19 @@ interface OrderDetailsProps {
 }
 
 const WORK_TYPES = [
+  "REWORK",
   "MOULD",
   "PRESS TOOL",
-  "SPARE INSERT",
-  "FIXTURE",
-  "GAUGES",
-  "REWORK"
+  "JIG & FIXTURE",
+  "GAUGES"
 ];
 
 const WORK_TYPE_CODES: Record<string, string> = {
+  "REWORK": "RW",
   "MOULD": "MLD",
   "PRESS TOOL": "PT",
-  "SPARE INSERT": "SPI",
-  "FIXTURE": "FX",
-  "GAUGES": "GS",
-  "REWORK": "RW"
+  "JIG & FIXTURE": "JF",
+  "GAUGES": "GS"
 };
 
 const ORDER_STATUS_WORKFLOW = [
@@ -105,6 +103,9 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const [targetBudget, setTargetBudget] = useState("");
   const [orderItems, setOrderItems] = useState<BillingLineItem[]>([]);
   const [isCommitting, setIsCommitting] = useState(false);
+
+  // PREVIEW NODE: Atomic counter lookup for ID preview
+  const [nextSerialPreview, setNextSerialPreview] = useState<number | null>(null);
 
   const purchaseOrders = useMemo(() => {
     return (billing || []).filter(record => record.type === 'purchase_order');
@@ -145,12 +146,12 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       setDisplayId("PENDING_ALLOCATION");
       if (prefilledData) {
         setCustomer(prefilledData.customer || "");
-        const custRecord = customers.find(c => c.name === prefilledData.customer);
+        const custRecord = customers.find(c => c.name === prefilledData.customer || c.id === prefilledData.customerId);
         setCustomerCode(custRecord?.shortCode || "");
-        setQuotationId(prefilledData.quotationNumber || "");
+        setQuotationId(prefilledData.number || prefilledData.quotationNumber || "");
         setJobWorkId(prefilledData.jobWorkId || "");
-        const sourceAmount = parseFloat(prefilledData.targetBudget || "0");
-        setTargetBudget((sourceAmount * 0.7).toFixed(2));
+        const sourceAmount = parseFloat(prefilledData.amount || prefilledData.targetBudget || "0");
+        setTargetBudget(sourceAmount.toFixed(2));
         setOrderItems(prefilledData.items || []);
         setStartDateStr(new Date().toISOString().split('T')[0]);
       } else {
@@ -161,20 +162,40 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     }
   }, [orderId, prefilledData, orders, customers]);
 
-  // Sync Customer Code when Customer changes
+  // SYNC: Auto-load Short Code from Customer Master
   useEffect(() => {
     if (!orderId && customer) {
       const custRecord = customers.find(c => c.name === customer);
       if (custRecord?.shortCode) {
         setCustomerCode(custRecord.shortCode);
+      } else if (custRecord) {
+        toast({
+          variant: "destructive",
+          title: "Identity Protocol Error",
+          description: `Customer "${custRecord.name}" is missing a valid 3-letter Short Code. Update Customer Master to proceed.`
+        });
       }
     }
-  }, [customer, customers, orderId]);
+  }, [customer, customers, orderId, toast]);
+
+  // PREVIEW PROTOCOL: Fetch next sequence node for preview
+  useEffect(() => {
+    if (isNew && customerCode && typeOfWork) {
+      const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
+      const sequencePath = `production_sequences/${customerCode}_${typeCode}`;
+      const counterRef = doc(db, 'counters', sequencePath);
+      getDoc(counterRef).then(snap => {
+        setNextSerialPreview((snap.exists() ? snap.data().current : 0) + 1);
+      });
+    } else {
+      setNextSerialPreview(null);
+    }
+  }, [isNew, customerCode, typeOfWork, db]);
 
   const handleCommitOrder = async () => {
     if (readOnly) return;
     if (!isOnline) {
-      toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation is unavailable while offline. Live connection required for sequence matrix allocation." });
+      toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation requires a live connection for sequential matrix allocation." });
       return;
     }
     if (!customer || !customerCode || !typeOfWork || !startDateStr || !endDateStr) {
@@ -199,10 +220,10 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         const nextSerial = (counterDoc.exists() ? counterDoc.data().current : 0) + 1;
         const finalId = `${customerCode}-${typeCode}-${nextSerial.toString().padStart(3, '0')}`;
 
-        // Integrity Verification: Collision check
+        // Integrity Verification
         const existingRef = doc(db, 'orders', finalId);
         const existingDoc = await transaction.get(existingRef);
-        if (existingDoc.exists()) throw new Error(`Document identifier conflict: ${finalId}. Re-executing sequence allocation.`);
+        if (existingDoc.exists()) throw new Error(`Document identifier conflict: ${finalId}. The sequence node is already occupied.`);
 
         const orderToSave: Order = {
           id: finalId,
@@ -219,17 +240,21 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         transaction.set(existingRef, orderToSave, { merge: true });
         transaction.set(counterRef, { current: nextSerial }, { merge: true });
 
+        // Link with Job Work node if applicable
         if (jobWorkId) {
-          transaction.update(doc(db, 'job_work', jobWorkId), {
-            orderId: finalId, status: 'In Progress', updatedAt: new Date().toISOString()
+          const jwRef = doc(db, 'job_work', jobWorkId);
+          transaction.update(jwRef, {
+            orderId: finalId, 
+            status: 'In Progress', 
+            updatedAt: new Date().toISOString()
           });
         }
       });
 
-      toast({ title: "Work Order Committed", description: "Sequential matrix identity node synchronized successfully." });
+      toast({ title: "Work Order Committed", description: "Identity node assigned and sequence matrix updated." });
       onBack();
     } catch (err: any) {
-      console.error(err);
+      console.error('Work Order Transaction Failure:', err);
       toast({ variant: "destructive", title: "Persistence Failure", description: err.message || "An atomic conflict occurred." });
     } finally {
       setIsCommitting(false);
@@ -238,9 +263,9 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
   const previewId = useMemo(() => {
     if (!isNew) return displayId;
-    if (!customerCode || !typeOfWork) return "CCC-TYPE-NNN";
-    return `${customerCode}-${WORK_TYPE_CODES[typeOfWork] || '???'}-001`;
-  }, [isNew, displayId, customerCode, typeOfWork]);
+    if (!customerCode || !typeOfWork || !nextSerialPreview) return "CCC-TYPE-NNN";
+    return `${customerCode}-${WORK_TYPE_CODES[typeOfWork] || '???'}-${nextSerialPreview.toString().padStart(3, '0')}`;
+  }, [isNew, displayId, customerCode, typeOfWork, nextSerialPreview]);
 
   return (
     <div className="space-y-8 max-w-[1300px] mx-auto pb-20 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -252,7 +277,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
           <div className="flex flex-col">
             <div className="flex items-center gap-2 mb-1">
               <h2 className="text-3xl font-display font-bold uppercase text-[#001F3D] tracking-tight leading-none">
-                {readOnly ? 'View Work Order' : isNew ? 'Initialize Work Order' : 'Work Orders'}
+                {readOnly ? 'View Work Order' : isNew ? 'Initialize Work Order' : 'Work Order Matrix'}
               </h2>
               <div className="h-2 w-2 rounded-full bg-accent animate-pulse-red" />
             </div>
@@ -291,7 +316,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.25em]">Traceability Protocol</h3>
               </div>
               <div className="bg-slate-900 text-white px-6 py-2 rounded-xl flex items-center gap-4 shadow-xl">
-                 <span className="text-[8px] font-black text-white/40 uppercase tracking-widest">Number Preview:</span>
+                 <span className="text-[8px] font-black text-white/40 uppercase tracking-widest">Serial Preview:</span>
                  <span className="text-xs font-code font-black text-primary uppercase">{previewId}</span>
               </div>
             </div>
@@ -302,7 +327,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   <Building2 className="h-3 w-3" /> Customer Master
                 </Label>
                 <Select disabled={readOnly || isCommitting} value={customer} onValueChange={setCustomer}>
-                  <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
+                  <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner">
                     <SelectValue placeholder="Identify Account..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
@@ -371,9 +396,9 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
-                  <Link2 className="h-3 w-3" /> Job Work Matrix Node
+                  <Link2 className="h-3 w-3" /> Quotation Linkage
                 </Label>
-                <Input value={jobWorkId || 'MANUAL_ENTRY'} readOnly className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code text-slate-400 opacity-60" />
+                <Input value={quotationId || 'MANUAL_ENTRY'} readOnly className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code text-slate-400 opacity-60" />
               </div>
             </div>
 
@@ -385,7 +410,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                 <div className="space-y-3">
-                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Total Value Matrix</Label>
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Allocated Budget (₹)</Label>
                   <div className="relative">
                     <Input 
                       disabled={readOnly || isCommitting}
@@ -470,11 +495,11 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
             <div className="space-y-10 flex-grow relative z-10">
               <div className="flex items-center justify-between">
                 <h3 className="text-[10px] font-bold text-white/40 uppercase tracking-[0.25em]">Matrix Overview</h3>
-                <Badge className="bg-primary/20 text-primary border-none text-[8px] font-bold uppercase px-2">ORDER_SYNC</Badge>
+                <Badge className="bg-primary/20 text-primary border-none text-[8px] font-bold uppercase px-2">WO_INITIALIZE</Badge>
               </div>
               <div className="space-y-8">
                 <div className="space-y-2">
-                   <p className="text-[8px] font-black text-white/20 uppercase tracking-widest">Source Protocol</p>
+                   <p className="text-[8px] font-black text-white/20 uppercase tracking-widest">Source Document</p>
                    <div className="flex items-center gap-3">
                       <div className="p-2 bg-white/5 rounded-lg text-primary"><FileText className="h-4 w-4" /></div>
                       <span className="text-xs font-bold font-code">{quotationId || 'MANUAL_ENTRY'}</span>
@@ -482,15 +507,15 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 </div>
 
                 <div className="space-y-4">
-                  <p className="text-[9px] font-bold uppercase text-white/30 tracking-widest">Linked Items ({orderItems.length})</p>
+                  <p className="text-[9px] font-bold uppercase text-white/30 tracking-widest">Linked Part Matrix ({orderItems.length})</p>
                   <div className="space-y-2">
-                    {orderItems.slice(0, 3).map((item, idx) => (
+                    {orderItems.slice(0, 5).map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center py-2 border-b border-white/5">
                         <span className="text-[10px] font-bold text-white/60 uppercase truncate flex-1 pr-4">{item.description}</span>
                         <span className="text-[10px] font-bold text-primary">{item.qty} {item.unit}</span>
                       </div>
                     ))}
-                    {orderItems.length > 3 && <p className="text-[9px] text-white/20 font-bold uppercase text-center mt-2">+{orderItems.length - 3} More Items</p>}
+                    {orderItems.length > 5 && <p className="text-[9px] text-white/20 font-bold uppercase text-center mt-2">+{orderItems.length - 5} More Items</p>}
                     {orderItems.length === 0 && <p className="text-[9px] text-white/20 font-bold uppercase italic text-center py-4">No Items Attached</p>}
                   </div>
                 </div>

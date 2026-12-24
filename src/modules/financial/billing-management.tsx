@@ -16,7 +16,7 @@ import {
   X,
   Trash2,
   Calendar,
-  Save,
+  Save, 
   Search,
   Edit3,
   CheckCircle2,
@@ -865,7 +865,7 @@ const FullPageEditor = ({
                         <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
                         <th className="p-2 border-r border-white/10 text-right w-[24mm] pr-2">RATE (₹)</th>
                         <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>
-                        {(formData.revisionNumber && parseInt(formData.revisionNumber) > 0) && (
+                        {isRevised && (
                           <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>
                         )}
                         <th className="p-2 text-right w-[24mm] pr-4">TOTAL (₹)</th>
@@ -879,25 +879,37 @@ const FullPageEditor = ({
                          </td>
                          <td className="p-2 border-r border-slate-100">
                            <div className="flex flex-col gap-2 items-start">
-                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>
+                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">
+                               {item.description}
+                             </p>
                              {item.imageUrl && (
                                <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
-                                 <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                                 <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
                                </div>
                              )}
                              {item.note && (
-                               <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>
+                               <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">
+                                 {item.note}
+                               </p>
                              )}
                            </div>
                          </td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td>
+                         <td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">
+                           {item.hsn}
+                         </td>
+                         <td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">
+                           {item.qty}
+                         </td>
                          <td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">
                            ₹ {item.price?.toLocaleString('en-IN', {minimumFractionDigits: 2})}
                          </td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>
-                         {(formData.revisionNumber && parseInt(formData.revisionNumber) > 0) && (
-                           <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-primary">{item.discount}%</td>
+                         <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">
+                           {item.gstRate}%
+                         </td>
+                         {isRevised && (
+                           <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-primary">
+                             {item.discount}%
+                           </td>
                          )}
                          <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">
                            ₹ {item.total?.toLocaleString('en-IN', {minimumFractionDigits: 2})}
@@ -1162,10 +1174,37 @@ export function BillingManagement({
   };
 
   const filteredRecords = useMemo(() => {
-    return records.filter(r => {
-      const isTab = r.type === activeTab;
-      if (!isTab) return false;
-      const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
+    // Grouping logic for Revision Families (QR-65)
+    // 1. Isolate records for the active tab (Quotation/Invoice/etc)
+    const tabRecords = records.filter(r => r.type === activeTab);
+    
+    // 2. Map families to their latest revision node
+    const familyMap: Record<string, BillingRecord> = {};
+    tabRecords.forEach(record => {
+      const num = record.number || '';
+      // Use parentNumber or the base part of number (before /R) as family identifier
+      const rootNumber = record.parentNumber || num.split('/R')[0];
+      
+      if (!rootNumber) return;
+
+      const existing = familyMap[rootNumber];
+      if (!existing) {
+        familyMap[rootNumber] = record;
+      } else {
+        const existingRev = parseInt(existing.revisionNumber || '0', 10);
+        const currentRev = parseInt(record.revisionNumber || '0', 10);
+        if (currentRev > existingRev) {
+          familyMap[rootNumber] = record;
+        }
+      }
+    });
+
+    const latestRecords = Object.values(familyMap);
+
+    // 3. Apply search filter to the latest revision nodes
+    return latestRecords.filter(r => {
+      const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+                           (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
       return matchesSearch;
     });
   }, [records, activeTab, searchTerm]);
@@ -1411,4 +1450,3 @@ export function BillingManagement({
     </div>
   );
 }
-

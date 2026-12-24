@@ -1297,4 +1297,3 @@ export function BillingManagement({
     </div>
   );
 }
-

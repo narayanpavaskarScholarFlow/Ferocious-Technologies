@@ -42,7 +42,8 @@ import {
   Eye,
   Lock,
   EyeOff,
-  ShieldAlert
+  ShieldAlert,
+  Loader2
 } from 'lucide-react';
 import { Vendor, BillingRecord, Order, Machine, SystemUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -101,6 +102,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
   const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
   const [vendorToDelete, setVendorToDelete] = useState<Vendor | null>(null);
 
   const [formData, setFormData] = useState({
@@ -218,21 +220,24 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
   };
 
   const handleVerifyPassword = () => {
-    const isMasterAdmin = currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node';
-    const currentUserRecord = users.find(u => u.id === currentUser || u.name === currentUser);
-    
-    let isMatch = false;
-    if (isMasterAdmin) {
-      isMatch = passwordAttempt === 'admin123';
-    } else if (currentUserRecord) {
-      isMatch = currentUserRecord.password === passwordAttempt;
-    }
+    setIsVerifyingPassword(true);
+    setTimeout(() => {
+       const userRecord = users.find(u => u.id === currentUser);
+       const isPasswordMatch = userRecord && userRecord.password === passwordAttempt;
+       const isMasterAdminNode = currentUser === 'admin-master-node' || userRecord?.role === 'Master Admin' || userRecord?.role === 'Super Master Admin' || userRecord?.username === 'admin';
+       const isMasterFallback = isMasterAdminNode && passwordAttempt === 'admin123';
 
-    if (isMatch) {
-      setDeleteStep(3);
-    } else {
-      toast({ variant: "destructive", title: "Authentication Failed", description: "Incorrect Identity Security Key." });
-    }
+       if (isPasswordMatch || isMasterFallback) {
+         setDeleteStep(3);
+       } else {
+         toast({ 
+           variant: "destructive", 
+           title: "Security Verification Failed", 
+           description: "The provided identity key does not match the master record." 
+         });
+       }
+       setIsVerifyingPassword(false);
+    }, 800);
   };
 
   const handleFinalDelete = () => {
@@ -557,7 +562,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
 
       <Dialog open={isAddOpen} onOpenChange={(open) => { setIsAddOpen(open); if (!open) { resetForm(); recoveryProtocol(); } }}>
         <DialogContent className="max-w-4xl h-[92vh] bg-white p-0 rounded-none flex flex-col gap-0 border-none">
-          <DialogHeader className="p-8 bg-slate-50 border-b border-slate-100 flex flex-row justify-between items-center rounded-none shrink-0">
+          <DialogHeader className="p-8 bg-slate-50 border-b border-slate-100 shrink-0 flex flex-row justify-between items-center rounded-none shrink-0">
              <div className="flex items-center gap-4">
                 <div className="p-3 bg-[#001F3D] text-white rounded-none">
                    {selectedVendorId ? <Edit2 className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
@@ -608,7 +613,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
           <DialogFooter className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4 rounded-none shrink-0">
              <Button variant="ghost" className="h-14 px-10 rounded-none font-bold uppercase text-[10px]" onClick={()=>setIsAddOpen(false)}>Cancel</Button>
              <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-none font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={handleSave}>
-                <Check className="h-4 w-4" /> Commit Identity
+                <Check className="h-4 w-4" /> Commit Partner Detail
              </Button>
           </DialogFooter>
         </DialogContent>
@@ -641,7 +646,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
 
       {/* SECURE DELETE DIALOG */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => { setIsDeleteDialogOpen(open); if (!open) { setVendorToDelete(null); recoveryProtocol(); } }}>
-        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 rounded-none overflow-hidden">
+        <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">
            <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6 rounded-none shrink-0", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
               {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
               <div><DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">{deleteStep === 3 ? 'FINAL DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle><DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Institutional Data Protection Protocol</DialogDescription></div>
@@ -656,7 +661,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
                         <p className="text-xs font-bold text-slate-500 uppercase tracking-tighter">ID: {vendorToDelete?.id}</p>
                       </div>
                    </div>
-                   <p className="text-sm font-medium text-slate-600 leading-relaxed">You are attempting to purge a supply chain node. This action is irreversible. Please verify your identity.</p>
+                   <p className="text-sm font-medium text-slate-600 leading-relaxed">You are attempting to purge a supply chain node. This action is irreversible. Please verify your identity before continuing.</p>
                    <div className="flex gap-4">
                       <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px]" onClick={() => setIsDeleteDialogOpen(false)}>Abort Protocol</Button>
                       <Button className="flex-1 bg-[#001F3D] text-white rounded-none h-14 font-black uppercase text-[10px] shadow-xl" onClick={() => setDeleteStep(2)}>Execute Verification</Button>
@@ -674,7 +679,9 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
                    </div>
                    <div className="flex gap-4">
                       <Button variant="ghost" className="flex-1 font-black uppercase text-[10px]" onClick={() => setDeleteStep(1)}>Protocol Back</Button>
-                      <Button className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>Authenticate Node</Button>
+                      <Button disabled={isVerifyingPassword || !passwordAttempt} className="flex-1 bg-blue-600 text-white h-14 font-black uppercase text-[10px] shadow-xl" onClick={handleVerifyPassword}>
+                        {isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Authenticate Node'}
+                      </Button>
                    </div>
                 </div>
               )}

@@ -42,7 +42,9 @@ import {
   Copy,
   Archive,
   Receipt,
-  PlusCircle
+  PlusCircle,
+  ChevronRight,
+  Plus as PlusIcon
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -928,7 +930,6 @@ export function BillingManagement({
       const seriesKey = `${type}_${fy}`;
       const series = uiSettings.numberSeries?.[seriesKey];
       
-      // REFINED LOOKUP PROTOCOL: Restoring continued sequence logic
       let initialNumber = "";
       if (series) {
          initialNumber = formatDocNumber(series.prefix, series.currentNumber + 1, series.length, fy);
@@ -994,33 +995,66 @@ export function BillingManagement({
     } finally { setIsSaving(false); }
   };
 
-  const handleCreateRevision = () => {
-    if (!editingRecordId || !formData.id) return;
-    const currentRevNum = parseInt(formData.revisionNumber || '0', 10);
-    const nextRevNum = (currentRevNum + 1).toString();
-    const newId = `REC-${Date.now()}`;
-    const baseNumber = formData.parentNumber || formData.number || '';
-    const cleanBaseNumber = baseNumber.split('/R')[0];
-    const newDocNumber = `${cleanBaseNumber}/R${nextRevNum}`;
-    const revisedRecord: Partial<BillingRecord> = { ...formData, id: newId, number: newDocNumber, parentNumber: cleanBaseNumber, revisionNumber: nextRevNum, status: 'Revised', date: new Date().toISOString().split('T')[0], updatedAt: new Date().toISOString() };
-    onSaveRecord(revisedRecord as BillingRecord);
-    setEditingRecordId(newId);
-    setFormData(revisedRecord);
-    toast({ title: "Revision Initialized", description: `R${nextRevNum} created.` });
-  };
-
-  const handleExportPDF = async () => {
+  const handleExportPDF = async (record?: BillingRecord) => {
+    const data = record || formData;
     const element = printRef.current;
-    if (!element) return;
-    setIsGeneratingPDF(true); element.classList.remove('hidden');
+    if (!element || !data.number) return;
+    
+    setIsGeneratingPDF(true); 
+    element.classList.remove('hidden');
+    
+    // Temporarily sync formData for DynamicA4Renderer if called from list
+    const originalFormData = formData;
+    if (record) setFormData(record);
+
     try {
+      // Small delay to allow react to render the record into the print node
+      await new Promise(resolve => setTimeout(resolve, 800));
       const canvas = await html2canvas(element, { scale: 2 });
       const pdf = new jsPDF('p', 'mm', 'a4');
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
       pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`${formData.number}.pdf`);
-    } finally { element.classList.add('hidden'); setIsGeneratingPDF(false); }
+      pdf.save(`${data.number}.pdf`);
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Export Error', description: 'Conversion protocol failed.' });
+    } finally { 
+      element.classList.add('hidden'); 
+      setIsGeneratingPDF(false); 
+      if (record) setFormData(originalFormData);
+    }
+  };
+
+  const handlePrint = async (record?: BillingRecord) => {
+    const data = record || formData;
+    const element = printRef.current;
+    if (!element) return;
+    
+    element.classList.remove('hidden');
+    const originalFormData = formData;
+    if (record) setFormData(record);
+
+    try {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      window.print();
+    } finally {
+      element.classList.add('hidden');
+      if (record) setFormData(originalFormData);
+    }
+  };
+
+  const handleCreateRevision = () => {
+    if (!editingRecordId || !formData.id) return;
+    const currentRevNum = parseInt(formData.revisionNumber || '0', 10);
+    const nextRevNum = (currentRevNum + 1).toString();
+    const newId = `REC-${Date.now()}`;
+    const baseNumber = formData.parentNumber || (formData.number || '').split('/R')[0];
+    const newDocNumber = `${baseNumber}/R${nextRevNum}`;
+    const revisedRecord: Partial<BillingRecord> = { ...formData, id: newId, number: newDocNumber, parentNumber: baseNumber, revisionNumber: nextRevNum, status: 'Revised', date: new Date().toISOString().split('T')[0], updatedAt: new Date().toISOString() };
+    onSaveRecord(revisedRecord as BillingRecord);
+    setEditingRecordId(newId);
+    setFormData(revisedRecord);
+    toast({ title: "Revision Initialized", description: `R${nextRevNum} created.` });
   };
 
   const handleVerifyPassword = () => {
@@ -1056,12 +1090,20 @@ export function BillingManagement({
     return Object.values(familyMap).filter(r => (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()));
   }, [records, activeTab, searchTerm]);
 
+  const metrics = useMemo(() => {
+    const tabFiltered = records.filter(r => r.type === activeTab);
+    const valuation = tabFiltered.reduce((acc, r) => acc + (r.amount || 0), 0);
+    const pending = tabFiltered.filter(r => r.status === 'Draft' || r.status === 'Pending').length;
+    const settled = tabFiltered.filter(r => r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed').length;
+    return { total: filteredRecords.length, valuation, pending, settled };
+  }, [records, filteredRecords, activeTab]);
+
   return (
     <div className="h-full flex flex-col gap-0">
       {isRecordFormOpen ? (
         <FullPageEditor 
           formData={formData} setFormData={setFormData} readOnly={isViewMode || permissions[activeTab] === 'read'} 
-          isGeneratingPDF={isGeneratingPDF} handleExportPDF={handleExportPDF} handleSave={handleSave} 
+          isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => handleExportPDF()} handleSave={handleSave} 
           handleSaveAndPrint={() => { handleSave().then(() => handleExportPDF()); }} 
           onCreateRevision={handleCreateRevision} customers={customers} products={products} 
           uiSettings={uiSettings} activeTab={activeTab} isSaving={isSaving} 
@@ -1075,13 +1117,22 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <div className="flex justify-between items-center">
             <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">{activeTab.replace('_', ' ')} Registry</h3>
-            <Button onClick={() => handleOpenForm(activeTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black"><Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
+            <Button onClick={() => handleOpenForm(activeTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black"><PlusIcon className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
           </div>
+
+          {/* RESTORED INSTITUTIONAL KPI MATRIX */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D]">{metrics.total}</p></Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {metrics.valuation.toLocaleString('en-IN')}</p></Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{metrics.pending}</p></Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{metrics.settled}</p></Card>
+          </div>
+
           <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
             <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-center gap-4">
               <div className="relative w-full md:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                <Input placeholder="Filter..." className="pl-9 h-10 bg-white border-slate-200 text-xs font-bold uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                <Input placeholder="Filter matrix..." className="pl-9 h-10 bg-white border-slate-200 text-xs font-bold uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
               </div>
             </div>
             <Table>
@@ -1091,7 +1142,7 @@ export function BillingManagement({
                   <TableHead className="font-bold text-[10px] uppercase">Customer</TableHead>
                   <TableHead className="text-right text-[10px] font-bold uppercase">Amount</TableHead>
                   <TableHead className="text-center text-[10px] font-bold uppercase">Status</TableHead>
-                  <TableHead className="text-right px-8"></TableHead>
+                  <TableHead className="text-right px-8">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1107,6 +1158,21 @@ export function BillingManagement({
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
+                          
+                          {/* RESTORED ACTIONS */}
+                          <DropdownMenuItem onSelect={() => handleExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handlePrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => {
+                              onNavigateToWorkOrder?.({
+                                customer: r.customerName,
+                                customerId: r.customerId,
+                                quotationId: r.id,
+                                quotationNumber: r.number,
+                                items: r.items,
+                                targetBudget: r.amount?.toString()
+                              });
+                          }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
+                          
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
                         </DropdownMenuContent>
@@ -1122,7 +1188,7 @@ export function BillingManagement({
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} />
       
       <Dialog open={isDeleteModalOpen} onOpenChange={o => { if (!o) setIsDeleteModalOpen(false); }}>
-        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden">
+        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl">
           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
             {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
             <DialogTitle className="text-2xl font-display font-black uppercase">{deleteStep === 3 ? 'DESTRUCTION' : 'VERIFICATION'}</DialogTitle>
@@ -1207,3 +1273,4 @@ export function BillingManagement({
     </div>
   );
 }
+

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo } from 'react';
@@ -43,7 +42,8 @@ import {
   Lock,
   EyeOff,
   ShieldAlert,
-  Loader2
+  Loader2,
+  AlertTriangle
 } from 'lucide-react';
 import { Vendor, BillingRecord, Order, Machine, SystemUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -130,7 +130,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
     const activeVendors = vendors.filter(v => v.status === 'Active').length;
     const totalBusiness = (billing || []).filter(r => r.type === 'purchase_order' || r.type === 'purchase_invoice').reduce((acc, r) => acc + (r.amount || 0), 0);
     const totalInvoiced = (billing || []).filter(r => r.type === 'purchase_invoice').reduce((acc, r) => acc + (r.amount || 0), 0);
-    const totalPayments = (billing || []).filter(r => r.type === 'outward_payment').reduce((acc, r) => acc + (r.amount || 0), 0);
+    const totalPayments = (billing || []).filter(r => r.type === 'inward_payment').reduce((acc, r) => acc + (r.amount || 0), 0);
     const outstanding = totalInvoiced - totalPayments;
     
     const totalInHouseValue = (orders || []).reduce((acc, o) => acc + (parseFloat(o.targetBudget || '0') || 0), 0);
@@ -506,8 +506,8 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
                  </div>
                  <Badge className={cn(
                    "text-xl font-display font-black py-2 px-6 rounded-2xl",
-                   selectedVendorData.status === 'Active' ? 'bg-emerald-500 text-white' : 
-                   selectedVendorData.status === 'On Hold' ? 'bg-amber-500 text-white' : 'bg-slate-500 text-white'
+                   selectedVendorData.status === 'Active' ? 'bg-emerald-50 text-white' : 
+                   selectedVendorData.status === 'On Hold' ? 'bg-amber-50 text-white' : 'bg-slate-50 text-white'
                  )}>
                    {selectedVendorData.status || 'Active'}
                  </Badge>

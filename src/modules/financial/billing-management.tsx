@@ -701,7 +701,16 @@ const FullPageEditor = ({
 
           <div className="col-span-12 lg:col-span-5 space-y-6">
             <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-6">
-              <div className="flex items-center justify-between border-b pb-4"><h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2"><Receipt className="h-4 w-4" /> Billing Summary</h3>{!readOnly && <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5"><PlusCircle className="h-3.5 w-3.5" /> Add Charge</Button>}</div>
+              <div className="flex items-center justify-between border-b pb-4">
+                <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2">
+                  <Receipt className="h-4 w-4" /> Billing Summary
+                </h3>
+                {!readOnly && (
+                  <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5">
+                    <PlusCircle className="h-3.5 w-3.5" /> Add Charge
+                  </Button>
+                )}
+              </div>
               
               <div className="space-y-4">
                 {(formData.additionalChargesList || []).map((charge, cIdx) => (
@@ -932,7 +941,17 @@ export function BillingManagement({
       
       let initialNumber = "";
       if (series) {
-         initialNumber = formatDocNumber(series.prefix, series.currentNumber + 1, series.length, fy);
+         // LEDGER SYNC: Find highest allocated for this specific FY and Type
+         const fyRecords = records.filter(r => r.type === type && r.number.startsWith(fy));
+         let maxSerial = series.currentNumber || 0;
+         
+         fyRecords.forEach(r => {
+           const parts = r.number.split(series.separator || '-');
+           const serial = parseInt(parts[parts.length - 1]);
+           if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
+         });
+
+         initialNumber = formatDocNumber(series.prefix, maxSerial + 1, series.length, fy);
       } else if (users.length === 0) {
          initialNumber = "LOADING SEQUENCE...";
       } else {
@@ -978,7 +997,17 @@ export function BillingManagement({
           const settings = adminDoc.data().uiSettings as UISettings;
           const series = settings.numberSeries?.[seriesKey];
           if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found.`);
-          const nextSerial = (series.currentNumber || 0) + 1;
+          
+          // RECOVERY LOGIC: Use max from counter and ledger
+          const fyRecords = records.filter(r => r.type === formData.type && r.number.startsWith(fy));
+          let maxSerial = series.currentNumber || 0;
+          fyRecords.forEach(r => {
+             const parts = r.number.split(series.separator || '-');
+             const serial = parseInt(parts[parts.length - 1]);
+             if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
+          });
+
+          const nextSerial = maxSerial + 1;
           const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
           const finalRecord = { ...formData, number: finalDocNumber, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
@@ -1003,12 +1032,10 @@ export function BillingManagement({
     setIsGeneratingPDF(true); 
     element.classList.remove('hidden');
     
-    // Temporarily sync formData for DynamicA4Renderer if called from list
     const originalFormData = formData;
     if (record) setFormData(record);
 
     try {
-      // Small delay to allow react to render the record into the print node
       await new Promise(resolve => setTimeout(resolve, 800));
       const canvas = await html2canvas(element, { scale: 2 });
       const pdf = new jsPDF('p', 'mm', 'a4');
@@ -1120,7 +1147,6 @@ export function BillingManagement({
             <Button onClick={() => handleOpenForm(activeTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black"><PlusIcon className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
           </div>
 
-          {/* RESTORED INSTITUTIONAL KPI MATRIX */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
             <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D]">{metrics.total}</p></Card>
             <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {metrics.valuation.toLocaleString('en-IN')}</p></Card>
@@ -1158,8 +1184,6 @@ export function BillingManagement({
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
-                          
-                          {/* RESTORED ACTIONS */}
                           <DropdownMenuItem onSelect={() => handleExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => handlePrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => {

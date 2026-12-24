@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -96,7 +97,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES, BillingRecord } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -217,6 +218,7 @@ interface ProfileSettingsProps {
   onNavigateToDetail?: (userId: string) => void;
   title?: string;
   auditLogs?: AuditLog[];
+  records?: BillingRecord[];
 }
 
 export function ProfileSettings({ 
@@ -229,7 +231,8 @@ export function ProfileSettings({
   currentUserData,
   onNavigateToDetail,
   title = 'Control Center',
-  auditLogs
+  auditLogs,
+  records = []
 }: ProfileSettingsProps) {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('profile');
@@ -298,77 +301,26 @@ export function ProfileSettings({
   }, [selectedMatrixUserId, users]);
 
   const handleUpdatePersonal = () => {
-    let updated: Partial<SystemUser>;
+    if (!currentUserData && !isMasterAdmin) return;
+    
+    let updated: any = {
+      ...personalInfo,
+      name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim(),
+      id: currentUserData?.id || 'admin-master-node',
+      updatedAt: new Date().toISOString()
+    };
 
-    if (isMasterAdmin || isSuperAdmin) {
-      const existingAdmin = masterAdminRecord || currentUserData;
-      updated = {
-        ...existingAdmin,
-        ...personalInfo,
-        id: 'admin-master-node',
-        name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim(),
-        role: isSuperAdmin ? 'Super Master Admin' : 'Master Admin',
-        status: 'active',
-        uiSettings: { ...localUI }
-      };
+    // ARCHITECTURE PROTECTION: Prevent stale UI state from overwriting global counters
+    // unless we are in a tab specifically meant for UI configuration
+    if (isMasterAdmin && ['ui', 'page-governance', 'financial-matrix', 'number-governance', 'terms-master', 'numbering'].includes(activeTab)) {
+      updated.uiSettings = localUI;
       onUpdateUISettings(localUI);
-    } else if (currentUserData) {
-      updated = {
-        ...currentUserData,
-        ...personalInfo,
-        name: `${personalInfo.firstName} ${personalInfo.lastName}`.trim()
-      };
-    } else {
-      return;
+    } else if (currentUserData?.uiSettings) {
+      updated.uiSettings = currentUserData.uiSettings;
     }
 
     onSaveUser(updated as SystemUser);
-    toast({ title: "SAVE DATA", description: "Identity and configuration committed to master ledger." });
-  };
-
-  const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a photo under 200KB for institutional synchronization." });
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPersonalInfo(prev => ({ ...prev, image: reader.result as string }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a logo under 200KB." });
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        updateLocalUIField('brandLogo', reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Image Matrix Overflow", description: "Please use a signature image under 200KB." });
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        updateLocalUIField('signatorySignature', reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+    toast({ title: "IDENTITY SYNCHRONIZED", description: "Node metadata committed to ledger." });
   };
 
   const updateLocalUIField = (key: keyof UISettings, value: any) => {
@@ -442,20 +394,9 @@ export function ProfileSettings({
     }
 
     let updatedTemplates = [...(localUI.commercialTemplates || [])];
-    
-    // Ensure code exists for internal logic (preserve existing or generate new)
     const templateToSave = { ...editingTemplate };
     if (!templateToSave.code) {
       templateToSave.code = templateToSave.name.trim().toUpperCase().replace(/\W+/g, '_').substring(0, 15);
-    }
-
-    const isDuplicateCode = updatedTemplates.some(t => 
-      t.code === templateToSave.code && t.id !== templateToSave.id && t.documentGroup === templateToSave.documentGroup
-    );
-
-    if (isDuplicateCode) {
-      toast({ variant: "destructive", title: "Validation Error", description: "A template with this code already exists in this group." });
-      return;
     }
 
     if (templateToSave.isDefault) {
@@ -473,16 +414,8 @@ export function ProfileSettings({
 
     const newUI = { ...localUI, commercialTemplates: updatedTemplates };
     setLocalUI(newUI);
-
-    const targetAdmin = masterAdminRecord || users.find(u => u.id === 'admin-master-node');
-    if (targetAdmin) {
-      onSaveUser({
-        ...targetAdmin,
-        uiSettings: newUI
-      });
-      toast({ title: "Terms & Conditions saved successfully." });
-      setIsTemplateModalOpen(false);
-    }
+    toast({ title: "Template Cached", description: "Click SAVE DATA to commit to master ledger." });
+    setIsTemplateModalOpen(false);
   };
 
   return (
@@ -943,12 +876,27 @@ export function ProfileSettings({
                         {DOCUMENT_NUMBERING_TYPES.map(type => {
                           const seriesKey = `${type.id}_${currentFY}`;
                           const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix };
+                          
+                          // LEDGER-AWARE PREVIEW FOR QUOTATIONS
+                          let displaySerial = series.currentNumber + 1;
+                          if (type.id === 'quotation' && records) {
+                            const fy = getFinancialYear();
+                            const fyRecords = records.filter(r => r.type === 'quotation' && r.number.startsWith(fy));
+                            let maxSerial = series.currentNumber || 0;
+                            fyRecords.forEach(r => {
+                               const parts = r.number.split(series.separator || '-');
+                               const serial = parseInt(parts[parts.length - 1]);
+                               if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
+                            });
+                            displaySerial = maxSerial + 1;
+                          }
+
                           return (
                             <TableRow key={type.id} className="h-20 border-b border-slate-50 group hover:bg-slate-50/50">
                               <TableCell className="px-8 font-bold text-slate-700 uppercase">{type.label}</TableCell>
                               <TableCell className="text-center">
                                 <Badge className="bg-[#001F3D] text-white border-none font-code font-bold uppercase px-4 py-1.5 text-[11px] shadow-lg">
-                                  {formatDocNumber(series.prefix, series.currentNumber + 1, series.length, currentFY)}
+                                  {formatDocNumber(series.prefix, displaySerial, series.length, currentFY)}
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-right px-8">
@@ -1118,7 +1066,7 @@ export function ProfileSettings({
                                       {localUI.signatorySignature ? (
                                         <img src={localUI.signatorySignature} className="max-h-full max-w-full object-contain" alt="Signature Preview" />
                                       ) : (
-                                        <div className="flex flex-col items-center gap-2 opacity-20"><LucideImage className="h-8 w-8" /><p className="text-[8px] font-black uppercase tracking-widest">No Signature Cached</p></div>
+                                        <div className="flex flex-col items-center gap-2 opacity-20"><LucideImage className="h-10 w-10" /><span className="text-[8px] font-black uppercase tracking-widest">No Signature Cached</span></div>
                                       )}
                                       <input type="file" id="sig-upload" className="hidden" accept="image/*" onChange={handleSignatureUpload} />
                                       <label htmlFor="sig-upload" className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[9px] font-black uppercase rounded-xl gap-2"><Upload className="h-6 w-6" /> Replace Matrix</label>
@@ -1244,3 +1192,4 @@ export function ProfileSettings({
     </div>
   );
 }
+

@@ -60,8 +60,9 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, useFirebase } from '@/firebase';
+import { useFirestore, useFirebase, useStorage } from '@/firebase';
 import { doc, runTransaction } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -370,8 +371,10 @@ const FullPageEditor = ({
   isExisting: boolean;
 }) => {
   const {toast} = useToast();
+  const storage = useStorage();
   const [initialData, setInitialData] = useState<string>('');
   const [isConfirmCloseOpen, setIsConfirmCloseOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     setInitialData(JSON.stringify(formData));
@@ -386,6 +389,50 @@ const FullPageEditor = ({
       setIsConfirmCloseOpen(true);
     } else {
       onBack();
+    }
+  };
+
+  const handleAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+    if (!allowedTypes.includes(file.type)) {
+      toast({ variant: 'destructive', title: 'Invalid File Type', description: 'Please upload PDF or Image (JPG/PNG).' });
+      return;
+    }
+
+    if (file.size > 2000000) { 
+      toast({ variant: 'destructive', title: 'File Too Large', description: 'Maximum file size is 2MB.' });
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const storageRef = ref(storage, `purchase_orders/attachments/${formData.id}/${file.name}`);
+      await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(storageRef);
+      setFormData(prev => ({ ...prev, vendorQuotationUrl: url, vendorQuotationName: file.name }));
+      toast({ title: 'Attachment Synchronized', description: 'Vendor quotation uploaded successfully.' });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Upload Failed', description: 'Error transmitting file to storage.' });
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleRemoveAttachment = async () => {
+    if (!formData.vendorQuotationUrl) return;
+    if (!window.confirm('Remove vendor quotation attachment?')) return;
+
+    try {
+      const storageRef = ref(storage, `purchase_orders/attachments/${formData.id}/${formData.vendorQuotationName}`);
+      await deleteObject(storageRef);
+    } catch (err) {
+      console.warn("Storage delete failed, clearing local reference.");
+    } finally {
+      setFormData(prev => ({ ...prev, vendorQuotationUrl: undefined, vendorQuotationName: undefined }));
+      toast({ title: 'Attachment Purged', description: 'Quotation reference removed.' });
     }
   };
 
@@ -451,7 +498,6 @@ const FullPageEditor = ({
   };
 
   const activeQuotationTemplates = useMemo(() => {
-    // ES-24: Fixed dynamic filtering node to correctly associate master terms based on document type
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === activeTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
 
@@ -591,6 +637,42 @@ const FullPageEditor = ({
           </Card>
         </div>
 
+        {activeTab === 'purchase_order' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in slide-in-from-top-2">
+            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
+              <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Vendor Quotation Attachment</h3>
+              <div className="space-y-4">
+                {formData.vendorQuotationUrl ? (
+                  <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100">
+                    <div className="flex items-center gap-3">
+                      <FileText className="h-5 w-5 text-primary" />
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-bold text-slate-700 truncate max-w-[150px]">{formData.vendorQuotationName}</span>
+                        <button type="button" onClick={() => window.open(formData.vendorQuotationUrl, '_blank')} className="text-[9px] font-bold text-primary text-left hover:underline">VIEW ATTACHMENT</button>
+                      </div>
+                    </div>
+                    {!readOnly && (
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={handleRemoveAttachment}><Trash2 className="h-4 w-4" /></Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <input disabled={readOnly || isUploading} type="file" id="po-attachment-upload" className="hidden" accept=".pdf,.jpg,.jpeg,.png" onChange={handleAttachmentUpload} />
+                    <label htmlFor="po-attachment-upload" className={cn(
+                      "h-24 w-full flex flex-col items-center justify-center gap-2 px-4 rounded-xl text-[9px] font-bold uppercase tracking-widest cursor-pointer transition-all border-2 border-dashed",
+                      isUploading ? "opacity-50 cursor-wait" : "bg-slate-50 border-slate-200 text-slate-400 hover:border-primary/50"
+                    )}>
+                      {isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+                      {isUploading ? "TRANSMITTING..." : "ATTACH VENDOR QUOTATION"}
+                    </label>
+                  </div>
+                )}
+                <p className="text-[8px] text-slate-400 font-medium italic">* Supported: PDF, JPG, PNG (Internal Reference Only)</p>
+              </div>
+            </Card>
+          </div>
+        )}
+
         <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl overflow-hidden">
           <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center no-print">
             <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product Matrix</h3>
@@ -674,7 +756,6 @@ const FullPageEditor = ({
                     <div className="p-2 bg-primary/10 rounded-lg text-primary"><FileSignature className="h-5 w-5" /></div>
                     <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Commercial Terms</h3>
                  </div>
-                 {/* ES-24: Template Selector - Corrected to filter by activeTab to match authoritative master terms */}
                  <Select disabled={readOnly} value={formData.termsTemplateId} onValueChange={(val) => { const template = activeQuotationTemplates.find(t => t.id === val); if (template) setFormData(prev => ({...prev, terms: template.content, termsTemplateId: val, termsTemplateName: template.name})); }}>
                     <SelectTrigger className="h-9 w-64 bg-slate-50 border-none rounded-lg text-[9px] font-black uppercase shadow-inner"><SelectValue placeholder="SELECT TEMPLATE MATRIX" /></SelectTrigger>
                     <SelectContent className="rounded-xl shadow-2xl">{activeQuotationTemplates.map(t => <SelectItem key={t.id} value={t.id} className="text-[9px] font-bold uppercase py-2">{t.name}</SelectItem>)}</SelectContent>
@@ -789,7 +870,6 @@ const FullPageEditor = ({
         </div>
       </div>
 
-      {/* CONFIRM DISCARD DIALOG */}
       <Dialog open={isConfirmCloseOpen} onOpenChange={setIsConfirmCloseOpen}>
         <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl">
           <DialogHeader className="p-10 bg-[#001F3D] text-white flex flex-row items-center gap-6">
@@ -1349,7 +1429,7 @@ export function BillingManagement({
       </div>
     </div>
   );
-}
+};
 
 const RevisionHistoryDialog = ({ 
   historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records

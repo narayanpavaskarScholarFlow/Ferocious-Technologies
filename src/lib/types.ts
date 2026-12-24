@@ -249,6 +249,8 @@ export interface BillingRecord {
   termsTemplateId?: string;
   termsTemplateName?: string;
   shippingSameAsBilling?: boolean;
+  vendorQuotationUrl?: string;
+  vendorQuotationName?: string;
 }
 
 export interface BillingLineItem {

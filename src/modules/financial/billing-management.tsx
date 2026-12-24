@@ -150,7 +150,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                         {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
-                            <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
+                            <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
                           </div>
                         )}
                       </div>
@@ -425,6 +425,25 @@ const FullPageEditor = ({
   isExisting: boolean;
 }) => {
   const {toast} = useToast();
+  const [initialData, setInitialData] = useState<string>('');
+  const [isConfirmCloseOpen, setIsConfirmCloseOpen] = useState(false);
+
+  useEffect(() => {
+    setInitialData(JSON.stringify(formData));
+  }, []); // Capture once on mount for change detection
+
+  const isDirty = useMemo(() => {
+    return initialData !== JSON.stringify(formData);
+  }, [formData, initialData]);
+
+  const handleCloseAttempt = () => {
+    if (isDirty && !readOnly) {
+      setIsConfirmCloseOpen(true);
+    } else {
+      onBack();
+    }
+  };
+
   const isRevised = (parseInt(formData.revisionNumber || '0') > 0);
 
   const handleUpdateItem = (idx: number, updates: Partial<BillingLineItem>) => {
@@ -502,7 +521,7 @@ const FullPageEditor = ({
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
       <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={onBack} className="text-white hover:bg-white/10 rounded-full h-10 w-10"><ArrowLeft className="h-5 w-5" /></Button>
+          <Button variant="ghost" size="sm" onClick={handleCloseAttempt} className="text-white hover:bg-white/10 rounded-full h-10 w-10"><ArrowLeft className="h-5 w-5" /></Button>
           <div className="flex flex-col">
             <span className="text-[10px] font-black uppercase tracking-widest text-primary">
               {readOnly ? 'VIEW ONLY' : isRevised ? `REVISION R${formData.revisionNumber}` : 'ORIGINAL PROTOCOL R00'}
@@ -522,6 +541,7 @@ const FullPageEditor = ({
               <Button disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />} Save</Button>
             </>
           )}
+          <Button className="bg-[#001F3D] hover:bg-[#002d4f] text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={handleCloseAttempt}><X className="h-4 w-4" /> Close</Button>
         </div>
       </div>
 
@@ -761,6 +781,23 @@ const FullPageEditor = ({
         </div>
       </div>
 
+      {/* CONFIRM DISCARD DIALOG */}
+      <Dialog open={isConfirmCloseOpen} onOpenChange={setIsConfirmCloseOpen}>
+        <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl">
+          <DialogHeader className="p-10 bg-[#001F3D] text-white flex flex-row items-center gap-6">
+            <AlertTriangle className="h-12 w-12 text-amber-500" />
+            <DialogTitle className="text-2xl font-display font-black uppercase">Unsaved Changes</DialogTitle>
+          </DialogHeader>
+          <div className="p-10 space-y-8">
+            <p className="text-sm font-medium text-slate-600">Discard unsaved changes and close this quotation?</p>
+            <div className="flex gap-4">
+              <Button variant="ghost" className="flex-1 rounded-none h-14 font-black uppercase text-[10px] text-slate-400" onClick={() => setIsConfirmCloseOpen(false)}>Cancel</Button>
+              <Button className="flex-1 bg-red-600 text-white rounded-none h-14 font-black uppercase text-[10px] shadow-lg shadow-red-600/20" onClick={onBack}>Discard & Close</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[1000] print:block print:relative print:z-auto">
         {activeDesignerTemplate ? (
           <DynamicA4Renderer record={formData} layout={activeDesignerTemplate} uiSettings={uiSettings} />
@@ -790,7 +827,6 @@ const FullPageEditor = ({
                 </div>
               </div>
             </header>
-            {/* Generic fall-back print body */}
             <div className="relative z-10 overflow-hidden border border-slate-200 mt-10">
                <table className="w-full border-collapse">
                   <thead className="bg-[#001F3D] text-white">
@@ -851,6 +887,7 @@ export function BillingManagement({
   onNavigateToWorkOrder?: (data: any) => void;
 }) {
   const db = useFirestore();
+  const { auth, user } = useFirebase();
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -991,12 +1028,22 @@ export function BillingManagement({
   const handleVerifyPassword = () => {
     setIsVerifyingPassword(true);
     setTimeout(() => {
-      const userRecord = users.find(u => u.id === currentUser);
+      const userRecord = users.find(u => u.id === currentUser || u.name === currentUser);
       const isMatch = userRecord && userRecord.password === passwordAttempt || (currentUser === 'admin-master-node' && passwordAttempt === 'admin123');
       if (isMatch) setDeleteStep(3);
       else toast({ variant: "destructive", title: "Verification Failed" });
       setIsVerifyingPassword(false);
     }, 800);
+  };
+
+  const handleFinalDelete = () => {
+    if (recordToDelete) {
+      onDeleteRecord(recordToDelete.id);
+      setIsDeleteModalOpen(false);
+      setRecordToDelete(null);
+      setDeleteStep(1);
+      setPasswordAttempt('');
+    }
   };
 
   const filteredRecords = useMemo(() => {
@@ -1086,14 +1133,24 @@ export function BillingManagement({
             {deleteStep === 1 && (
               <div className="space-y-6">
                 <Label className="text-[10px] font-black uppercase text-slate-500">PASSWORD</Label>
-                <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} />
-                <Button className="w-full h-14 bg-[#001F3D] text-white rounded-none" onClick={handleVerifyPassword}>VERIFY</Button>
+                <div className="relative">
+                  <Input type={showDeletePassword ? "text" : "password"} className="h-16 bg-slate-50 border-none rounded-none text-center text-xl font-bold" value={passwordAttempt} onChange={e => setPasswordAttempt(e.target.value)} />
+                  <button type="button" onClick={() => setShowDeletePassword(!showDeletePassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300">
+                    {showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <Button className="w-full h-14 bg-[#001F3D] text-white rounded-none" onClick={handleVerifyPassword} disabled={isVerifyingPassword}>
+                  {isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY'}
+                </Button>
               </div>
             )}
             {deleteStep === 3 && (
               <div className="text-center space-y-6">
                 <p className="text-lg font-bold uppercase">Confirm deletion of {recordToDelete?.number}?</p>
-                <Button className="w-full h-14 bg-red-600 text-white rounded-none" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
+                <div className="flex gap-4">
+                  <Button variant="ghost" className="flex-1 rounded-none h-12" onClick={() => setIsDeleteModalOpen(false)}>CANCEL</Button>
+                  <Button className="flex-1 bg-red-600 text-white rounded-none h-12 uppercase font-bold" onClick={handleFinalDelete}>CONFIRM DELETE</Button>
+                </div>
               </div>
             )}
           </div>

@@ -63,8 +63,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
-// --- INSTITUTIONAL UTILITIES ---
-
+/**
+ * Utility for converting numbers to Indian Currency Words
+ */
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
@@ -95,6 +96,9 @@ function numberToWords(num: number): string {
   return result.replace(/\s+/g, ' ');
 }
 
+/**
+ * High-Fidelity A4 Renderer for Print/PDF
+ */
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
   const isRevised = (parseInt(record.revisionNumber || '0') > 0);
   const getSectionContent = (id: string) => {
@@ -305,65 +309,9 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   );
 };
 
-// --- REVISION HISTORY HUB ---
-
-const RevisionHistoryDialog = ({ 
-  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
-}: { 
-  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
-}) => {
-  const revisions = useMemo(() => {
-    if (!historyBaseNumber) return [];
-    return records
-      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
-      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
-  }, [historyBaseNumber, records]);
-
-  return (
-    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
-        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
-          <RevisionIcon className="h-8 w-8 text-primary" />
-          <div>
-            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
-            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
-          </div>
-          <Button variant="ghost" size="icon" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full">
-            <X className="h-4 w-4" />
-          </Button>
-        </DialogHeader>
-        <ScrollArea className="max-h-[60vh]">
-           <div className="p-6 space-y-3">
-              {revisions.map((rev) => (
-                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
-                   <div className="space-y-1">
-                      <div className="flex items-center gap-2 mb-1">
-                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
-                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
-                      </div>
-                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
-                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
-                   </div>
-                   <div className="text-right">
-                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
-                   </div>
-                </div>
-              ))}
-              {revisions.length === 0 && (
-                <div className="py-12 text-center opacity-20">
-                   <Archive className="h-10 w-10 mx-auto mb-2" />
-                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
-                </div>
-              )}
-           </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-// --- FULL PAGE EDITOR HUB ---
-
+/**
+ * Internal Component for Multi-User Atomic Saving & Numbering
+ */
 const FullPageEditor = ({
   formData,
   setFormData,
@@ -859,8 +807,6 @@ const FullPageEditor = ({
   );
 };
 
-// --- MAIN HUB COMPONENT ---
-
 export function BillingManagement({ 
   currentUser, customers, vendors, records, orders, users, inventory, products, permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
@@ -941,10 +887,8 @@ export function BillingManagement({
            if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
          });
          initialNumber = formatDocNumber(series.prefix, maxSerial + 1, series.length, fy);
-      } else if (users.length === 0) {
-         initialNumber = "LOADING SEQUENCE PROTOCOL...";
       } else {
-         initialNumber = `QUOTATION SEQUENCE NOT CONFIGURED (${seriesKey})`;
+         initialNumber = "LOADING SEQUENCE...";
       }
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
@@ -1289,5 +1233,60 @@ export function BillingManagement({
         )}
       </div>
     </div>
+  );
+}
+
+const RevisionHistoryDialog = ({ 
+  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
+}: { 
+  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
+}) => {
+  const revisions = useMemo(() => {
+    if (!historyBaseNumber) return [];
+    return records
+      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
+      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
+  }, [historyBaseNumber, records]);
+
+  return (
+    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
+        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
+          <RevisionIcon className="h-8 w-8 text-primary" />
+          <div>
+            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
+            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full">
+            <X className="h-4 w-4" />
+          </Button>
+        </DialogHeader>
+        <ScrollArea className="max-h-[60vh]">
+           <div className="p-6 space-y-3">
+              {revisions.map((rev) => (
+                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
+                   <div className="space-y-1">
+                      <div className="flex items-center gap-2 mb-1">
+                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
+                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
+                      </div>
+                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
+                   </div>
+                   <div className="text-right">
+                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
+                   </div>
+                </div>
+              ))}
+              {revisions.length === 0 && (
+                <div className="py-12 text-center opacity-20">
+                   <Archive className="h-10 w-10 mx-auto mb-2" />
+                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
+                </div>
+              )}
+           </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 };

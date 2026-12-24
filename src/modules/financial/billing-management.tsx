@@ -40,7 +40,9 @@ import {
   EyeOff,
   FileSignature,
   Copy,
-  Archive
+  Archive,
+  Receipt,
+  PlusCircle
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -842,14 +844,24 @@ const FullPageEditor = ({
                   </thead>
                   <tbody>
                      {(formData.items || []).map((item, idx) => (
-                       <tr key={item.id} className="border-b border-slate-100 align-top">
+                       <tr key={idx} className="border-b border-slate-100 align-top">
                          <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
-                         <td className="p-2 border-r border-slate-100"><p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p></td>
+                         <td className="p-2 border-r border-slate-100">
+                           <div className="flex flex-col gap-2 items-start">
+                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>
+                             {item.imageUrl && (
+                               <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
+                                 <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                               </div>
+                             )}
+                             {item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}
+                           </div>
+                         </td>
                          <td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[#001F3D]">{item.qty}</td>
-                         <td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] font-bold">₹ {item.price?.toLocaleString('en-IN')}</td>
+                         <td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td>
+                         <td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                          <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>
-                         <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString('en-IN')}</td>
+                         <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                        </tr>
                      ))}
                   </tbody>
@@ -908,8 +920,6 @@ export function BillingManagement({
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
 
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
-
-  const isRevised = useMemo(() => (parseInt(formData.revisionNumber || '0') > 0), [formData.revisionNumber]);
 
   const activeDesignerTemplate = useMemo(() => {
     const docType = activeTab === 'invoice' ? 'invoice' : activeTab;
@@ -1077,7 +1087,7 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <div className="flex justify-between items-center">
             <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">{activeTab.replace('_', ' ')} Registry</h3>
-            <Button onClick={() => handleOpenForm(activeTab)} className="bg-[#001F3D] text-white rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3"><Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
+            <Button onClick={() => handleOpenForm(activeTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black"><Plus className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
           </div>
           <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
             <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-center gap-4">

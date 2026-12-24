@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -96,11 +95,8 @@ function numberToWords(num: number): string {
   return result.replace(/\s+/g, ' ');
 }
 
-// --- HIGH-FIDELITY RENDERER ---
-
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
   const isRevised = (parseInt(record.revisionNumber || '0') > 0);
-
   const getSectionContent = (id: string) => {
     switch (id) {
       case 'logo': return <div className="w-full h-full flex items-center justify-center p-2">{(record.companyLogo || uiSettings.brandLogo) && <img src={record.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" />}</div>;
@@ -176,29 +172,24 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span>SUBTOTAL (EXCL. TAX)</span>
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-          
           {isRevised && record.discountTotal && record.discountTotal > 0 && (
             <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
               <span>DISCOUNT</span>
               <span>- ₹ {record.discountTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
             </div>
           )}
-
           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
             <span>TAXABLE VALUE</span>
             <span className="text-slate-700">₹ {record.taxableValue?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-
           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
             <span>GST MATRIX TOTAL</span>
             <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-
           <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
             <span>GRAND TOTAL</span>
             <span>₹ {record.amount?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-
           <div className="pt-2 text-left">
             <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">Amount In Words</p>
             <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
@@ -245,7 +236,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   const pivotY = matrixSection?.y || 120;
   const matrixOrigHeight = matrixSection?.height || 50;
   const matrixBottom = pivotY + matrixOrigHeight;
-
   const topSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y < pivotY);
   const bottomSections = layout.sections.filter(s => s.visible && s.id !== 'productMatrix' && s.id !== 'watermark' && s.id !== 'footer' && s.y >= pivotY);
   const staticSections = layout.sections.filter(s => (s.id === 'watermark' || s.id === 'footer') && s.visible);
@@ -265,7 +255,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             {getSectionContent(section.id)}
          </div>
        ))}
-
        <div className="relative w-full shrink-0" style={{ height: `${pivotY}mm` }}>
           {topSections.map(section => (
             <div 
@@ -280,7 +269,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             </div>
           ))}
        </div>
-
        {matrixSection && (
          <div 
            className="relative shrink-0" 
@@ -294,7 +282,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             {getSectionContent('productMatrix')}
          </div>
        )}
-
        <div className="relative w-full flex-1">
           {bottomSections.map(section => (
             <div 
@@ -525,7 +512,7 @@ const FullPageEditor = ({
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
       <div className="sticky top-0 z-50 bg-[#001F3D] text-white px-6 h-14 flex items-center justify-between shadow-lg no-print">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={handleCloseAttempt} className="text-white hover:bg-white/10 rounded-full h-10 w-10"><ArrowLeft className="h-5 w-5" /></Button>
+          <button type="button" onClick={handleCloseAttempt} className="text-white hover:bg-white/10 rounded-full h-10 w-10 flex items-center justify-center transition-all"><ArrowLeft className="h-5 w-5" /></button>
           <div className="flex flex-col">
             <span className="text-[10px] font-black uppercase tracking-widest text-primary">
               {readOnly ? 'VIEW ONLY' : isRevised ? `REVISION R${formData.revisionNumber}` : 'ORIGINAL PROTOCOL R00'}
@@ -659,7 +646,20 @@ const FullPageEditor = ({
                     </td>
                     <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.price} onChange={e => handleUpdateItem(idx, {price: Number(e.target.value)})} /></td>
                     <td className="p-4 border-r dark:border-border"><Select disabled={readOnly} value={item.gstRate.toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}><SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent></Select></td>
-                    {showDiscount && <td className="p-4 border-r dark:border-border"><div className="flex flex-col gap-1"><Input readOnly={readOnly} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} /><Select disabled={readOnly} value={item.discountType} onValueChange={(val: any) => handleUpdateItem(idx, {discountType: val})}><SelectTrigger className="h-6 border-none bg-transparent text-[8px] font-bold uppercase"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="percentage">%</SelectItem><SelectItem value="amount">Amt</SelectItem></SelectContent></Select></div></td>}
+                    {showDiscount && (
+                      <td className="p-4 border-r dark:border-border">
+                        <div className="flex flex-col gap-1">
+                          <Input readOnly={readOnly} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} />
+                          <Select disabled={readOnly} value={item.discountType} onValueChange={(val: any) => handleUpdateItem(idx, {discountType: val})}>
+                            <SelectTrigger className="h-6 border-none bg-transparent text-[8px] font-bold uppercase"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="percentage">%</SelectItem>
+                              <SelectItem value="amount">Amt</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </td>
+                    )}
                     <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6 border-r dark:border-border">₹ {item.total?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td className="p-4 text-center no-print">{!readOnly && <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={() => handleRemoveItem(idx)}><Trash2 className="h-4 w-4" /></Button>}</td>
                   </tr>
@@ -741,29 +741,24 @@ const FullPageEditor = ({
                   <span>SUBTOTAL (GROSS)</span>
                   <span>₹ {totalBaseVal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
-                
                 {showDiscount && (
                   <div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest animate-in slide-in-from-top-1 duration-300">
                     <span>TOTAL DISCOUNT (-)</span>
                     <span>- ₹ {totalDiscountVal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                   </div>
                 )}
-
                 <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
                   <span>TAXABLE VALUE (NET)</span>
                   <span>₹ {totalQuotationVal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
-
                 <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
                   <span>GST MATRIX</span>
                   <span>₹ {totalTax.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
-
                 <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
                   <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                   <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
-
                 <div className="pt-4 space-y-1">
                   <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">TRANSCRIPTION PROTOCOL</p>
                   <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p>
@@ -901,14 +896,12 @@ export function BillingManagement({
   const [isSaving, setIsSaving] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [historyBaseNumber, setHistoryBaseNumber] = useState<string | null>(null);
-
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BillingRecord | null>(null);
   const [deleteStep, setDeleteStep] = useState(1);
   const [passwordAttempt, setPasswordAttempt] = useState('');
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
-
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
 
   const activeDesignerTemplate = useMemo(() => {
@@ -938,29 +931,23 @@ export function BillingManagement({
       const fy = getFinancialYear();
       const seriesKey = `${type}_${fy}`;
       const series = uiSettings.numberSeries?.[seriesKey];
-      
       let initialNumber = "";
       if (series) {
-         // LEDGER AWARE PREVIEW: Use local cache for instant visual feedback (will be verified atomically on Save)
          const fyRecords = (records || []).filter(r => r.type === type && r.number.startsWith(fy));
          let maxSerial = series.currentNumber || 0;
-         
          fyRecords.forEach(r => {
            const parts = r.number.split(series.separator || '-');
            const serial = parseInt(parts[parts.length - 1]);
            if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
          });
-
          initialNumber = formatDocNumber(series.prefix, maxSerial + 1, series.length, fy);
       } else if (users.length === 0) {
          initialNumber = "LOADING SEQUENCE PROTOCOL...";
       } else {
-         initialNumber = `QUOTATION SEQUENCE NOT CONFIGURED IN CONTROL CENTER`;
+         initialNumber = `QUOTATION SEQUENCE NOT CONFIGURED (${seriesKey})`;
       }
-
       setFormData({
-        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', 
-        date: new Date().toISOString().split('T')[0],
+        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
         dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         number: initialNumber, status: 'Draft', revisionNumber: '0',
         items: [{ id: '1', description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
@@ -969,8 +956,8 @@ export function BillingManagement({
         companyGst: uiSettings.erpGstNumber || '', companyLogo: uiSettings.brandLogo || '', 
         erpBankName: uiSettings.erpBankName || '', erpBankAccountNumber: uiSettings.erpBankAccountNumber || '', 
         erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
-        erpBankBranch: uiSettings.erpBankBranch || '',
-        signatoryName: uiSettings.signatoryName || '', signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || ''
+        erpBankBranch: uiSettings.erpBankBranch || '', signatoryName: uiSettings.signatoryName || '', 
+        signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || ''
       });
     }
     setIsRecordFormOpen(true);
@@ -986,7 +973,6 @@ export function BillingManagement({
       toast({ variant: "destructive", title: "Offline Error", description: "New document creation requires a live connection for atomic numbering." });
       return;
     }
-
     setIsSaving(true);
     try {
       if (!editingRecordId) {
@@ -994,34 +980,16 @@ export function BillingManagement({
         const seriesKey = `${formData.type}_${fy}`;
         const masterAdmin = users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node' || u.role === 'Super Master Admin');
         if (!masterAdmin) throw new Error("Administrative node not identified.");
-
         await runTransaction(db, async (transaction) => {
           const adminRef = doc(db, 'users', masterAdmin.id);
           const adminDoc = await transaction.get(adminRef);
           if (!adminDoc.exists()) throw new Error("Master sequence registry unreachable.");
-          
           const settings = adminDoc.data().uiSettings as UISettings;
           const series = settings.numberSeries?.[seriesKey];
           if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found.`);
-          
-          // ATOMIC LEDGER VERIFICATION: We must check for collisions against actual saved documents
-          // However, standard transactions can only lock specific documents.
-          // The admin node serves as our atomic mutex.
-          
           let nextSerial = (series.currentNumber || 0) + 1;
           const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
-          
-          const finalRecord = { 
-            ...formData, 
-            number: finalDocNumber, 
-            subTotal: totalBaseVal, 
-            discountTotal: totalDiscountVal, 
-            taxableValue: totalQuotationVal, 
-            taxTotal: totalTax, 
-            amount: grandTotal, 
-            updatedAt: new Date().toISOString() 
-          } as BillingRecord;
-          
+          const finalRecord = { ...formData, number: finalDocNumber, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
           transaction.update(adminRef, { [`uiSettings.numberSeries.${seriesKey}.currentNumber`]: nextSerial });
         });
@@ -1040,13 +1008,10 @@ export function BillingManagement({
     const data = record || formData;
     const element = printRef.current;
     if (!element || !data.number) return;
-    
     setIsGeneratingPDF(true); 
     element.classList.remove('hidden');
-    
     const originalFormData = formData;
     if (record) setFormData(record);
-
     try {
       await new Promise(resolve => setTimeout(resolve, 800));
       const canvas = await html2canvas(element, { scale: 2 });
@@ -1068,11 +1033,9 @@ export function BillingManagement({
     const data = record || formData;
     const element = printRef.current;
     if (!element) return;
-    
     element.classList.remove('hidden');
     const originalFormData = formData;
     if (record) setFormData(record);
-
     try {
       await new Promise(resolve => setTimeout(resolve, 800));
       window.print();
@@ -1158,7 +1121,6 @@ export function BillingManagement({
             <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">{activeTab.replace('_', ' ')} Registry</h3>
             <Button onClick={() => handleOpenForm(activeTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black"><PlusIcon className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
           </div>
-
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
             <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-primary transition-all cursor-default">
               <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
@@ -1189,7 +1151,6 @@ export function BillingManagement({
               </div>
             </Card>
           </div>
-
           <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
             <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-center gap-4">
               <div className="relative w-full md:w-64">
@@ -1218,10 +1179,10 @@ export function BillingManagement({
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleExportPDF(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handlePrint(r)} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleExportPDF(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handlePrint(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => {
                               onNavigateToWorkOrder?.({
                                 customer: r.customerName,
@@ -1231,10 +1192,9 @@ export function BillingManagement({
                                 items: r.items,
                                 targetBudget: r.amount?.toString()
                               });
-                          }} className="text-[10px] font-bold uppercase py-3 gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
-                          
+                          }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -1246,7 +1206,6 @@ export function BillingManagement({
         </div>
       )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} />
-      
       <Dialog open={isDeleteModalOpen} onOpenChange={o => { if (!o) setIsDeleteModalOpen(false); }}>
         <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl">
           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
@@ -1280,7 +1239,6 @@ export function BillingManagement({
           </div>
         </DialogContent>
       </Dialog>
-
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[1000] print:block print:relative print:z-auto">
         {activeDesignerTemplate ? (
           <DynamicA4Renderer record={formData} layout={activeDesignerTemplate} uiSettings={uiSettings} />
@@ -1332,4 +1290,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-}
+};

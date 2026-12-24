@@ -187,10 +187,12 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   useEffect(() => {
     if (isNew && customerCode && customerCode.length === 3 && typeOfWork) {
       const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
-      const sequencePath = `production_sequences/${customerCode}_${typeCode}`;
-      const counterRef = doc(db, 'counters', sequencePath);
+      // Corrected: Uses a valid 2-segment document path (production_sequences/{id})
+      const counterRef = doc(db, 'production_sequences', `${customerCode}_${typeCode}`);
       getDoc(counterRef).then(snap => {
         setNextSerialPreview((snap.exists() ? snap.data().current : 0) + 1);
+      }).catch(err => {
+        console.error('Sequence preview failed:', err);
       });
     } else {
       setNextSerialPreview(null);
@@ -218,8 +220,8 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
       await runTransaction(db, async (transaction) => {
         const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
-        const sequencePath = `production_sequences/${customerCode}_${typeCode}`;
-        const counterRef = doc(db, 'counters', sequencePath);
+        // Corrected: Uses a valid 2-segment document path
+        const counterRef = doc(db, 'production_sequences', `${customerCode}_${typeCode}`);
         const counterDoc = await transaction.get(counterRef);
         
         const nextSerial = (counterDoc.exists() ? counterDoc.data().current : 0) + 1;

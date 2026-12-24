@@ -51,7 +51,8 @@ import {
   FileSignature,
   Camera,
   ImagePlus,
-  Copy
+  Copy,
+  Archive
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -338,9 +339,9 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
 };
 
 const RevisionHistoryDialog = ({ 
-  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records, handleOpenForm 
+  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
 }: { 
-  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[], handleOpenForm: (type: string, record: BillingRecord, isView?: boolean) => void 
+  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
 }) => {
   const revisions = useMemo(() => {
     if (!historyBaseNumber) return [];
@@ -351,31 +352,40 @@ const RevisionHistoryDialog = ({
 
   return (
     <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-2xl bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
-        <DialogHeader className="p-8 bg-slate-900 text-white flex flex-row items-center gap-6 shrink-0">
-          <RevisionIcon className="h-10 w-10 text-primary" />
+      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
+        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
+          <RevisionIcon className="h-8 w-8 text-primary" />
           <div>
-            <DialogTitle className="text-2xl font-display font-black uppercase tracking-tight">Revision Matrix Hub</DialogTitle>
-            <DialogDescription className="text-white/40 font-bold uppercase text-[9px] tracking-widest mt-1">Audit Trail for {historyBaseNumber}</DialogDescription>
+            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
+            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
           </div>
+          <Button variant="ghost" size="icon" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full">
+            <X className="h-4 w-4" />
+          </Button>
         </DialogHeader>
-        <ScrollArea className="max-h-[500px]">
-           <div className="p-8 space-y-4">
+        <ScrollArea className="max-h-[60vh]">
+           <div className="p-6 space-y-3">
               {revisions.map((rev) => (
-                <div key={rev.id} className="p-5 border border-slate-100 rounded-none bg-slate-50/50 flex justify-between items-center hover:bg-white transition-all group">
-                   <div>
-                      <Badge className="bg-[#001F3D] text-white border-none rounded-none px-2 py-0.5 text-[8px] font-black uppercase mb-1">R{rev.revisionNumber || '00'}</Badge>
-                      <p className="text-xs font-bold text-slate-700 uppercase">Valuation: ₹ {rev.amount?.toLocaleString('en-IN')}</p>
-                      <p className="text-[8px] text-slate-400 font-bold uppercase mt-1">Sync Date: {rev.date}</p>
+                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
+                   <div className="space-y-1">
+                      <div className="flex items-center gap-2 mb-1">
+                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
+                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
+                      </div>
+                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
                    </div>
-                   <button 
-                    className="h-9 px-4 rounded-none font-black uppercase text-[8px] gap-2 opacity-0 group-hover:opacity-100 border border-slate-200 flex items-center hover:bg-slate-50 transition-all" 
-                    onClick={() => { handleOpenForm(rev.type, rev); setIsHistoryOpen(false); }}
-                   >
-                      Restore Matrix <ChevronRight className="h-3 w-3" />
-                   </button>
+                   <div className="text-right">
+                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
+                   </div>
                 </div>
               ))}
+              {revisions.length === 0 && (
+                <div className="py-12 text-center opacity-20">
+                   <Archive className="h-10 w-10 mx-auto mb-2" />
+                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
+                </div>
+              )}
            </div>
         </ScrollArea>
       </DialogContent>
@@ -1122,7 +1132,7 @@ export function BillingManagement({
     setTimeout(() => {
        const userRecord = users.find(u => u.id === currentUser);
        const isPasswordMatch = userRecord && userRecord.password === passwordAttempt;
-       const isMasterAdminNode = currentUser === 'admin-master-node' || userRecord?.role === 'Master Admin' || userRecord?.username === 'admin';
+       const isMasterAdminNode = currentUser === 'admin-master-node' || userRecord?.role === 'Master Admin' || userRecord?.role === 'Super Master Admin' || userRecord?.username === 'admin';
        const isMasterFallback = isMasterAdminNode && passwordAttempt === 'admin123';
 
        if (isPasswordMatch || isMasterFallback) {
@@ -1174,19 +1184,12 @@ export function BillingManagement({
   };
 
   const filteredRecords = useMemo(() => {
-    // Grouping logic for Revision Families (QR-65)
-    // 1. Isolate records for the active tab (Quotation/Invoice/etc)
     const tabRecords = records.filter(r => r.type === activeTab);
-    
-    // 2. Map families to their latest revision node
     const familyMap: Record<string, BillingRecord> = {};
     tabRecords.forEach(record => {
       const num = record.number || '';
-      // Use parentNumber or the base part of number (before /R) as family identifier
       const rootNumber = record.parentNumber || num.split('/R')[0];
-      
       if (!rootNumber) return;
-
       const existing = familyMap[rootNumber];
       if (!existing) {
         familyMap[rootNumber] = record;
@@ -1198,10 +1201,7 @@ export function BillingManagement({
         }
       }
     });
-
     const latestRecords = Object.values(familyMap);
-
-    // 3. Apply search filter to the latest revision nodes
     return latestRecords.filter(r => {
       const matchesSearch = (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                            (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
@@ -1291,7 +1291,12 @@ export function BillingManagement({
           </Card>
         </div>
       )}
-      <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} handleOpenForm={handleOpenForm} />
+      <RevisionHistoryDialog 
+        historyBaseNumber={historyBaseNumber} 
+        isHistoryOpen={isHistoryOpen} 
+        setIsHistoryOpen={setIsHistoryOpen} 
+        records={records} 
+      />
       
       <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!open) { setIsDeleteModalOpen(false); setRecordToDelete(null); setDeleteStep(1); setPasswordAttempt(''); setShowDeletePassword(false); } }}>
         <DialogContent className="max-w-md bg-white border-none shadow-2xl p-0 overflow-hidden rounded-none">

@@ -182,7 +182,7 @@ function IndustrialERPInternal() {
 
   const { data: orders } = useCollection<Order>(ordersQuery);
   const { data: customers } = useCollection<Customer>(customersQuery);
-  const { data: usersData } = useCollection<SystemUser>(usersQuery);
+  const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
   const { data: machines } = useCollection<Machine>(machinesQuery);
   const { data: vendors } = useCollection<Vendor>(vendorsQuery);
   const { data: inventory } = useCollection<InventoryItem>(inventoryQuery);
@@ -384,7 +384,7 @@ function IndustrialERPInternal() {
     document.body.style.pointerEvents = 'auto';
   }, [currentView]);
 
-  if (!mounted || isUserLoading) {
+  if (!mounted || isUserLoading || isUsersLoading) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#020617] text-white font-body">
         <RefreshCw className="h-10 w-10 text-primary animate-spin mb-6" />
@@ -550,3 +550,5 @@ export default function IndustrialERP() {
     </FirebaseClientProvider>
   );
 }
+
+    

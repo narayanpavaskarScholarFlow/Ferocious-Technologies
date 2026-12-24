@@ -948,7 +948,16 @@ export function BillingManagement({
       const fy = getFinancialYear();
       const seriesKey = `${type}_${fy}`;
       const series = uiSettings.numberSeries?.[seriesKey];
-      let initialNumber = series ? formatDocNumber(series.prefix, series.currentNumber + 1, series.length, fy) : `SEQUENCE NOT CONFIGURED for ${fy}`;
+      
+      // REFINED LOOKUP PROTOCOL
+      let initialNumber = "";
+      if (series) {
+         initialNumber = formatDocNumber(series.prefix, series.currentNumber + 1, series.length, fy);
+      } else if (users.length === 0) {
+         initialNumber = "LOADING SEQUENCE...";
+      } else {
+         initialNumber = `${type.toUpperCase().replace('_', ' ')} SEQUENCE NOT CONFIGURED`;
+      }
 
       setFormData({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', 
@@ -988,7 +997,7 @@ export function BillingManagement({
           if (!adminDoc.exists()) throw new Error("Master sequence registry unreachable.");
           const settings = adminDoc.data().uiSettings as UISettings;
           const series = settings.numberSeries?.[seriesKey];
-          if (!series) throw new Error(`Sequence node for ${formData.type} / ${fy} not found.`);
+          if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found.`);
           const nextSerial = (series.currentNumber || 0) + 1;
           const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
           const finalRecord = { ...formData, number: finalDocNumber, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
@@ -1219,3 +1228,5 @@ export function BillingManagement({
     </div>
   );
 }
+
+    

@@ -451,6 +451,7 @@ const FullPageEditor = ({
   };
 
   const activeQuotationTemplates = useMemo(() => {
+    // ES-24: Fixed dynamic filtering node to correctly associate master terms based on document type
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === activeTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
 
@@ -486,7 +487,7 @@ const FullPageEditor = ({
               <Button disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />} Save</Button>
             </>
           )}
-          <Button className="bg-[#001F3D] hover:bg-[#002d4f] text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-3" onClick={handleCloseAttempt}><X className="h-4 w-4" /> Close</Button>
+          <Button className="bg-[#001F3D] hover:bg-[#002d4f] text-white h-10 px-8 rounded-xl text-[10px] font-black uppercase shadow-xl flex gap-3" onClick={handleCloseAttempt}><X className="h-4 w-4" /> Close</Button>
         </div>
       </div>
 
@@ -673,6 +674,7 @@ const FullPageEditor = ({
                     <div className="p-2 bg-primary/10 rounded-lg text-primary"><FileSignature className="h-5 w-5" /></div>
                     <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Commercial Terms</h3>
                  </div>
+                 {/* ES-24: Template Selector - Corrected to filter by activeTab to match authoritative master terms */}
                  <Select disabled={readOnly} value={formData.termsTemplateId} onValueChange={(val) => { const template = activeQuotationTemplates.find(t => t.id === val); if (template) setFormData(prev => ({...prev, terms: template.content, termsTemplateId: val, termsTemplateName: template.name})); }}>
                     <SelectTrigger className="h-9 w-64 bg-slate-50 border-none rounded-lg text-[9px] font-black uppercase shadow-inner"><SelectValue placeholder="SELECT TEMPLATE MATRIX" /></SelectTrigger>
                     <SelectContent className="rounded-xl shadow-2xl">{activeQuotationTemplates.map(t => <SelectItem key={t.id} value={t.id} className="text-[9px] font-bold uppercase py-2">{t.name}</SelectItem>)}</SelectContent>
@@ -1150,7 +1152,7 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              <TabsList className="bg-slate-100 p-1 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
+              <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
                 <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm">Transaction Ledger</TabsTrigger>
                 <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
               </TabsList>
@@ -1370,9 +1372,9 @@ const RevisionHistoryDialog = ({
             <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
             <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full">
+          <button type="button" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 flex items-center justify-center transition-all">
             <X className="h-4 w-4" />
-          </Button>
+          </button>
         </DialogHeader>
         <ScrollArea className="max-h-[60vh]">
            <div className="p-6 space-y-3">

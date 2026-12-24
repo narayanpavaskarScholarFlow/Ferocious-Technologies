@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -138,7 +137,6 @@ const DEPARTMENTS = [
   "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
 ];
 
-// MATRIX NODE MAPPING (SEQ-06 Connectivity)
 const DOCUMENT_NUMBERING_TYPES = [
   { id: 'quotation', label: 'Quotation', prefix: 'QT' },
   { id: 'invoice', label: 'Sales Invoice', prefix: 'INV' },
@@ -200,17 +198,6 @@ const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
   assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
 };
 
-const PROTECTED_MODULES = [
-  { id: 'mod-cc', name: 'Command Center', pages: ['Overview', 'Analytics', 'Activity', 'SQCDP'] },
-  { id: 'mod-fh', name: 'Financial Hub', pages: ['Institutional Intelligence', 'Quick Links', 'Customer Master', 'Vendor Master', 'Product Master', 'Payments'] },
-  { id: 'mod-qw', name: 'Quotation Workspace', pages: ['Quotation Registry', 'Quotation Editor', 'Revision Matrix'] },
-  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Operations Planner', 'Production Planner', 'Visual Timeline'] },
-  { id: 'mod-qh', name: 'Quality Hub', pages: ['Inspection Pipeline', 'Compliance Review', 'Manual Protocol Entry'] },
-  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Self Service Portal', 'HR Admin'] },
-  { id: 'mod-msg', name: 'Messaging Hub', pages: ['Channels', 'Private Protocols', 'Archive'] },
-  { id: 'mod-admin', name: 'Administration', pages: ['Experience Studio', 'User Ledger', 'Print Designer', 'Configuration'] },
-];
-
 interface ProfileSettingsProps {
   currentUser: string | null;
   users: SystemUser[];
@@ -266,6 +253,10 @@ export function ProfileSettings({
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
   const currentFY = useMemo(() => getFinancialYear(), []);
 
+  const filteredTemplates = useMemo(() => {
+    return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
+  }, [localUI.commercialTemplates, selectedGroup]);
+
   const [personalInfo, setPersonalInfo] = useState({
     firstName: currentUserData?.firstName || '',
     lastName: currentUserData?.lastName || '',
@@ -277,10 +268,6 @@ export function ProfileSettings({
     machineAccess: currentUserData?.machineAccess || [],
     approvalLimit: currentUserData?.approvalLimit || 0
   });
-
-  const filteredTemplates = useMemo(() => {
-    return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
-  }, [localUI.commercialTemplates, selectedGroup]);
 
   useEffect(() => {
     if (currentUserData) {
@@ -298,6 +285,7 @@ export function ProfileSettings({
     }
   }, [currentUserData]);
 
+  // ES-24: Sync localUI when uiSettings props change to prevent stale template data
   useEffect(() => {
     setLocalUI(uiSettings);
   }, [uiSettings]);
@@ -322,7 +310,8 @@ export function ProfileSettings({
       updatedAt: new Date().toISOString()
     };
 
-    if (isMasterAdmin && ['ui', 'page-governance', 'financial-matrix', 'number-governance', 'terms-master', 'numbering'].includes(activeTab)) {
+    // CRITICAL FIX: Always commit uiSettings if the Master Admin is saving, ensuring global template availability
+    if (isMasterAdmin) {
       updated.uiSettings = localUI;
       onUpdateUISettings(localUI);
     } else if (currentUserData?.uiSettings) {
@@ -428,7 +417,7 @@ export function ProfileSettings({
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Matrix Overflow", description: "Institutional branding logo exceeds 200KB threshold." });
+        toast({ variant: "destructive", title: "Matrix Overflow", description: "Institutional branding logo exceeds limit." });
         return;
       }
       const reader = new FileReader();
@@ -441,7 +430,7 @@ export function ProfileSettings({
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Identity Error", description: "Profile photo exceeds 200KB limit." });
+        toast({ variant: "destructive", title: "Identity Error", description: "Profile photo exceeds limit." });
         return;
       }
       const reader = new FileReader();
@@ -454,7 +443,7 @@ export function ProfileSettings({
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Signature Overflow", description: "Authorization signature exceeds 200KB limit." });
+        toast({ variant: "destructive", title: "Signature Overflow", description: "Authorization signature exceeds limit." });
         return;
       }
       const reader = new FileReader();
@@ -1045,7 +1034,7 @@ export function ProfileSettings({
                           </TableCell>
                           <TableCell className="text-right px-8">
                              <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
-                                <Button variant="ghost" size="icon" onClick={() => handleOpenTemplateForm(template)}><Edit3 className="h-4 w-4 text-slate-400 hover:text-primary" /></Button>
+                                <Button variant="ghost" size="icon" onClick={() => handleOpenTemplateForm(template as BillingTemplate)}><Edit3 className="h-4 w-4 text-slate-400 hover:text-primary" /></Button>
                              </div>
                           </TableCell>
                         </TableRow>
@@ -1249,7 +1238,7 @@ export function ProfileSettings({
           </ScrollArea>
           <DialogFooter className="p-8 bg-slate-50 border-t flex justify-end gap-4 rounded-b-[2.5rem]">
              <Button variant="ghost" className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
-             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-2xl" onClick={handleSaveTemplate}>SAVE TERMS</Button>
+             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-xl" onClick={handleSaveTemplate}>SAVE TERMS</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

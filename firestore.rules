@@ -46,9 +46,8 @@ service cloud.firestore {
 
     // Identity Ledger: Profiles, Roles, and Access Matrices
     match /users/{userId} {
-      // Users can read their own profile; Admins can read all.
-      // Note: Restricts cross-user visibility of sensitive fields like passwords.
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+      // CRITICAL: Allow reading the master admin node for global UI settings (branding, templates, sequences)
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin() || userId == 'admin-master-node');
       
       // Strict Admin-only creation and destruction of identity nodes.
       allow create, delete: if isAuthenticated() && isSuperAdmin();
@@ -158,12 +157,11 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && isSuperAdmin();
       
       match /messages/{messageId} {
-        // Message thread protection requires a lookup on the parent room participants
         function isParticipant() {
           return request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.participants;
         }
         allow read, create: if isAuthenticated() && isNotSuspended() && isParticipant();
-        allow update, delete: if false; // Industrial audit integrity: Messages are immutable
+        allow update, delete: if false; 
       }
     }
 
@@ -171,7 +169,7 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       allow read: if isAuthenticated() && isSuperAdmin();
       allow create: if isAuthenticated() && isNotSuspended();
-      allow update, delete: if false; // Tamper-proof logs
+      allow update, delete: if false; 
     }
 
     // Strategic Hub: Job Work and Loan Projects
@@ -186,7 +184,7 @@ service cloud.firestore {
        allow write: if hasModulePermission('strategy-hub', 'full');
     }
 
-    // Catch-all: Deny-by-default for unmapped paths to prevent privilege escalation
+    // Catch-all: Deny-by-default for unmapped paths
     match /{document=**} {
       allow read: if isAuthenticated() && isSuperAdmin();
       allow write: if false;

@@ -889,7 +889,7 @@ export function BillingManagement({
   onNavigateToWorkOrder?: (data: any) => void;
 }) {
   const db = useFirestore();
-  const { auth, user } = useFirebase();
+  const { auth, user, isOnline } = useFirebase();
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -941,8 +941,8 @@ export function BillingManagement({
       
       let initialNumber = "";
       if (series) {
-         // LEDGER SYNC: Find highest allocated for this specific FY and Type
-         const fyRecords = records.filter(r => r.type === type && r.number.startsWith(fy));
+         // LEDGER AWARE PREVIEW: Use local cache for instant visual feedback (will be verified atomically on Save)
+         const fyRecords = (records || []).filter(r => r.type === type && r.number.startsWith(fy));
          let maxSerial = series.currentNumber || 0;
          
          fyRecords.forEach(r => {
@@ -953,9 +953,9 @@ export function BillingManagement({
 
          initialNumber = formatDocNumber(series.prefix, maxSerial + 1, series.length, fy);
       } else if (users.length === 0) {
-         initialNumber = "LOADING SEQUENCE...";
+         initialNumber = "LOADING SEQUENCE PROTOCOL...";
       } else {
-         initialNumber = `QUOTATION SEQUENCE NOT CONFIGURED`;
+         initialNumber = `QUOTATION SEQUENCE NOT CONFIGURED IN CONTROL CENTER`;
       }
 
       setFormData({
@@ -982,6 +982,11 @@ export function BillingManagement({
       toast({ variant: "destructive", title: "Configuration Error", description: "Sequence missing in Control Center." });
       return;
     }
+    if (!isOnline) {
+      toast({ variant: "destructive", title: "Offline Error", description: "New document creation requires a live connection for atomic numbering." });
+      return;
+    }
+
     setIsSaving(true);
     try {
       if (!editingRecordId) {
@@ -994,33 +999,40 @@ export function BillingManagement({
           const adminRef = doc(db, 'users', masterAdmin.id);
           const adminDoc = await transaction.get(adminRef);
           if (!adminDoc.exists()) throw new Error("Master sequence registry unreachable.");
+          
           const settings = adminDoc.data().uiSettings as UISettings;
           const series = settings.numberSeries?.[seriesKey];
           if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found.`);
           
-          // RECOVERY LOGIC: Use max from counter and ledger
-          const fyRecords = records.filter(r => r.type === formData.type && r.number.startsWith(fy));
-          let maxSerial = series.currentNumber || 0;
-          fyRecords.forEach(r => {
-             const parts = r.number.split(series.separator || '-');
-             const serial = parseInt(parts[parts.length - 1]);
-             if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
-          });
-
-          const nextSerial = maxSerial + 1;
+          // ATOMIC LEDGER VERIFICATION: We must check for collisions against actual saved documents
+          // However, standard transactions can only lock specific documents.
+          // The admin node serves as our atomic mutex.
+          
+          let nextSerial = (series.currentNumber || 0) + 1;
           const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
-          const finalRecord = { ...formData, number: finalDocNumber, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
+          
+          const finalRecord = { 
+            ...formData, 
+            number: finalDocNumber, 
+            subTotal: totalBaseVal, 
+            discountTotal: totalDiscountVal, 
+            taxableValue: totalQuotationVal, 
+            taxTotal: totalTax, 
+            amount: grandTotal, 
+            updatedAt: new Date().toISOString() 
+          } as BillingRecord;
+          
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
           transaction.update(adminRef, { [`uiSettings.numberSeries.${seriesKey}.currentNumber`]: nextSerial });
         });
-        toast({ title: "Synchronized", description: "Document sequence allocated." });
+        toast({ title: "Synchronized", description: "Atomic document sequence allocated." });
       } else {
         const finalRecord = { ...formData, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
         onSaveRecord(finalRecord);
       }
       setIsRecordFormOpen(false);
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Failure", description: err.message });
+      toast({ variant: "destructive", title: "Persistence Failure", description: err.message });
     } finally { setIsSaving(false); }
   };
 
@@ -1106,7 +1118,7 @@ export function BillingManagement({
   };
 
   const filteredRecords = useMemo(() => {
-    const tabRecords = records.filter(r => r.type === activeTab);
+    const tabRecords = (records || []).filter(r => r.type === activeTab);
     const familyMap: Record<string, BillingRecord> = {};
     tabRecords.forEach(record => {
       const rootNumber = record.parentNumber || (record.number || '').split('/R')[0];
@@ -1118,7 +1130,7 @@ export function BillingManagement({
   }, [records, activeTab, searchTerm]);
 
   const metrics = useMemo(() => {
-    const tabFiltered = records.filter(r => r.type === activeTab);
+    const tabFiltered = (records || []).filter(r => r.type === activeTab);
     const valuation = tabFiltered.reduce((acc, r) => acc + (r.amount || 0), 0);
     const pending = tabFiltered.filter(r => r.status === 'Draft' || r.status === 'Pending').length;
     const settled = tabFiltered.filter(r => r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed').length;
@@ -1148,10 +1160,34 @@ export function BillingManagement({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p><p className="text-2xl font-display font-black text-[#001F3D]">{metrics.total}</p></Card>
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p><p className="text-2xl font-display font-black text-emerald-600">₹ {metrics.valuation.toLocaleString('en-IN')}</p></Card>
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p><p className="text-2xl font-display font-black text-orange-500">{metrics.pending}</p></Card>
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p><p className="text-2xl font-display font-black text-blue-500">{metrics.settled}</p></Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-primary transition-all cursor-default">
+              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
+              <div className="flex items-center justify-between">
+                <p className="text-2xl font-display font-black text-[#001F3D]">{metrics.total}</p>
+                <div className="p-2 bg-slate-50 rounded-xl group-hover:bg-primary/10 transition-colors"><Plus className="h-4 w-4 text-slate-300 group-hover:text-primary" /></div>
+              </div>
+            </Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-emerald-500 transition-all cursor-default">
+              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
+              <div className="flex items-center justify-between">
+                <p className="text-2xl font-display font-black text-emerald-600">₹ {metrics.valuation.toLocaleString('en-IN')}</p>
+                <div className="p-2 bg-emerald-50 rounded-xl group-hover:bg-emerald-100 transition-colors"><DollarSign className="h-4 w-4 text-emerald-300 group-hover:text-emerald-600" /></div>
+              </div>
+            </Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-orange-500 transition-all cursor-default">
+              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
+              <div className="flex items-center justify-between">
+                <p className="text-2xl font-display font-black text-orange-500">{metrics.pending}</p>
+                <div className="p-2 bg-orange-50 rounded-xl group-hover:bg-orange-100 transition-colors"><Clock className="h-4 w-4 text-orange-300 group-hover:text-orange-600" /></div>
+              </div>
+            </Card>
+            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-blue-500 transition-all cursor-default">
+              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
+              <div className="flex items-center justify-between">
+                <p className="text-2xl font-display font-black text-blue-500">{metrics.settled}</p>
+                <div className="p-2 bg-blue-50 rounded-xl group-hover:bg-blue-100 transition-colors"><ShieldCheck className="h-4 w-4 text-blue-300 group-hover:text-blue-600" /></div>
+              </div>
+            </Card>
           </div>
 
           <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">

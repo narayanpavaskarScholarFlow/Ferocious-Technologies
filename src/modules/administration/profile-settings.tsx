@@ -97,7 +97,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES, BillingRecord } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES, BillingRecord, AuditLog } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -105,8 +105,8 @@ import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useFirestore, useMemoFirebase, useCollection } from '@/firebase';
+import { doc, setDocumentNonBlocking } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Dialog, 
@@ -235,6 +235,7 @@ export function ProfileSettings({
   records = []
 }: ProfileSettingsProps) {
   const { toast } = useToast();
+  const db = useFirestore();
   const [activeTab, setActiveTab] = useState('profile');
   const [showPassword, setShowPassword] = useState(false);
   const [localUI, setLocalUI] = useState<UISettings>(uiSettings);
@@ -316,6 +317,7 @@ export function ProfileSettings({
       updated.uiSettings = localUI;
       onUpdateUISettings(localUI);
     } else if (currentUserData?.uiSettings) {
+      // Preserve existing sequence counters if just updating personal info
       updated.uiSettings = currentUserData.uiSettings;
     }
 
@@ -416,6 +418,45 @@ export function ProfileSettings({
     setLocalUI(newUI);
     toast({ title: "Template Cached", description: "Click SAVE DATA to commit to master ledger." });
     setIsTemplateModalOpen(false);
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Matrix Overflow", description: "Institutional branding logo exceeds 200KB threshold." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => updateLocalUIField('brandLogo', reader.result as string);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Identity Error", description: "Profile photo exceeds 200KB limit." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => setPersonalInfo(prev => ({ ...prev, image: reader.result as string }));
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Signature Overflow", description: "Authorization signature exceeds 200KB limit." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => updateLocalUIField('signatorySignature', reader.result as string);
+      reader.readAsDataURL(file);
+    }
   };
 
   return (
@@ -609,7 +650,7 @@ export function ProfileSettings({
                         </TableCell>
                         <TableCell className="text-right px-8">
                            <Button variant="ghost" size="sm" className="text-primary font-black uppercase text-[9px] tracking-widest gap-2 hover:bg-primary/5">
-                              Authorize Release <ChevronRight className="h-3  w-3" />
+                              Authorize Release <ChevronRight className="h-3 w-3" />
                            </Button>
                         </TableCell>
                       </TableRow>
@@ -1192,4 +1233,3 @@ export function ProfileSettings({
     </div>
   );
 }
-

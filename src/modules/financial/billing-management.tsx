@@ -59,7 +59,7 @@ import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -67,26 +67,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { useFirestore, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { doc, runTransaction } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
 // --- INSTITUTIONAL UTILITIES ---
-
-const DOCUMENT_NUMBERING_TYPES = [
-  { id: 'quotation', label: 'Quotation', prefix: 'QT' },
-  { id: 'invoice', label: 'Sales Invoice', prefix: 'INV' },
-  { id: 'proforma', label: 'Proforma Invoice', prefix: 'PFI' },
-  { id: 'delivery_challan', label: 'Delivery Challan', prefix: 'DC' },
-  { id: 'purchase_order', label: 'Purchase Order', prefix: 'PO' },
-  { id: 'sale_order', label: 'Sale Order', prefix: 'SO' },
-  { id: 'order', label: 'Work Order', prefix: 'WO' },
-  { id: 'purchase_invoice', label: 'Purchase Invoice', prefix: 'PI' },
-  { id: 'credit_note', label: 'Credit Note', prefix: 'CN' },
-  { id: 'debit_note', label: 'Debit Note', prefix: 'DN' },
-  { id: 'grn', label: 'Goods Receipt', prefix: 'GRN' },
-];
 
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
@@ -118,7 +104,6 @@ function numberToWords(num: number): string {
 // --- HIGH-FIDELITY RENDERER ---
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
-  const totalAdditionalChargesValue = (record.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
   const isRevised = record.revisionNumber && parseInt(record.revisionNumber) > 0;
 
   const getSectionContent = (id: string) => {
@@ -251,7 +236,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       case 'watermark': return (
         <div 
           className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
-          style={{ opacity: layout.sections.find(s => s.id === 'watermark')?.opacity ?? 0.05 }}
+          style={{ opacity: layout.sections.find(s => s.id === 'watermark')?.opacity || 0.05 }}
         >
           <img src={record.companyLogo || uiSettings.brandLogo} className="w-[120mm] h-[120mm] object-contain grayscale opacity-10" alt="Watermark" />
         </div>
@@ -279,7 +264,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
            style={{ 
              left: `${section.x}mm`, top: `${section.y}mm`, width: `${section.width}mm`, height: `${section.height || 10}mm`,
              textAlign: section.textAlign, fontSize: `${section.fontSize}pt`, fontWeight: section.fontWeight,
-             opacity: section.id === 'watermark' ? (section.opacity ?? 0.05) : 1, zIndex: section.id === 'watermark' ? 0 : 50
+             opacity: section.id === 'watermark' ? (section.opacity || 0.05) : 1, zIndex: section.id === 'watermark' ? 0 : 50
            }}
          >
             {getSectionContent(section.id)}
@@ -445,6 +430,7 @@ const FullPageEditor = ({
   isExisting: boolean;
 }) => {
   const {toast} = useToast();
+  const isRevised = useMemo(() => formData.revisionNumber && parseInt(formData.revisionNumber) > 0, [formData.revisionNumber]);
 
   const handleUpdateItem = (idx: number, updates: Partial<BillingLineItem>) => {
     if (readOnly) return;
@@ -883,7 +869,7 @@ const FullPageEditor = ({
                   </thead>
                   <tbody>
                      {(formData.items || []).map((item, idx) => (
-                       <tr key={idx} className="border-b border-slate-100 align-top">
+                       <tr key={item.id} className="border-b border-slate-100 align-top">
                          <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">
                            {idx + 1}
                          </td>
@@ -1026,11 +1012,24 @@ export function BillingManagement({
       setFormData(record);
     } else {
       setEditingRecordId(null);
-      const prefix = DOCUMENT_NUMBERING_TYPES.find(t=>t.id===type)?.prefix || 'DOC';
+      
+      const fy = getFinancialYear();
+      const seriesKey = `${type}_${fy}`;
+      const series = uiSettings.numberSeries?.[seriesKey];
+      
+      let initialNumber = '';
+      if (series) {
+        initialNumber = formatDocNumber(series.prefix, series.currentNumber + 1, series.length, fy);
+      } else {
+        initialNumber = `SEQUENCE NOT CONFIGURED for ${fy}`;
+      }
+
       setFormData({
-        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: new Date().toISOString().split('T')[0],
+        id: `REC-${Date.now()}`, type, customerName: '', customerId: '', 
+        date: new Date().toISOString().split('T')[0],
         dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        number: `${prefix}-${Date.now().toString().slice(-4)}`, status: 'Draft', 
+        number: initialNumber, 
+        status: 'Draft', 
         revisionNumber: '0',
         items: [{ id: '1', description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
@@ -1056,18 +1055,82 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (!formData.customerId || !formData.number) return;
+    
+    if (formData.number?.includes('SEQUENCE NOT CONFIGURED')) {
+      toast({ 
+        variant: "destructive", 
+        title: "Configuration Error", 
+        description: "Quotation Document Sequence is not configured in Control Center." 
+      });
+      return;
+    }
+
     setIsSaving(true);
-    const finalRecord = { 
-      ...formData, 
-      subTotal: totalBaseVal, 
-      discountTotal: totalDiscountVal,
-      taxableValue: totalQuotationVal,
-      taxTotal: totalTax, 
-      amount: grandTotal 
-    } as BillingRecord;
-    onSaveRecord(finalRecord);
-    setIsSaving(false);
-    setIsRecordFormOpen(false);
+    
+    try {
+      if (!editingRecordId) {
+        // NEW RECORD - ATOMIC ALLOCATION PROTOCOL
+        const fy = getFinancialYear();
+        const seriesKey = `${formData.type}_${fy}`;
+        const masterAdmin = users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node');
+        
+        if (!masterAdmin) throw new Error("Administrative node not identified.");
+
+        await runTransaction(db, async (transaction) => {
+          const adminRef = doc(db, 'users', masterAdmin.id);
+          const adminDoc = await transaction.get(adminRef);
+          
+          if (!adminDoc.exists()) throw new Error("Master sequence registry unreachable.");
+          
+          const settings = adminDoc.data().uiSettings as UISettings;
+          const series = settings.numberSeries?.[seriesKey];
+          
+          if (!series) throw new Error(`Sequence node for ${formData.type} / ${fy} not found.`);
+          
+          const nextSerial = (series.currentNumber || 0) + 1;
+          const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
+          
+          const finalRecord = { 
+            ...formData, 
+            number: finalDocNumber,
+            subTotal: totalBaseVal, 
+            discountTotal: totalDiscountVal,
+            taxableValue: totalQuotationVal,
+            taxTotal: totalTax, 
+            amount: grandTotal,
+            updatedAt: new Date().toISOString()
+          } as BillingRecord;
+
+          const recordRef = doc(db, 'billing', finalRecord.id!);
+          transaction.set(recordRef, finalRecord, { merge: true });
+
+          // Atomic increment of the counter
+          transaction.update(adminRef, {
+            [`uiSettings.numberSeries.${seriesKey}.currentNumber`]: nextSerial
+          });
+        });
+
+        toast({ title: "Quotation Synchronized", description: "Institutional serial allocated and committed." });
+      } else {
+        // UPDATE EXISTING - Preserve Number
+        const finalRecord = { 
+          ...formData, 
+          subTotal: totalBaseVal, 
+          discountTotal: totalDiscountVal,
+          taxableValue: totalQuotationVal,
+          taxTotal: totalTax, 
+          amount: grandTotal,
+          updatedAt: new Date().toISOString()
+        } as BillingRecord;
+        onSaveRecord(finalRecord);
+      }
+      setIsRecordFormOpen(false);
+    } catch (err: any) {
+      console.error('Save Transaction Error:', err);
+      toast({ variant: "destructive", title: "Protocol Failed", description: err.message });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCreateRevision = () => {
@@ -1403,7 +1466,7 @@ export function BillingManagement({
                   </thead>
                   <tbody>
                      {(formData.items || []).map((item, idx) => (
-                       <tr key={idx} className="border-b border-slate-100 align-top">
+                       <tr key={item.id} className="border-b border-slate-100 align-top">
                          <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">
                            {idx + 1}
                          </td>
@@ -1455,3 +1518,4 @@ export function BillingManagement({
     </div>
   );
 }
+

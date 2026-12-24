@@ -138,6 +138,7 @@ const DEPARTMENTS = [
   "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
 ];
 
+// MATRIX NODE MAPPING (SEQ-06 Connectivity)
 const DOCUMENT_NUMBERING_TYPES = [
   { id: 'quotation', label: 'Quotation', prefix: 'QT' },
   { id: 'invoice', label: 'Sales Invoice', prefix: 'INV' },
@@ -150,6 +151,9 @@ const DOCUMENT_NUMBERING_TYPES = [
   { id: 'credit_note', label: 'Credit Note', prefix: 'CN' },
   { id: 'debit_note', label: 'Debit Note', prefix: 'DN' },
   { id: 'grn', label: 'Goods Receipt', prefix: 'GRN' },
+  { id: 'job_work', label: 'Job Work', prefix: 'JW' },
+  { id: 'service_request', label: 'Service Request', prefix: 'SR' },
+  { id: 'inward_payment', label: 'Inward Payment', prefix: 'REC' },
 ];
 
 const DEFAULT_NUMBER_SERIES: NumberSeries = {
@@ -247,9 +251,12 @@ export function ProfileSettings({
   const [selectedGroup, setSelectedGroup] = useState<string>('quotation');
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Partial<BillingTemplate> | null>(null);
+  const [isSequenceModalOpen, setIsSequenceModalOpen] = useState(false);
+  const [editingSequenceType, setEditingSequenceType] = useState<string | null>(null);
+  const [sequenceFormData, setSequenceFormData] = useState<NumberSeries | null>(null);
 
   const isMasterAdmin = useMemo(() => {
-    return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin';
+    return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin' || currentUserData?.role === 'Super Master Admin';
   }, [currentUser, currentUserData]);
 
   const isSuperAdmin = useMemo(() => {
@@ -270,6 +277,10 @@ export function ProfileSettings({
     machineAccess: currentUserData?.machineAccess || [],
     approvalLimit: currentUserData?.approvalLimit || 0
   });
+
+  const filteredTemplates = useMemo(() => {
+    return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
+  }, [localUI.commercialTemplates, selectedGroup]);
 
   useEffect(() => {
     if (currentUserData) {
@@ -311,13 +322,10 @@ export function ProfileSettings({
       updatedAt: new Date().toISOString()
     };
 
-    // ARCHITECTURE PROTECTION: Prevent stale UI state from overwriting global counters
-    // unless we are in a tab specifically meant for UI configuration
     if (isMasterAdmin && ['ui', 'page-governance', 'financial-matrix', 'number-governance', 'terms-master', 'numbering'].includes(activeTab)) {
       updated.uiSettings = localUI;
       onUpdateUISettings(localUI);
     } else if (currentUserData?.uiSettings) {
-      // Preserve existing sequence counters if just updating personal info
       updated.uiSettings = currentUserData.uiSettings;
     }
 
@@ -365,10 +373,6 @@ export function ProfileSettings({
     const cIdx = order.indexOf(child);
     return order[Math.min(pIdx, cIdx)];
   }
-
-  const filteredTemplates = useMemo(() => {
-    return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
-  }, [localUI.commercialTemplates, selectedGroup]);
 
   const handleOpenTemplateForm = (template?: BillingTemplate) => {
     if (template) {
@@ -457,6 +461,26 @@ export function ProfileSettings({
       reader.onloadend = () => updateLocalUIField('signatorySignature', reader.result as string);
       reader.readAsDataURL(file);
     }
+  };
+
+  const handleOpenSequenceEdit = (typeId: string) => {
+    const seriesKey = `${typeId}_${currentFY}`;
+    const series = localUI.numberSeries?.[seriesKey] || { 
+      ...DEFAULT_NUMBER_SERIES, 
+      prefix: DOCUMENT_NUMBERING_TYPES.find(t => t.id === typeId)?.prefix || '' 
+    };
+    setEditingSequenceType(typeId);
+    setSequenceFormData(series);
+    setIsSequenceModalOpen(true);
+  };
+
+  const handleSaveSequence = () => {
+    if (!editingSequenceType || !sequenceFormData) return;
+    const seriesKey = `${editingSequenceType}_${currentFY}`;
+    const updatedSeries = { ...localUI.numberSeries, [seriesKey]: sequenceFormData };
+    updateLocalUIField('numberSeries', updatedSeries);
+    setIsSequenceModalOpen(false);
+    toast({ title: "Sequence Matrix Cached", description: "Click SAVE DATA to commit globally." });
   };
 
   return (
@@ -918,14 +942,13 @@ export function ProfileSettings({
                           const seriesKey = `${type.id}_${currentFY}`;
                           const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix };
                           
-                          // LEDGER-AWARE PREVIEW FOR QUOTATIONS
-                          let displaySerial = series.currentNumber + 1;
-                          if (type.id === 'quotation' && records) {
-                            const fy = getFinancialYear();
-                            const fyRecords = records.filter(r => r.type === 'quotation' && r.number.startsWith(fy));
+                          // LEDGER-AWARE PREVIEW
+                          let displaySerial = (series.currentNumber || 0) + 1;
+                          if (records) {
+                            const fyRecords = records.filter(r => r.type === type.id && (r.number || '').startsWith(currentFY));
                             let maxSerial = series.currentNumber || 0;
                             fyRecords.forEach(r => {
-                               const parts = r.number.split(series.separator || '-');
+                               const parts = (r.number || '').split(series.separator || '-');
                                const serial = parseInt(parts[parts.length - 1]);
                                if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
                             });
@@ -941,7 +964,7 @@ export function ProfileSettings({
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-right px-8">
-                                <Button variant="ghost" size="icon" className="text-slate-300 hover:text-primary transition-all opacity-0 group-hover:opacity-100">
+                                <Button variant="ghost" size="icon" className="text-slate-300 hover:text-primary transition-all opacity-0 group-hover:opacity-100" onClick={() => handleOpenSequenceEdit(type.id)}>
                                   <Edit3 className="h-4 w-4" />
                                 </Button>
                               </TableCell>
@@ -1107,7 +1130,7 @@ export function ProfileSettings({
                                       {localUI.signatorySignature ? (
                                         <img src={localUI.signatorySignature} className="max-h-full max-w-full object-contain" alt="Signature Preview" />
                                       ) : (
-                                        <div className="flex flex-col items-center gap-2 opacity-20"><LucideImage className="h-10 w-10" /><span className="text-[8px] font-black uppercase tracking-widest">No Signature Cached</span></div>
+                                        <div className="flex flex-col items-center gap-2 opacity-20"><FileSignature className="h-10 w-10" /><span className="text-[8px] font-black uppercase tracking-widest">No Signature Cached</span></div>
                                       )}
                                       <input type="file" id="sig-upload" className="hidden" accept="image/*" onChange={handleSignatureUpload} />
                                       <label htmlFor="sig-upload" className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[9px] font-black uppercase rounded-xl gap-2"><Upload className="h-6 w-6" /> Replace Matrix</label>
@@ -1154,7 +1177,7 @@ export function ProfileSettings({
                              <Card className="p-6 bg-white border border-slate-100 shadow-2xl rounded-none scale-[0.85] origin-top-left -mx-10">
                                 <div className="flex justify-between items-start gap-4">
                                    <div className="h-12 w-12 bg-slate-50 rounded-lg flex items-center justify-center p-1 border">
-                                      {localUI.brandLogo ? <img src={localUI.brandLogo} className="max-h-full max-w-full object-contain" /> : <Box className="h-4 w-4 text-slate-200" />}
+                                      {localUI.brandLogo ? <img src={localUI.brandLogo} className="max-h-full max-w-full object-contain" alt="" /> : <Box className="h-4 w-4 text-slate-200" />}
                                    </div>
                                    <div className="flex-1 space-y-1">
                                       <p className="text-[10px] font-black uppercase leading-none text-[#001F3D] truncate">{localUI.erpCompanyName || 'IDENTITY_NODE'}</p>
@@ -1228,6 +1251,80 @@ export function ProfileSettings({
              <Button variant="ghost" className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
              <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-2xl" onClick={handleSaveTemplate}>SAVE TERMS</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isSequenceModalOpen} onOpenChange={setIsSequenceModalOpen}>
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2.5rem] p-10">
+          <DialogHeader className="mb-8">
+            <div className="p-4 bg-primary/10 rounded-2xl w-fit mb-4">
+              <Hash className="h-8 w-8 text-primary" />
+            </div>
+            <DialogTitle className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tight">Sequence Protocol</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400 font-medium uppercase tracking-widest mt-1">Configure automated document numbering logic.</DialogDescription>
+          </DialogHeader>
+
+          {sequenceFormData && (
+            <div className="space-y-8">
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Prefix</Label>
+                  <Input 
+                    placeholder="e.g. QT" 
+                    className="h-12 bg-slate-50 border-none rounded-xl font-black uppercase text-sm shadow-inner"
+                    value={sequenceFormData.prefix}
+                    onChange={(e) => setSequenceFormData({...sequenceFormData, prefix: e.target.value.toUpperCase()})}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Number Padding</Label>
+                  <Input 
+                    type="number" 
+                    placeholder="3" 
+                    className="h-12 bg-slate-50 border-none rounded-xl font-bold text-sm shadow-inner"
+                    value={sequenceFormData.length}
+                    onChange={(e) => setSequenceFormData({...sequenceFormData, length: parseInt(e.target.value) || 3})}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Starting Serial</Label>
+                  <Input 
+                    type="number" 
+                    placeholder="1" 
+                    className="h-12 bg-slate-50 border-none rounded-xl font-bold text-sm shadow-inner"
+                    value={sequenceFormData.startingNumber}
+                    onChange={(e) => setSequenceFormData({...sequenceFormData, startingNumber: parseInt(e.target.value) || 1})}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Current Node</Label>
+                  <Input 
+                    readOnly
+                    className="h-12 bg-slate-100 border-none rounded-xl font-black font-code text-sm text-slate-400"
+                    value={sequenceFormData.currentNumber}
+                  />
+                </div>
+              </div>
+
+              <div className="p-6 bg-[#001F3D] text-white rounded-2xl space-y-4">
+                 <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.3em]">Temporal Preview</p>
+                 <div className="flex justify-between items-center">
+                    <span className="text-xl font-display font-black text-primary font-code">
+                      {formatDocNumber(sequenceFormData.prefix, sequenceFormData.currentNumber + 1, sequenceFormData.length, currentFY)}
+                    </span>
+                    <Badge className="bg-primary text-slate-900 border-none text-[8px] font-black uppercase px-3">NEXT_AVAILABLE</Badge>
+                 </div>
+              </div>
+
+              <div className="flex gap-4 pt-4">
+                <Button variant="ghost" className="flex-1 h-14 rounded-2xl font-black uppercase text-[10px]" onClick={() => setIsSequenceModalOpen(false)}>Abort</Button>
+                <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-2xl font-black uppercase text-[10px] shadow-2xl" onClick={handleSaveSequence}>Save Protocol</Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

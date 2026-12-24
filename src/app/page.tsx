@@ -240,32 +240,37 @@ function IndustrialERPInternal() {
   }, [isSuperAdmin, currentUserData]);
 
   const effectivePermissions = useMemo(() => {
+    const resolved: Record<string, PermissionLevel> = {};
+
     if (isMasterAdmin || isSuperAdmin) {
-      const p: Record<string, PermissionLevel> = {};
-      ACCESS_NODES.forEach(n => p[n.id] = 'full');
-      Object.values(STAGE2_TABS).flat().forEach(t => p[t.id] = 'full');
-      Object.keys(VIEW_CONFIG).forEach(k => p[k] = 'full');
-      return p;
+      if (ACCESS_NODES) ACCESS_NODES.forEach(n => resolved[n.id] = 'full');
+      if (STAGE2_TABS) Object.values(STAGE2_TABS).flat().forEach(t => resolved[t.id] = 'full');
+      if (VIEW_CONFIG) Object.keys(VIEW_CONFIG).forEach(k => resolved[k] = 'full');
+      return resolved;
     }
 
     const raw = currentUserData?.permissions || {};
-    const resolved: Record<string, PermissionLevel> = {};
-    ACCESS_NODES.forEach(node => {
-      resolved[node.id] = raw[node.id] || 'none';
-    });
-    Object.entries(STAGE2_TABS).forEach(([parentId, children]) => {
-      const parentLevel = resolved[parentId] || 'none';
-      const pIdx = PERMISSION_ORDER.indexOf(parentLevel);
-      children.forEach(child => {
-        const childRaw = raw[child.id];
-        if (!childRaw) {
-          resolved[child.id] = parentLevel;
-        } else {
-          const cIdx = PERMISSION_ORDER.indexOf(childRaw);
-          resolved[child.id] = PERMISSION_ORDER[Math.min(pIdx, cIdx)];
-        }
+    if (ACCESS_NODES) {
+      ACCESS_NODES.forEach(node => {
+        resolved[node.id] = raw[node.id] || 'none';
       });
-    });
+    }
+
+    if (STAGE2_TABS) {
+      Object.entries(STAGE2_TABS).forEach(([parentId, children]) => {
+        const parentLevel = resolved[parentId] || 'none';
+        const pIdx = PERMISSION_ORDER.indexOf(parentLevel);
+        children.forEach(child => {
+          const childRaw = raw[child.id];
+          if (!childRaw) {
+            resolved[child.id] = parentLevel;
+          } else {
+            const cIdx = PERMISSION_ORDER.indexOf(childRaw);
+            resolved[child.id] = PERMISSION_ORDER[Math.min(pIdx, cIdx)];
+          }
+        });
+      });
+    }
     return resolved;
   }, [isMasterAdmin, isSuperAdmin, currentUserData]);
 
@@ -550,5 +555,3 @@ export default function IndustrialERP() {
     </FirebaseClientProvider>
   );
 }
-
-    

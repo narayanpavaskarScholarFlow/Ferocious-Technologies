@@ -44,9 +44,11 @@ import {
   PlusCircle,
   ChevronRight,
   Plus as PlusIcon,
-  Building2
+  Building2,
+  TrendingDown,
+  Target
 } from 'lucide-react';
-import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout } from '@/lib/types';
+import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -63,6 +65,8 @@ import { doc, runTransaction } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
+import { ReportCenter } from './reports/report-center';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 /**
  * Utility for converting numbers to Indian Currency Words
@@ -208,7 +212,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'bankDetails': 
-        if (record.type === 'purchase_order') return null; // ES-23 Isolation
+        if (record.type === 'purchase_order') return null;
         return (
         <div className="space-y-1">
            <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK SETTLEMENT MATRIX</h4>
@@ -482,7 +486,7 @@ const FullPageEditor = ({
               <Button disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl" onClick={handleSave}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />} Save</Button>
             </>
           )}
-          <Button className="bg-[#001F3D] hover:bg-[#002d4f] text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-2" onClick={handleCloseAttempt}><X className="h-4 w-4" /> Close</Button>
+          <Button className="bg-[#001F3D] hover:bg-[#002d4f] text-white h-10 px-8 rounded-xl text-[10px] uppercase font-black tracking-widest shadow-xl flex gap-3" onClick={handleCloseAttempt}><X className="h-4 w-4" /> Close</Button>
         </div>
       </div>
 
@@ -644,7 +648,7 @@ const FullPageEditor = ({
                           <Input readOnly={readOnly} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} />
                           <Select disabled={readOnly} value={item.discountType} onValueChange={(val: any) => handleUpdateItem(idx, {discountType: val})}>
                             <SelectTrigger className="h-6 border-none bg-transparent text-[8px] font-bold uppercase"><SelectValue /></SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="rounded-lg shadow-xl">
                               <SelectItem value="percentage">%</SelectItem>
                               <SelectItem value="amount">Amt</SelectItem>
                             </SelectContent>
@@ -879,7 +883,7 @@ export function BillingManagement({
   const { auth, user, isOnline } = useFirebase();
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, setActiveTab] = useState('ledger');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [isViewMode, setIsViewMode] = useState(false);
@@ -897,9 +901,9 @@ export function BillingManagement({
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
 
   const activeDesignerTemplate = useMemo(() => {
-    const docType = activeTab === 'invoice' ? 'invoice' : activeTab;
+    const docType = initialTab === 'invoice' ? 'invoice' : initialTab;
     return uiSettings.allLayouts?.find(l => l.documentType === docType && l.status === 'Active');
-  }, [uiSettings.allLayouts, activeTab]);
+  }, [uiSettings.allLayouts, initialTab]);
 
   const totalQuotationVal = useMemo(() => (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0), [formData.items]);
   const totalBaseVal = useMemo(() => (formData.items || []).reduce((acc, i) => acc + ((i.qty || 0) * (i.price || 0)), 0), [formData.items]);
@@ -911,7 +915,7 @@ export function BillingManagement({
     return formData.isRoundOffActive ? Math.round(total) : total;
   }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.isRoundOffActive]);
 
-  const showDiscount = useMemo(() => (activeTab === 'quotation' || activeTab === 'invoice') && (parseInt(formData.revisionNumber || '0') > 0), [activeTab, formData.revisionNumber]);
+  const showDiscount = useMemo(() => (initialTab === 'quotation' || initialTab === 'invoice') && (parseInt(formData.revisionNumber || '0') > 0), [initialTab, formData.revisionNumber]);
 
   const handleOpenForm = (type: string, record?: BillingRecord, isView: boolean = false) => {
     setIsViewMode(isView);
@@ -925,22 +929,21 @@ export function BillingManagement({
       const series = uiSettings.numberSeries?.[seriesKey];
       let initialNumber = "";
       if (series) {
-         const fyRecords = (records || []).filter(r => r.type === type && r.number.startsWith(fy));
+         const fyRecords = (records || []).filter(r => r.type === type && (r.number || '').startsWith(fy));
          let maxSerial = series.currentNumber || 0;
          fyRecords.forEach(r => {
-           const parts = r.number.split(series.separator || '-');
+           const parts = (r.number || '').split(series.separator || '-');
            const serial = parseInt(parts[parts.length - 1]);
            if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
          });
          initialNumber = formatDocNumber(series.prefix, maxSerial + 1, series.length, fy);
       } else {
-         initialNumber = "LOADING SEQUENCE...";
+         initialNumber = "PENDING_ALLOCATION";
       }
 
       const initialDate = new Date().toISOString().split('T')[0];
       let initialDueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-      // Explicitly enforce +30 days for purchase_order calculation
       if (type === 'purchase_order') {
         const d = new Date();
         d.setDate(d.getDate() + 30);
@@ -966,12 +969,9 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (!formData.customerId || !formData.number || isSaving) return;
-    if (formData.number?.includes('NOT CONFIGURED')) {
-      toast({ variant: "destructive", title: "Configuration Error", description: "Sequence missing in Control Center." });
-      return;
-    }
+    
     if (!isOnline) {
-      toast({ variant: "destructive", title: "Offline Error", description: "New document creation requires a live connection for atomic numbering." });
+      toast({ variant: "destructive", title: "Offline Error", description: "Operation requires a live connection for sequential matrix allocation." });
       return;
     }
     setIsSaving(true);
@@ -981,23 +981,38 @@ export function BillingManagement({
         const seriesKey = `${formData.type}_${fy}`;
         const masterAdmin = users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node' || u.role === 'Super Master Admin');
         if (!masterAdmin) throw new Error("Administrative node not identified.");
+        
         await runTransaction(db, async (transaction) => {
           const adminRef = doc(db, 'users', masterAdmin.id);
           const adminDoc = await transaction.get(adminRef);
           if (!adminDoc.exists()) throw new Error("Master sequence registry unreachable.");
+          
           const settings = adminDoc.data().uiSettings as UISettings;
           const series = settings.numberSeries?.[seriesKey];
-          if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found.`);
+          if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found in Control Center.`);
+          
           let nextSerial = (series.currentNumber || 0) + 1;
           const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
-          const finalRecord = { ...formData, number: finalDocNumber, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
+          
+          const finalRecord = { 
+            ...formData, 
+            number: finalDocNumber, 
+            subTotal: totalBaseVal, 
+            discountTotal: totalDiscountVal, 
+            taxableValue: totalQuotationVal, 
+            taxTotal: totalTax, 
+            amount: grandTotal, 
+            updatedAt: new Date().toISOString() 
+          } as BillingRecord;
+          
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
           transaction.update(adminRef, { [`uiSettings.numberSeries.${seriesKey}.currentNumber`]: nextSerial });
         });
-        toast({ title: "Synchronized", description: "Atomic document sequence allocated." });
+        toast({ title: "Ledger Synchronized", description: "Document committed with atomic sequence." });
       } else {
         const finalRecord = { ...formData, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
         onSaveRecord(finalRecord);
+        toast({ title: "Matrix Updated", description: "Document modifications committed." });
       }
       setIsRecordFormOpen(false);
     } catch (err: any) {
@@ -1007,7 +1022,7 @@ export function BillingManagement({
 
   const handleExportPDF = async (record?: BillingRecord) => {
     const data = record || formData;
-    const element = printRef.current;
+    const element = document.getElementById('quotation-print-matrix');
     if (!element || !data.number) return;
     setIsGeneratingPDF(true); 
     element.classList.remove('hidden');
@@ -1032,7 +1047,7 @@ export function BillingManagement({
 
   const handlePrint = async (record?: BillingRecord) => {
     const data = record || formData;
-    const element = printRef.current;
+    const element = document.getElementById('quotation-print-matrix');
     if (!element) return;
     element.classList.remove('hidden');
     const originalFormData = formData;
@@ -1082,7 +1097,7 @@ export function BillingManagement({
   };
 
   const filteredRecords = useMemo(() => {
-    const tabRecords = (records || []).filter(r => r.type === activeTab);
+    const tabRecords = (records || []).filter(r => r.type === initialTab);
     const familyMap: Record<string, BillingRecord> = {};
     tabRecords.forEach(record => {
       const rootNumber = record.parentNumber || (record.number || '').split('/R')[0];
@@ -1091,23 +1106,23 @@ export function BillingManagement({
       if (!existing || parseInt(record.revisionNumber || '0') > parseInt(existing.revisionNumber || '0')) familyMap[rootNumber] = record;
     });
     return Object.values(familyMap).filter(r => (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()));
-  }, [records, activeTab, searchTerm]);
+  }, [records, initialTab, searchTerm]);
 
   const metrics = useMemo(() => {
-    const tabFiltered = (records || []).filter(r => r.type === activeTab);
+    const tabFiltered = (records || []).filter(r => r.type === initialTab);
     const valuation = tabFiltered.reduce((acc, r) => acc + (r.amount || 0), 0);
     const pending = tabFiltered.filter(r => r.status === 'Draft' || r.status === 'Pending').length;
     const settled = tabFiltered.filter(r => r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed').length;
     return { total: filteredRecords.length, valuation, pending, settled };
-  }, [records, filteredRecords, activeTab]);
+  }, [records, filteredRecords, initialTab]);
 
   return (
-    <div className="h-full flex flex-col gap-0">
+    <div className="h-full flex flex-col gap-0 animate-in fade-in duration-500">
       {isRecordFormOpen ? (
         <FullPageEditor 
           formData={formData} 
           setFormData={setFormData} 
-          readOnly={isViewMode || permissions[activeTab] === 'read'} 
+          readOnly={isViewMode || permissions[initialTab] === 'read'} 
           isGeneratingPDF={isGeneratingPDF} 
           handleExportPDF={() => handleExportPDF()} 
           handleSave={handleSave} 
@@ -1117,7 +1132,7 @@ export function BillingManagement({
           vendors={vendors}
           products={products} 
           uiSettings={uiSettings} 
-          activeTab={activeTab} 
+          activeTab={initialTab} 
           isSaving={isSaving} 
           totalQuotationVal={totalQuotationVal} 
           totalTax={totalTax} 
@@ -1133,94 +1148,118 @@ export function BillingManagement({
         />
       ) : (
         <div className="p-8 space-y-8 no-print">
-          <div className="flex justify-between items-center">
-            <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">{activeTab.replace('_', ' ')} Registry</h3>
-            <Button onClick={() => handleOpenForm(activeTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black"><PlusIcon className="h-4 w-4" /> NEW {activeTab.toUpperCase()}</Button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-primary transition-all cursor-default">
-              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {activeTab}s</p>
-              <div className="flex items-center justify-between">
-                <p className="text-2xl font-display font-black text-[#001F3D]">{metrics.total}</p>
-                <div className="p-2 bg-slate-50 rounded-xl group-hover:bg-primary/10 transition-colors"><Plus className="h-4 w-4 text-slate-300 group-hover:text-primary" /></div>
-              </div>
-            </Card>
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-emerald-500 transition-all cursor-default">
-              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
-              <div className="flex items-center justify-between">
-                <p className="text-2xl font-display font-black text-emerald-600">₹ {metrics.valuation.toLocaleString('en-IN')}</p>
-                <div className="p-2 bg-emerald-50 rounded-xl group-hover:bg-emerald-100 transition-colors"><DollarSign className="h-4 w-4 text-emerald-300 group-hover:text-emerald-600" /></div>
-              </div>
-            </Card>
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-orange-500 transition-all cursor-default">
-              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
-              <div className="flex items-center justify-between">
-                <p className="text-2xl font-display font-black text-orange-500">{metrics.pending}</p>
-                <div className="p-2 bg-orange-50 rounded-xl group-hover:bg-orange-100 transition-colors"><Clock className="h-4 w-4 text-orange-300 group-hover:text-orange-600" /></div>
-              </div>
-            </Card>
-            <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-blue-500 transition-all cursor-default">
-              <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
-              <div className="flex items-center justify-between">
-                <p className="text-2xl font-display font-black text-blue-500">{metrics.settled}</p>
-                <div className="p-2 bg-blue-50 rounded-xl group-hover:bg-blue-100 transition-colors"><ShieldCheck className="h-4 w-4 text-blue-300 group-hover:text-blue-600" /></div>
-              </div>
-            </Card>
-          </div>
-          <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
-            <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-center gap-4">
-              <div className="relative w-full md:w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                <Input placeholder="Filter matrix..." className="pl-9 h-10 bg-white border-slate-200 text-xs font-bold uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-              </div>
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
+              <TabsList className="bg-slate-100 p-1 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
+                <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm">Transaction Ledger</TabsTrigger>
+                <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
+              </TabsList>
+              {activeTab === 'ledger' && (
+                <Button onClick={() => handleOpenForm(initialTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black">
+                  <PlusIcon className="h-4 w-4" /> NEW {initialTab.toUpperCase()}
+                </Button>
+              )}
             </div>
-            <Table>
-              <TableHeader className="bg-slate-50/50">
-                <TableRow>
-                  <TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Identity Node</TableHead>
-                  <TableHead className="font-bold text-[10px] uppercase">Entity Name</TableHead>
-                  <TableHead className="text-right text-[10px] font-bold uppercase">Amount</TableHead>
-                  <TableHead className="text-center text-[10px] font-bold uppercase">Status</TableHead>
-                  <TableHead className="text-right px-8">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRecords.map(r => (
-                  <TableRow key={r.id} className="h-20 hover:bg-slate-50/50 transition-all group">
-                    <TableCell className="px-8 font-code font-bold text-primary">{r.number}</TableCell>
-                    <TableCell className="font-bold text-slate-700 uppercase">{r.customerName}</TableCell>
-                    <TableCell className="text-right font-display font-bold">₹ {r.amount?.toLocaleString('en-IN')}</TableCell>
-                    <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-bold uppercase">{r.status}</Badge></TableCell>
-                    <TableCell className="text-right px-8">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleExportPDF(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handlePrint(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
-                          {activeTab === 'quotation' && (
-                            <DropdownMenuItem onSelect={() => {
-                                onNavigateToWorkOrder?.({
-                                  customer: r.customerName,
-                                  customerId: r.customerId,
-                                  quotationId: r.id,
-                                  quotationNumber: r.number,
-                                  items: r.items,
-                                  targetBudget: r.amount?.toString()
-                                });
-                            }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
-                          )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
+
+            <TabsContent value="ledger" className="m-0 space-y-8">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-primary transition-all cursor-default">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total {initialTab}s</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-2xl font-display font-black text-[#001F3D]">{metrics.total}</p>
+                    <div className="p-2 bg-slate-50 rounded-xl group-hover:bg-primary/10 transition-colors"><FileText className="h-4 w-4 text-slate-300 group-hover:text-primary" /></div>
+                  </div>
+                </Card>
+                <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-emerald-500 transition-all cursor-default">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Valuation</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-2xl font-display font-black text-emerald-600">₹ {metrics.valuation.toLocaleString('en-IN')}</p>
+                    <div className="p-2 bg-emerald-50 rounded-xl group-hover:bg-emerald-100 transition-colors"><DollarSign className="h-4 w-4 text-emerald-300 group-hover:text-emerald-600" /></div>
+                  </div>
+                </Card>
+                <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-orange-500 transition-all cursor-default">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Pending Protocol</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-2xl font-display font-black text-orange-500">{metrics.pending}</p>
+                    <div className="p-2 bg-orange-50 rounded-xl group-hover:bg-orange-100 transition-colors"><Clock className="h-4 w-4 text-orange-300 group-hover:text-orange-600" /></div>
+                  </div>
+                </Card>
+                <Card className="p-6 bg-white border-none shadow-sm rounded-2xl group hover:border-blue-500 transition-all cursor-default">
+                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Settled Nodes</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-2xl font-display font-black text-blue-500">{metrics.settled}</p>
+                    <div className="p-2 bg-blue-50 rounded-xl group-hover:bg-blue-100 transition-colors"><ShieldCheck className="h-4 w-4 text-blue-300 group-hover:text-blue-600" /></div>
+                  </div>
+                </Card>
+              </div>
+
+              <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
+                <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-center gap-4">
+                  <div className="relative w-full md:w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <Input placeholder="Search ledger..." className="pl-9 h-10 bg-white border-slate-200 text-xs font-bold uppercase" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                  </div>
+                </div>
+                <Table>
+                  <TableHeader className="bg-slate-50/50">
+                    <TableRow>
+                      <TableHead className="px-8 py-5 text-[10px] font-bold uppercase">Identity Node</TableHead>
+                      <TableHead className="font-bold text-[10px] uppercase">Entity Name</TableHead>
+                      <TableHead className="text-right text-[10px] font-bold uppercase">Amount</TableHead>
+                      <TableHead className="text-center text-[10px] font-bold uppercase">Status</TableHead>
+                      <TableHead className="text-right px-8">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredRecords.map(r => (
+                      <TableRow key={r.id} className="h-20 hover:bg-slate-50/50 transition-all group">
+                        <TableCell className="px-8 font-code font-bold text-sm text-primary uppercase">#{r.number}</TableCell>
+                        <TableCell className="font-bold text-slate-700 uppercase">{r.customerName}</TableCell>
+                        <TableCell className="text-right font-display font-bold">₹ {r.amount?.toLocaleString('en-IN')}</TableCell>
+                        <TableCell className="text-center"><Badge variant="outline" className="text-[8px] font-bold uppercase">{r.status}</Badge></TableCell>
+                        <TableCell className="text-right px-8">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-2xl border-slate-100">
+                              <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r, true)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Eye className="h-4 w-4" /> VIEW</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleOpenForm(r.type, r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Edit3 className="h-4 w-4" /> OPEN / EDIT</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleExportPDF(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><FileDown className="h-4 w-4" /> CONVERT TO PDF</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handlePrint(r)} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><Printer className="h-4 w-4" /> PRINT</DropdownMenuItem>
+                              {r.type === 'quotation' && (
+                                <DropdownMenuItem onSelect={() => {
+                                    onNavigateToWorkOrder?.({
+                                      customer: r.customerName,
+                                      customerId: r.customerId,
+                                      quotationId: r.id,
+                                      quotationNumber: r.number,
+                                      items: r.items,
+                                      targetBudget: r.amount?.toString()
+                                    });
+                                }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> CREATE WORK ORDER</DropdownMenuItem>
+                              )}
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onSelect={() => { setRecordToDelete(r); setDeleteStep(1); setIsDeleteModalOpen(true); }} className="text-[10px] font-bold uppercase py-3 rounded-none gap-3 text-red-600 cursor-pointer"><Trash2 className="h-4 w-4" /> DELETE</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="reports" className="m-0">
+               <ReportCenter 
+                 billing={records} 
+                 orders={orders} 
+                 products={products} 
+                 users={users} 
+                 vendors={vendors} 
+                 customers={customers} 
+               />
+            </TabsContent>
+          </Tabs>
         </div>
       )}
       <RevisionHistoryDialog historyBaseNumber={historyBaseNumber} isHistoryOpen={isHistoryOpen} setIsHistoryOpen={setIsHistoryOpen} records={records} />

@@ -56,7 +56,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, updateDocumentNonBlocking, useFirebase } from '@/firebase';
+import { useFirestore, useFirebase } from '@/firebase';
 import { doc, runTransaction } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
@@ -432,7 +432,7 @@ const FullPageEditor = ({
 
   useEffect(() => {
     setInitialData(JSON.stringify(formData));
-  }, []); // Capture once on mount for change detection
+  }, []); 
 
   const isDirty = useMemo(() => {
     return initialData !== JSON.stringify(formData);
@@ -805,63 +805,42 @@ const FullPageEditor = ({
           <DynamicA4Renderer record={formData} layout={activeDesignerTemplate} uiSettings={uiSettings} />
         ) : (
           <div className="p-[8mm] space-y-6 relative bg-white min-h-[297mm] flex flex-col">
-            {(formData.companyLogo || uiSettings.brandLogo) && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04] z-0">
-                <img src={formData.companyLogo || uiSettings.brandLogo} className="w-[120mm] h-[120mm] object-contain grayscale" alt="" />
-              </div>
-            )}
-            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5 relative z-10">
+            <header className="flex justify-between items-start border-b-2 border-[#001F3D] pb-5">
               <div className="flex gap-6 items-start">
-                {(formData.companyLogo || uiSettings.brandLogo) && (
-                  <div className="w-20 h-20 flex items-center justify-center bg-white p-1 border shadow-sm shrink-0">
-                    <img src={formData.companyLogo || uiSettings.brandLogo} className="max-h-full max-w-full object-contain" alt="Logo" />
-                  </div>
-                )}
+                {(formData.companyLogo || uiSettings.brandLogo) && <img src={formData.companyLogo || uiSettings.brandLogo} className="w-20 h-20 object-contain" alt="" />}
                 <div className="space-y-1">
-                  <h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName || 'DATUM AXIS'}</h1>
+                  <h1 className="text-xl font-black uppercase leading-none text-[#001F3D]">{formData.companyName || uiSettings.erpCompanyName}</h1>
                   <p className="text-[8px] font-bold text-primary uppercase tracking-[0.3em] mt-1">{formData.companyTagline || uiSettings.erpTagline}</p>
                 </div>
               </div>
-              <div className="text-right space-y-4 shrink-0 mt-0">
-                <div className="space-y-0.5">
-                  <h2 className="text-2xl font-black uppercase text-[#001F3D] tracking-tight leading-none">QUOTATION</h2>
-                  <p className="text-xs font-bold text-primary font-code uppercase mt-1">#{formData.number}</p>
-                </div>
+              <div className="text-right">
+                <h2 className="text-2xl font-black uppercase text-[#001F3D]">{formData.type}</h2>
+                <p className="text-xs font-bold text-primary font-code uppercase">#{formData.number}</p>
               </div>
             </header>
-            <div className="relative z-10 overflow-hidden border border-slate-200 mt-10">
+            <div className="border border-slate-200 mt-10">
                <table className="w-full border-collapse">
                   <thead className="bg-[#001F3D] text-white">
                      <tr className="text-[7px] font-black uppercase tracking-wider">
-                        <th className="p-2 border-r border-white/10 text-center w-[10mm]">SR.</th>
-                        <th className="p-2 border-r border-white/10 text-left">IDENTITY PROTOCOL & DESCRIPTION</th>
-                        <th className="p-2 border-r border-white/10 text-center w-[18mm]">HSN/SAC</th>
-                        <th className="p-2 border-r border-white/10 text-center w-[12mm]">QTY</th>
-                        <th className="p-2 border-r border-white/10 text-right w-[24mm] pr-2">RATE (₹)</th>
-                        <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>
-                        <th className="p-2 text-right w-[24mm] pr-4">TOTAL (₹)</th>
+                        <th className="p-2 text-center w-[10mm]">SR.</th>
+                        <th className="p-2 text-left">DESCRIPTION</th>
+                        <th className="p-2 text-center w-[18mm]">HSN</th>
+                        <th className="p-2 text-center w-[12mm]">QTY</th>
+                        <th className="p-2 text-right w-[24mm] pr-2">RATE</th>
+                        <th className="p-2 text-center w-[12mm]">GST</th>
+                        <th className="p-2 text-right w-[24mm] pr-4">TOTAL</th>
                      </tr>
                   </thead>
                   <tbody>
                      {(formData.items || []).map((item, idx) => (
-                       <tr key={idx} className="border-b border-slate-100 align-top">
-                         <td className="p-2 border-r border-slate-100 text-center text-[9px] text-slate-400 font-bold">{idx + 1}</td>
-                         <td className="p-2 border-r border-slate-100">
-                           <div className="flex flex-col gap-2 items-start">
-                             <p className="text-[10px] font-black uppercase text-[#001F3D] leading-tight">{item.description}</p>
-                             {item.imageUrl && (
-                               <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
-                                 <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
-                               </div>
-                             )}
-                             {item.note && <p className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</p>}
-                           </div>
-                         </td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[9px] font-code font-bold text-slate-500">{item.hsn}</td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[#001F3D] align-top">{item.qty}</td>
-                         <td className="p-2 border-r border-slate-100 text-right pr-2 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
-                         <td className="p-2 border-r border-slate-100 text-center text-[9px] font-bold text-slate-400">{item.gstRate}%</td>
-                         <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                       <tr key={item.id} className="border-b border-slate-100 align-top">
+                         <td className="p-2 text-center text-[9px] text-slate-400">{idx + 1}</td>
+                         <td className="p-2 font-bold text-[10px] uppercase text-[#001F3D]">{item.description}</td>
+                         <td className="p-2 text-center text-[9px] font-code">{item.hsn}</td>
+                         <td className="p-2 text-center text-[#001F3D]">{item.qty}</td>
+                         <td className="p-2 text-right pr-2 text-[#001F3D] font-bold">₹ {item.price?.toLocaleString()}</td>
+                         <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>
+                         <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
                        </tr>
                      ))}
                   </tbody>
@@ -949,14 +928,14 @@ export function BillingManagement({
       const seriesKey = `${type}_${fy}`;
       const series = uiSettings.numberSeries?.[seriesKey];
       
-      // REFINED LOOKUP PROTOCOL
+      // REFINED LOOKUP PROTOCOL: Restoring continued sequence logic
       let initialNumber = "";
       if (series) {
          initialNumber = formatDocNumber(series.prefix, series.currentNumber + 1, series.length, fy);
       } else if (users.length === 0) {
          initialNumber = "LOADING SEQUENCE...";
       } else {
-         initialNumber = `${type.toUpperCase().replace('_', ' ')} SEQUENCE NOT CONFIGURED`;
+         initialNumber = `QUOTATION SEQUENCE NOT CONFIGURED`;
       }
 
       setFormData({
@@ -979,7 +958,7 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (!formData.customerId || !formData.number || isSaving) return;
-    if (formData.number?.includes('SEQUENCE NOT CONFIGURED')) {
+    if (formData.number?.includes('NOT CONFIGURED')) {
       toast({ variant: "destructive", title: "Configuration Error", description: "Sequence missing in Control Center." });
       return;
     }
@@ -1048,7 +1027,7 @@ export function BillingManagement({
     setIsVerifyingPassword(true);
     setTimeout(() => {
       const userRecord = users.find(u => u.id === currentUser || u.name === currentUser);
-      const isMatch = userRecord && userRecord.password === passwordAttempt || (currentUser === 'admin-master-node' && passwordAttempt === 'admin123');
+      const isMatch = (userRecord && userRecord.password === passwordAttempt) || (currentUser === 'admin-master-node' && passwordAttempt === 'admin123');
       if (isMatch) setDeleteStep(3);
       else toast({ variant: "destructive", title: "Verification Failed" });
       setIsVerifyingPassword(false);
@@ -1228,5 +1207,3 @@ export function BillingManagement({
     </div>
   );
 }
-
-    

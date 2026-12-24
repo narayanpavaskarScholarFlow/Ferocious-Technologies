@@ -965,7 +965,19 @@ export function BillingManagement({
         subTotal: 0, amount: 0, taxTotal: 0, discountTotal: 0, additionalCharges: 0, roundOff: 0, notes: '', terms: '', quotationId: '',
         placeOfSupply: '', shipTo: '', distanceEWay: '', challanNo: '', challanDate: '', lrNo: '', contactPerson: '', phoneNo: '', gstNumber: '',
         revCharge: 'No', isRoundOffActive: false, tcsRate: 0, tcsAmount: 0,
-        companyName: uiSettings.erpCompanyName, companyTagline: uiSettings.erpTagline, companyAddress: uiSettings.erpAddress, companyGst: uiSettings.erpGstNumber, companyLogo: uiSettings.brandLogo, erpBankName: uiSettings.erpBankName, erpBankAccountNumber: uiSettings.erpBankAccountNumber, erpBankIFSC: uiSettings.erpBankIFSC, erpBankAccountHolder: uiSettings.erpBankAccountHolder, signatoryName: uiSettings.signatoryName, signatoryDesignation: uiSettings.signatoryDesignation, signatorySignature: uiSettings.signatorySignature
+        companyName: uiSettings.erpCompanyName || '', 
+        companyTagline: uiSettings.erpTagline || '', 
+        companyAddress: uiSettings.erpAddress || '', 
+        companyGst: uiSettings.erpGstNumber || '', 
+        companyLogo: uiSettings.brandLogo || '', 
+        erpBankName: uiSettings.erpBankName || '', 
+        erpBankAccountNumber: uiSettings.erpBankAccountNumber || '', 
+        erpBankIFSC: uiSettings.erpBankIFSC || '', 
+        erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
+        erpBankBranch: uiSettings.erpBankBranch || '',
+        signatoryName: uiSettings.signatoryName || '', 
+        signatoryDesignation: uiSettings.signatoryDesignation || '', 
+        signatorySignature: uiSettings.signatorySignature || ''
       });
     }
     setIsRecordFormOpen(true);

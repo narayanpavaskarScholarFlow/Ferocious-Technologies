@@ -1,3 +1,4 @@
+
 'use client';
     
 import {
@@ -14,11 +15,33 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { toast } from '@/hooks/use-toast';
 
+/**
+ * Institutional Data Sanitization Node
+ * Recursively removes 'undefined' properties to prevent Firestore payload crashes.
+ */
+function sanitize(data: any): any {
+  if (Array.isArray(data)) {
+    return data.map(item => sanitize(item));
+  } else if (data !== null && typeof data === 'object' && data.constructor.name === 'Object') {
+    const cleaned: any = {};
+    for (const key in data) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        const val = data[key];
+        if (val !== undefined) {
+          cleaned[key] = sanitize(val);
+        }
+      }
+    }
+    return cleaned;
+  }
+  return data;
+}
+
 // CRITICAL: All business writes must be verified via the server response.
 // SUCCESS messages are only displayed after backend confirmation.
 
 export function setDocumentNonBlocking(docRef: DocumentReference, data: any, options: SetOptions) {
-  setDoc(docRef, data, options)
+  setDoc(docRef, sanitize(data), options)
     .then(() => {
        // Optional: Log success for high-fidelity confirmation
     })
@@ -39,7 +62,7 @@ export function setDocumentNonBlocking(docRef: DocumentReference, data: any, opt
 }
 
 export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
-  const promise = addDoc(colRef, data)
+  const promise = addDoc(colRef, sanitize(data))
     .catch((err: FirestoreError) => {
       if (err.code === 'permission-denied') {
         errorEmitter.emit(
@@ -58,7 +81,7 @@ export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
 }
 
 export function updateDocumentNonBlocking(docRef: DocumentReference, data: any) {
-  updateDoc(docRef, data)
+  updateDoc(docRef, sanitize(data))
     .catch((err: FirestoreError) => {
       if (err.code === 'permission-denied') {
         errorEmitter.emit(

@@ -481,6 +481,7 @@ const FullPageEditor = ({
   const isAccountReceivable = activeTab === 'inward_payment';
   const isPurchaseInvoice = activeTab === 'purchase_invoice';
   const isProforma = activeTab === 'proforma';
+  const isSalesInvoice = activeTab === 'invoice';
 
   const availableSourceDocs = useMemo(() => {
     if (isAccountPayable) {
@@ -501,8 +502,13 @@ const FullPageEditor = ({
       if (!formData.customerId) return [];
       return quotations.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
     }
+    if (isSalesInvoice) {
+      if (!formData.customerId) return [];
+      const base = formData.sourceDocType === 'PROFORMA INVOICE' ? proformaInvoices : quotations;
+      return base.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
+    }
     return [];
-  }, [isAccountPayable, isAccountReceivable, isPurchaseInvoice, isProforma, formData.customerId, formData.sourceDocType, purchaseOrders, quotations, salesInvoices, proformaInvoices]);
+  }, [isAccountPayable, isAccountReceivable, isPurchaseInvoice, isProforma, isSalesInvoice, formData.customerId, formData.sourceDocType, purchaseOrders, quotations, salesInvoices, proformaInvoices]);
 
   const previouslyProcessedAmount = useMemo(() => {
     if ((!isAccountPayable && !isAccountReceivable) || !formData.sourceDocId) return 0;
@@ -525,7 +531,7 @@ const FullPageEditor = ({
         referenceNumber: docItem.number,
         sourceDocDate: docItem.date,
         sourceDocTotal: docItem.amount,
-        items: JSON.parse(JSON.stringify(docItem.items)), // Snapshotted items
+        items: JSON.parse(JSON.stringify(docItem.items || [])), 
         subTotal: docItem.subTotal,
         taxableValue: docItem.taxableValue,
         taxTotal: docItem.taxTotal,
@@ -680,7 +686,7 @@ const FullPageEditor = ({
             )}
           </Card>
 
-          {isAccountPayable || isAccountReceivable || isPurchaseInvoice || isProforma ? (
+          {isAccountPayable || isAccountReceivable || isPurchaseInvoice || isProforma || isSalesInvoice ? (
             <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Source Document Node</h3>
                <div className="space-y-4">
@@ -700,12 +706,17 @@ const FullPageEditor = ({
                                    <SelectItem value="PURCHASE ORDER" className="text-[10px] font-bold uppercase">PURCHASE ORDER</SelectItem>
                                    <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
                                  </>
-                               ) : (
+                               ) : isAccountReceivable ? (
                                  <>
                                    <SelectItem value="SALES INVOICE" className="text-[10px] font-bold uppercase">SALES INVOICE</SelectItem>
                                    <SelectItem value="PROFORMA INVOICE" className="text-[10px] font-bold uppercase">PROFORMA INVOICE</SelectItem>
                                  </>
-                               )}
+                               ) : isSalesInvoice ? (
+                                 <>
+                                   <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
+                                   <SelectItem value="PROFORMA INVOICE" className="text-[10px] font-bold uppercase">PROFORMA INVOICE</SelectItem>
+                                 </>
+                               ) : null}
                             </SelectContent>
                          </Select>
                        )}
@@ -732,7 +743,7 @@ const FullPageEditor = ({
                           <span className="text-[8px] font-black text-slate-400 uppercase">Source Total</span>
                           <span className="text-xs font-black text-[#001F3D]">₹ {formData.sourceDocTotal?.toLocaleString()}</span>
                        </div>
-                       {!isPurchaseInvoice && !isProforma && (
+                       {!isPurchaseInvoice && !isProforma && !isSalesInvoice && (
                          <div className="flex flex-col text-right">
                             <span className="text-[8px] font-black text-slate-400 uppercase">{isAccountPayable ? 'Paid Till Date' : 'Received Till Date'}</span>
                             <span className="text-xs font-black text-rose-500">₹ {previouslyProcessedAmount.toLocaleString()}</span>
@@ -792,7 +803,7 @@ const FullPageEditor = ({
                   className="h-10" 
                 />
               </div>
-              {isAccountPayable || isAccountReceivable || isPurchaseInvoice || isProforma ? (
+              {isAccountPayable || isAccountReceivable || isPurchaseInvoice || isProforma || isSalesInvoice ? (
                 <div className="space-y-1 col-span-2">
                   <Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label>
                   <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber ?? ''} />
@@ -1291,7 +1302,7 @@ export function BillingManagement({
         erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
         erpBankBranch: uiSettings.erpBankBranch || '', signatoryName: uiSettings.signatoryName || '', 
         signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || '',
-        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : type === 'purchase_invoice' || type === 'proforma' ? 'QUOTATION' : 'PURCHASE ORDER'
+        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : type === 'purchase_invoice' || type === 'proforma' ? 'QUOTATION' : (type === 'invoice' ? 'QUOTATION' : 'PURCHASE ORDER')
       });
     }
     setIsRecordFormOpen(true);

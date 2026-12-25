@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -105,7 +106,7 @@ import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
-import { useFirestore, useMemoFirebase, useCollection } from '@/firebase';
+import { useFirestore, useMemoFirebase, useCollection, setDocumentNonBlocking } from '@/firebase';
 import { doc, setDoc, collection } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
@@ -541,12 +542,17 @@ export function ProfileSettings({
       updatedAt: new Date().toISOString()
     };
     
-    setDoc(doc(db, 'dropdown_options', optionId), option, { merge: true });
+    setDocumentNonBlocking(doc(db, 'dropdown_options', optionId), option, { merge: true });
     setIsOptionFormOpen(false);
     toast({ title: "Dropdown Protocol Synchronized" });
   };
 
   const matrixCategories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
+
+  const filteredNodes = ACCESS_NODES.filter(n => 
+    n.label.toLowerCase().includes('') || 
+    n.id.toLowerCase().includes('')
+  );
 
   return (
     <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body overflow-x-hidden">
@@ -903,7 +909,7 @@ export function ProfileSettings({
                                   </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                  {STAGE2_TABS[selectedMatrixModuleId] ? STAGE2_TABS[selectedMatrixModuleId].map((tab) => {
+                                  {(selectedMatrixModuleId && STAGE2_TABS[selectedMatrixModuleId]) ? STAGE2_TABS[selectedMatrixModuleId].map((tab) => {
                                     const order: PermissionLevel[] = ['none', 'read', 'edit', 'full'];
                                     const parentLevel = matrixPermissions[selectedMatrixModuleId!] || 'none';
                                     const childLevel = matrixPermissions[tab.id] || 'none';
@@ -1177,7 +1183,7 @@ export function ProfileSettings({
                      </div>
                      <Button 
                        disabled={!selDropdownField} 
-                       onClick={() => { setEditingOption({ label: '', value: '', status: 'Active', displayOrder: filteredOptions.length + 1 }); setIsOptionFormOpen(false); }}
+                       onClick={() => { setEditingOption({ label: '', value: '', status: 'Active', displayOrder: filteredOptions.length + 1 }); setIsOptionFormOpen(true); }}
                        className="h-12 px-8 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3"
                      >
                         <Plus className="h-4 w-4" /> ADD OPTION
@@ -1546,3 +1552,4 @@ export function ProfileSettings({
     </div>
   );
 }
+

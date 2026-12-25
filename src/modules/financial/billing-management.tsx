@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -46,9 +45,8 @@ import {
   ChevronRight,
   Plus as PlusIcon,
   Building2,
-  TrendingDown,
+  TrendingUp,
   Target,
-  ShoppingCart,
   History
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries } from '@/lib/types';
@@ -60,6 +58,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
+import { DatePicker } from '@/components/ui/date-picker';
 import { useFirestore, useFirebase, useStorage } from '@/firebase';
 import { doc, runTransaction } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -242,7 +241,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       );
       case 'signature': return (
         <div className="flex flex-col items-center gap-2">
-           {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-16 object-contain" alt="Signature" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
+           {record.signatorySignature || uiSettings.signatorySignature ? <img src={record.signatorySignature || uiSettings.signatorySignature} className="max-h-16 object-contain" alt="Signatory" /> : <div className="h-10 w-20 border-2 border-dashed border-slate-100" />}
            <div className="text-center"><p className="text-[10px] font-black uppercase">{record.signatoryName || uiSettings.signatoryName}</p><p className="text-[8px] font-bold text-slate-400 uppercase">{record.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory'}</p></div>
         </div>
       );
@@ -1470,6 +1469,7 @@ export function BillingManagement({
           </div>
         </DialogContent>
       </Dialog>
+
       <div id="quotation-print-matrix" ref={printRef} className="hidden fixed left-0 top-0 w-[210mm] min-h-[297mm] bg-white text-black font-sans p-0 m-0 print-matrix z-[1000] print:block print:relative print:z-auto">
         {activeDesignerTemplate ? (
           <DynamicA4Renderer record={formData} layout={activeDesignerTemplate} uiSettings={uiSettings} />
@@ -1521,4 +1521,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-}
+};

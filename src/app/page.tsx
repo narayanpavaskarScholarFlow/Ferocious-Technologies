@@ -18,6 +18,7 @@ const CustomerOrders = dynamic(() => import('@/modules/financial/customer-orders
 const VendorManagement = dynamic(() => import('@/modules/financial/vendor-management').then(m => m.VendorManagement), { ssr: false });
 const ProductRegistry = dynamic(() => import('@/modules/financial/product-registry').then(m => m.ProductRegistry), { ssr: false });
 const BillingManagement = dynamic(() => import('@/modules/financial/billing-management').then(m => m.BillingManagement), { ssr: false });
+const ReportCenter = dynamic(() => import('@/modules/financial/reports/report-center').then(m => m.ReportCenter), { ssr: false });
 
 const ShopFloorOrders = dynamic(() => import('@/modules/production/shop-floor-orders').then(m => m.ShopFloorOrders), { ssr: false });
 const OrderDetails = dynamic(() => import('@/modules/production/order-details').then(m => m.OrderDetails), { ssr: false });
@@ -157,7 +158,7 @@ function IndustrialERPInternal() {
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
 
   // RECOVERY: Ensure users collection is fetched efficiently
-  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
+  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db, user?.uid]);
   const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
 
   const currentUserData = useMemo(() => {
@@ -345,7 +346,7 @@ function IndustrialERPInternal() {
     if (v !== 'orders') setOrderSearchTerm('');
   }, []);
 
-  const isInitializing = !mounted || isUserLoading || isUsersLoading;
+  const isInitializing = !mounted || isUserLoading || (user && isUsersLoading);
 
   if (isInitializing) {
     return (
@@ -451,7 +452,7 @@ function IndustrialERPInternal() {
                 {currentView === 'quotation' && <BillingManagement currentUser={currentUserData.id} customers={customers || []} vendors={vendors || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="quotation" onNavigateToWorkOrder={handleNavigateToWorkOrder} enableReports={false} />}
                 {currentView === 'sale-invoice' && <BillingManagement currentUser={currentUserData.id} customers={customers || []} vendors={vendors || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="invoice" onNavigateToWorkOrder={handleNavigateToWorkOrder} enableReports={false} />}
                 {currentView === 'purchase-order' && <BillingManagement currentUser={currentUserData.id} customers={customers || []} vendors={vendors || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="purchase_order" onNavigateToWorkOrder={handleNavigateToWorkOrder} enableReports={false} />}
-                {currentView === 'payments' && <BillingManagement currentUser={currentUserData.id} customers={customers || []} vendors={vendors || []} records={billing || []} products={products || []} users={usersData || []} onSaveRecord={handleSaveRecord} onDeleteRecord={handleDeleteRecord} uiSettings={uiSettings} orders={orders || []} inventory={inventory || []} permissions={effectivePermissions} initialTab="invoice" onNavigateToWorkOrder={handleNavigateToWorkOrder} enableReports={true} />}
+                {currentView === 'payments' && <ReportCenter billing={billing || []} orders={orders || []} products={products || []} users={usersData || []} vendors={vendors || []} customers={customers || []} />}
                 {currentView === 'orders' && <ShopFloorOrders orders={orders || []} billing={billing || []} logs={logs || []} machines={machines || []} initialSearch={orderSearchTerm} onNavigateToOrderDetails={(id) => { setSelectedOrderId(id); handleViewChange('order-details'); }} onNavigateToOperations={(id) => { handleViewChange('operations'); }} users={usersData || []} uiSettings={uiSettings} customers={customers || []} jobWorks={jobWorks || []} permissions={effectivePermissions} />}
                 {currentView === 'order-details' && <OrderDetails readOnly={effectivePermissions['order-details'] === 'read'} orderId={selectedOrderId} prefilledData={prefilledWorkOrder} orders={orders || []} customers={customers || []} staff={usersData || []} billing={billing || []} onBack={() => { handleViewChange('orders'); setPrefilledWorkOrder(null); }} onSave={(o) => { handleSaveOrder(o); setPrefilledWorkOrder(null); }} uiSettings={uiSettings} />}
                 {currentView === 'operations' && <OperationsStatus readOnly={effectivePermissions['operations-status'] === 'read'} uiSettings={uiSettings} initialOrderId={selectedOrderId} orders={orders || []} users={usersData || []} machines={machines || []} currentUserData={currentUserData} />}

@@ -706,7 +706,7 @@ const FullPageEditor = ({
                              {availableSourceDocs.map(d => (
                                <SelectItem key={d.id} value={d.id} className="text-[10px] font-bold uppercase py-2">
                                   {d.number} (₹{d.amount.toLocaleString()})
-                               </SelectItem>
+                                </SelectItem>
                              ))}
                           </SelectContent>
                        </Select>
@@ -738,12 +738,12 @@ const FullPageEditor = ({
               <div className="space-y-4">
                 <div className="space-y-1">
                   <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Billing Address</Label>
-                  <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.address} onChange={e => { const val = e.target.value; const updates: any = {address: val}; if (formData.shippingSameAsBilling) updates.shipTo = val; setFormData(prev => ({...prev, ...updates})); }} />
+                  <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.address ?? ''} onChange={e => { const val = e.target.value; const updates: any = {address: val}; if (formData.shippingSameAsBilling) updates.shipTo = val; setFormData(prev => ({...prev, ...updates})); }} />
                 </div>
                 {!formData.shippingSameAsBilling && (
                   <div className="space-y-1">
                     <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Shipping Address</Label>
-                    <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.shipTo} onChange={e => setFormData(prev => ({...prev, shipTo: e.target.value}))} />
+                    <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.shipTo ?? ''} onChange={e => setFormData(prev => ({...prev, shipTo: e.target.value}))} />
                   </div>
                 )}
               </div>
@@ -755,7 +755,7 @@ const FullPageEditor = ({
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
                 <Label className="text-[9px] font-bold uppercase text-slate-400">{isAccountPayable || isAccountReceivable ? 'Receipt DOC #' : 'Doc #'}</Label>
-                <Input readOnly className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs" value={formData.number} />
+                <Input readOnly className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs" value={formData.number ?? ''} />
               </div>
               <div className="space-y-1">
                 <Label className="text-[9px] font-bold uppercase text-slate-400">Date</Label>
@@ -779,7 +779,7 @@ const FullPageEditor = ({
               {isAccountPayable || isAccountReceivable ? (
                 <div className="space-y-1 col-span-2">
                   <Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label>
-                  <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber} />
+                  <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber ?? ''} />
                 </div>
               ) : (
                 <>
@@ -865,23 +865,23 @@ const FullPageEditor = ({
                         <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}</SelectContent>
                       </Select>
                       <div className="space-y-2">
-                         <Input readOnly={readOnly || !!formData.sourceDocId} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
-                         <Textarea readOnly={readOnly || !!formData.sourceDocId} placeholder="Description" className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium resize-none" value={item.note} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
+                         <Input readOnly={readOnly || !!formData.sourceDocId} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description ?? ''} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
+                         <Textarea readOnly={readOnly || !!formData.sourceDocId} placeholder="Description" className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium resize-none" value={item.note ?? ''} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
                       </div>
                     </td>
-                    <td className="p-4 border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code" value={item.hsn} /></td>
+                    <td className="p-4 border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code" value={item.hsn ?? ''} /></td>
                     <td className="p-4 border-r dark:border-border">
                       <div className="space-y-1">
-                        <Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.qty} onChange={e => handleUpdateItem(idx, {qty: Number(e.target.value)})} />
-                        <Input readOnly={readOnly || !!formData.sourceDocId} className="h-6 bg-transparent border-none text-[8px] font-bold text-center text-slate-400 uppercase" value={item.unit} onChange={e => handleUpdateItem(idx, {unit: e.target.value})} placeholder="UNIT" />
+                        <Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.qty ?? ''} onChange={e => handleUpdateItem(idx, {qty: Number(e.target.value)})} />
+                        <Input readOnly={readOnly || !!formData.sourceDocId} className="h-6 bg-transparent border-none text-[8px] font-bold text-center text-slate-400 uppercase" value={item.unit ?? ''} onChange={e => handleUpdateItem(idx, {unit: e.target.value})} placeholder="UNIT" />
                       </div>
                     </td>
-                    <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.price} onChange={e => handleUpdateItem(idx, {price: Number(e.target.value)})} /></td>
+                    <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.price ?? ''} onChange={e => handleUpdateItem(idx, {price: Number(e.target.value)})} /></td>
                     <td className="p-4 border-r dark:border-border"><Select disabled={readOnly || !!formData.sourceDocId} value={item.gstRate.toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}><SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent></Select></td>
                     {showDiscount && (
                       <td className="p-4 border-r dark:border-border">
                         <div className="flex flex-col gap-1">
-                          <Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} />
+                          <Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount ?? ''} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} />
                           <Select disabled={readOnly || !!formData.sourceDocId} value={item.discountType} onValueChange={(val: any) => handleUpdateItem(idx, {discountType: val})}>
                             <SelectTrigger className="h-6 border-none bg-transparent text-[8px] font-bold uppercase"><SelectValue /></SelectTrigger>
                             <SelectContent className="rounded-lg shadow-xl">
@@ -934,19 +934,19 @@ const FullPageEditor = ({
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div className="space-y-3">
                        <Label className="text-[10px] font-bold uppercase text-slate-400">Transaction Reference (UTR/Cheque)</Label>
-                       <Input disabled={readOnly} placeholder="e.g. UTR-XXXX" className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.transactionRef || ''} onChange={(e) => setFormData(prev => ({ ...prev, transactionRef: e.target.value }))} />
+                       <Input disabled={readOnly} placeholder="e.g. UTR-XXXX" className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.transactionRef ?? ''} onChange={(e) => setFormData(prev => ({ ...prev, transactionRef: e.target.value }))} />
                     </div>
                     <div className="space-y-3">
                        <Label className="text-[10px] font-bold uppercase text-slate-400">{isAccountPayable ? 'Payment Amount' : 'Received Amount'}</Label>
                        <div className="relative">
-                          <Input disabled={readOnly || formData.paymentType === 'FULL PAYMENT'} type="number" placeholder="0.00" className="h-12 bg-slate-50 border-none rounded-xl text-lg font-display font-bold text-emerald-600 pl-10 shadow-inner" value={formData.amount || ''} onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))} />
+                          <Input disabled={readOnly || formData.paymentType === 'FULL PAYMENT'} type="number" placeholder="0.00" className="h-12 bg-slate-50 border-none rounded-xl text-lg font-display font-bold text-emerald-600 pl-10 shadow-inner" value={formData.amount ?? ''} onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))} />
                           <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
                        </div>
                     </div>
                  </div>
                  <div className="space-y-3">
                     <Label className="text-[10px] font-bold uppercase text-slate-400">Node Remarks</Label>
-                    <Textarea disabled={readOnly} placeholder="Operational context..." className="min-h-[80px] bg-slate-50 border-none rounded-xl text-xs font-medium" value={formData.paymentRemarks || ''} onChange={(e) => setFormData(prev => ({ ...prev, paymentRemarks: e.target.value }))} />
+                    <Textarea disabled={readOnly} placeholder="Operational context..." className="min-h-[80px] bg-slate-50 border-none rounded-xl text-xs font-medium" value={formData.paymentRemarks ?? ''} onChange={(e) => setFormData(prev => ({ ...prev, paymentRemarks: e.target.value }))} />
                  </div>
               </Card>
             ) : (
@@ -961,7 +961,7 @@ const FullPageEditor = ({
                       <SelectContent className="rounded-xl shadow-2xl">{activeQuotationTemplates.map(t => <SelectItem key={t.id} value={t.id} className="text-[9px] font-bold uppercase py-2">{t.name}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <div className="bg-slate-50 dark:bg-slate-900 border-none rounded-xl shadow-inner min-h-[100px] p-4"><Textarea readOnly={readOnly} className="min-h-[120px] bg-transparent border-none text-[10px] font-medium leading-relaxed resize-none p-0" value={formData.terms} onChange={e => setFormData(prev => ({...prev, terms: e.target.value}))} /></div>
+                <div className="bg-slate-50 dark:bg-slate-900 border-none rounded-xl shadow-inner min-h-[100px] p-4"><Textarea readOnly={readOnly} className="min-h-[120px] bg-transparent border-none text-[10px] font-medium leading-relaxed resize-none p-0" value={formData.terms ?? ''} onChange={e => setFormData(prev => ({...prev, terms: e.target.value}))} /></div>
               </Card>
             )}
 
@@ -972,10 +972,10 @@ const FullPageEditor = ({
                     <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Settlement Matrix</h3>
                  </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankName || ''} onChange={(e)=>setFormData({...formData, erpBankName: e.target.value})} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankAccountHolder || ''} onChange={(e)=>setFormData({...formData, erpBankAccountHolder: e.target.value})} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.erpBankAccountNumber || ''} onChange={(e)=>setFormData({...formData, erpBankAccountNumber: e.target.value})} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase" value={formData.erpBankIFSC || ''} onChange={(e)=>setFormData({...formData, erpBankIFSC: e.target.value})} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankName ?? ''} onChange={(e)=>setFormData({...formData, erpBankName: e.target.value})} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankAccountHolder ?? ''} onChange={(e)=>setFormData({...formData, erpBankAccountHolder: e.target.value})} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.erpBankAccountNumber ?? ''} onChange={(e)=>setFormData({...formData, erpBankAccountNumber: e.target.value})} /></div>
+                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase" value={formData.erpBankIFSC ?? ''} onChange={(e)=>setFormData({...formData, erpBankIFSC: e.target.value})} /></div>
                  </div>
               </Card>
             )}
@@ -1009,7 +1009,7 @@ const FullPageEditor = ({
                       </Select>
                     </div>
                     <div className="col-span-5">
-                      <Input disabled={readOnly || !!formData.sourceDocId} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
+                      <Input disabled={readOnly || !!formData.sourceDocId} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount ?? ''} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
                     </div>
                     <div className="col-span-2">
                       <Button disabled={readOnly || !!formData.sourceDocId} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button>

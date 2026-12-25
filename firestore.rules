@@ -46,8 +46,9 @@ service cloud.firestore {
 
     // Identity Ledger: Profiles, Roles, and Access Matrices
     match /users/{userId} {
-      // CRITICAL: Allow reading the master admin node for global UI settings (branding, templates, sequences)
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin() || userId == 'admin-master-node');
+      // Allow any authenticated user to read profiles for identity mapping and system settings.
+      // This is required to resolve the ERP profile after Firebase Authentication (Anonymous/Email).
+      allow read: if isAuthenticated();
       
       // Strict Admin-only creation and destruction of identity nodes.
       allow create, delete: if isAuthenticated() && isSuperAdmin();

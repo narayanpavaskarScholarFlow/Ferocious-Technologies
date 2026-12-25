@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -39,7 +38,17 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = () => {
+  // AUTH PROTECTION: Ensure local loading state is cleared if the component persists
+  // through a re-render during the authentication gatekeeper transition.
+  useEffect(() => {
+    return () => {
+      setIsLoading(false);
+    };
+  }, []);
+
+  const handleLogin = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
     if (!username.trim() || !password.trim()) {
       toast({ variant: "destructive", title: "Missing Credentials" });
       return;
@@ -48,6 +57,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
     
     // Industrial Simulation Gateway: 800ms Network Delay
     setTimeout(() => {
+      // 1. Identify specific node in the authoritative ledger
       const foundUser = users.find(u => 
         (u.username && u.username.toLowerCase() === username.toLowerCase()) ||
         u.name.toLowerCase() === username.toLowerCase() || 
@@ -55,6 +65,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         u.id.toLowerCase() === username.toLowerCase()
       );
       
+      // 2. Perform Credential Protocol Verification
       const isMasterAdmin = (username.toLowerCase() === 'master admin' || username.toLowerCase() === 'admin') && password === 'admin123';
       const isSuperMasterAdmin = username.toLowerCase() === 'super master admin' && password === 'superadmin123';
       const isUserMatch = foundUser && (foundUser.password === password || (!foundUser.password && password === 'user123'));
@@ -65,12 +76,18 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         if (isSuperMasterAdmin) identityToken = 'admin-master-node';
         if (foundUser) identityToken = foundUser.id;
         
+        // 3. Handover to Primary Gatekeeper (page.tsx)
         onLogin(identityToken);
-        // Ensure spinner is cleared if component re-renders but doesn't unmount immediately
-        setTimeout(() => setIsLoading(false), 2000); 
+        
+        // Keep spinner active during the parent transition phase
       } else {
+        // 4. Handle Protocol Violation
         setIsLoading(false);
-        toast({ variant: "destructive", title: "Authentication Failed", description: "Identity check rejected by secure gateway." });
+        toast({ 
+          variant: "destructive", 
+          title: "Authentication Failed", 
+          description: "Identity check rejected by secure gateway. Verify your credentials." 
+        });
       }
     }, 800);
   };
@@ -96,7 +113,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
           </div>
 
           {view === 'login' ? (
-            <div className="space-y-8">
+            <form onSubmit={handleLogin} className="space-y-8">
               <div className="space-y-6">
                 <div className="space-y-3">
                   <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Identifier</Label>
@@ -124,7 +141,7 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
                       onChange={(e) => setPassword(e.target.value)}
                     />
                     <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
-                    <button onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-blue-600 transition-colors">
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-blue-600 transition-colors">
                       {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </button>
                   </div>
@@ -132,13 +149,13 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
               </div>
 
               <Button 
+                type="submit"
                 disabled={isLoading}
-                onClick={handleLogin}
                 className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold uppercase tracking-widest text-[11px] shadow-xl shadow-blue-600/20 transition-all flex gap-3"
               >
                 {isLoading ? <RefreshCw className="h-5 w-5 animate-spin" /> : <>Sign In to ERP <ChevronRight className="h-4 w-4" /></>}
               </Button>
-            </div>
+            </form>
           ) : (
             <div className="space-y-8">
                <h3 className="text-xl font-bold text-slate-900 uppercase">Reset Key</h3>

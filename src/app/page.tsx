@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -157,28 +156,24 @@ function IndustrialERPInternal() {
   const [prefilledWorkOrder, setPrefilledWorkOrder] = useState<any>(null);
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
 
-  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
+  // CRITICAL: Ensure users query re-subscribes when auth state changes (user.uid).
+  // This allows the ledger to refresh with authorized permissions after sign-in.
+  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db, user?.uid]);
   const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
 
   const currentUserData = useMemo(() => {
     if (!user) return null;
     const allUsers = usersData || [];
     
-    // 1. Prioritize Primary Identity Sync (Firebase UID check)
+    // 1. Auth UID Match (Standard)
     const authMatch = allUsers.find(u => u.id === user.uid);
-    if (authMatch) {
-       if (authMatch.status === 'suspended') return null;
-       return authMatch;
-    }
+    if (authMatch) return authMatch.status === 'suspended' ? null : authMatch;
 
-    // 2. Fallback to Persistent Session Identifier (LocalStorage)
+    // 2. Legacy Session Token Fallback (for existing sessions)
     const erpId = typeof window !== 'undefined' ? localStorage.getItem('jayasimha_user') : null;
     if (erpId) {
       const match = allUsers.find(u => u.id === erpId);
-      if (match) {
-        if (match.status === 'suspended') return null;
-        return match;
-      }
+      if (match) return match.status === 'suspended' ? null : match;
     }
     return null;
   }, [user, usersData]);
@@ -395,8 +390,8 @@ function IndustrialERPInternal() {
     }
   }, []);
 
-  // AUTH GATEKEEPER: Unified initialization check
-  // We wait for auth initialization, and if a user is present, we wait for profile mapping.
+  // AUTH GATEKEEPER: Unified initialization check.
+  // We wait for auth initialization, and if a user is present, we wait for profile mapping to arrive.
   const isInitializing = !mounted || isUserLoading || (user && isUsersLoading);
 
   if (isInitializing) {
@@ -414,7 +409,9 @@ function IndustrialERPInternal() {
       <>
         <LoginScreen 
           onLogin={(idToken) => { 
+            // 1. Identify valid identity token in local ledger
             localStorage.setItem('jayasimha_user', idToken); 
+            // 2. Initiate session carrier (Anonymous Auth)
             initiateAnonymousSignIn(auth); 
           }} 
           users={usersData || []} 

@@ -193,9 +193,49 @@ const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
   { id: 'manageConfig', label: 'MANAGE CONFIGURATION' },
 ];
 
+const PROTECTED_MODULES = [
+  { id: 'mod-cc', name: 'Command Center', pages: ['Dashboard', 'Analytics', 'Performance Hub', 'Quality Metrics'] },
+  { id: 'mod-fh', name: 'Financial Hub', pages: ['Intelligence', 'Customer Master', 'Vendor Master', 'Product Registry', 'Payments'] },
+  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Planner', 'Timeline', 'Quality', 'Inventory', 'Work Logs'] },
+  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Employee Portal', 'HR Administration'] },
+  { id: 'mod-sh', name: 'Strategic Hub', pages: ['AI Quoting', 'Strategy Matrix', 'Job Work Hub'] },
+  { id: 'mod-admin', name: 'Administration', pages: ['User Ledger', 'Access Matrix', 'Branding Matrix', 'Sequence Master'] },
+];
+
 const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
   view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
   assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
+};
+
+const STAGE2_TABS: Record<string, {id: string, label: string}[]> = {
+  'mod-cc': [
+    { id: 'overview', label: 'Overview' },
+    { id: 'analytics', label: 'Analytics' },
+    { id: 'activity', label: 'Activity' },
+    { id: 'sqcdp', label: 'SQCDP' },
+  ],
+  'mod-fh': [
+    { id: 'institutional-intelligence', label: 'Institutional Intelligence' },
+    { id: 'operational-quick-links', label: 'Quick Links' },
+    { id: 'customer-master', label: 'Customer Master' },
+    { id: 'vendor-master', label: 'Vendor Master' },
+    { id: 'product-master', label: 'Product Registry' },
+    { id: 'payments', label: 'Payments' },
+  ],
+  'mod-ph': [
+    { id: 'orders', label: 'Work Orders' },
+    { id: 'operations', label: 'Work Order Planner' },
+    { id: 'production-planner', label: 'Production Planner' },
+    { id: 'gantt', label: 'Timeline' },
+    { id: 'quality', label: 'Quality' },
+    { id: 'inventory', label: 'Inventory' },
+    { id: 'work-log', label: 'Work Logs' },
+  ],
+  'mod-rh': [
+    { id: 'machine-utilization', label: 'Assets' },
+    { id: 'my-portal', label: 'Self Service' },
+    { id: 'hr', label: 'HR Admin' },
+  ],
 };
 
 interface ProfileSettingsProps {
@@ -241,6 +281,7 @@ export function ProfileSettings({
   const [isSequenceModalOpen, setIsSequenceModalOpen] = useState(false);
   const [editingSequenceType, setEditingSequenceType] = useState<string | null>(null);
   const [sequenceFormData, setSequenceFormData] = useState<NumberSeries | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
 
   const isMasterAdmin = useMemo(() => {
     return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin' || currentUserData?.role === 'Super Master Admin';
@@ -250,7 +291,7 @@ export function ProfileSettings({
      return currentUser?.toLowerCase() === 'super master admin' || currentUserData?.role === 'Super Master Admin';
   }, [currentUser, currentUserData]);
 
-  const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node'), [users]);
+  const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node' || u.role === 'Super Master Admin'), [users]);
   const currentFY = useMemo(() => getFinancialYear(), []);
 
   const filteredTemplates = useMemo(() => {
@@ -285,7 +326,6 @@ export function ProfileSettings({
     }
   }, [currentUserData]);
 
-  // ES-24: Sync localUI when uiSettings props change to prevent stale template data
   useEffect(() => {
     setLocalUI(uiSettings);
   }, [uiSettings]);
@@ -310,7 +350,6 @@ export function ProfileSettings({
       updatedAt: new Date().toISOString()
     };
 
-    // CRITICAL FIX: Always commit uiSettings if the Master Admin is saving, ensuring global template availability
     if (isMasterAdmin) {
       updated.uiSettings = localUI;
       onUpdateUISettings(localUI);
@@ -475,11 +514,16 @@ export function ProfileSettings({
   return (
     <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body overflow-x-hidden">
       <header className="flex flex-col md:flex-row justify-between items-center gap-6">
-        <div>
-          <div className="flex items-center gap-3 text-primary font-bold text-[9px] uppercase tracking-[0.3em]">
-            <Settings className="h-3.5 w-3.5" /> System Configuration
+        <div className="flex items-center gap-6">
+          <div className="p-3 bg-primary rounded-2xl shadow-xl shadow-primary/20">
+             <MousePointer2 className="h-6 w-6 text-slate-900" />
           </div>
-          <h2 className="text-2xl md:text-3xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight mt-1">{title}</h2>
+          <div>
+            <div className="flex items-center gap-3 text-primary font-bold text-[9px] uppercase tracking-[0.3em]">
+              <Settings className="h-3.5 w-3.5" /> System Configuration
+            </div>
+            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#001F3D] dark:text-white uppercase tracking-tight mt-1">{title}</h2>
+          </div>
         </div>
         <div className="flex gap-2 items-center bg-slate-100 dark:bg-card p-1 rounded-2xl border dark:border-border w-full md:w-auto">
           <button 
@@ -494,6 +538,15 @@ export function ProfileSettings({
           >
             <Moon className="h-3.5 w-3.5" /> DARK
           </button>
+          <div className="h-6 w-px bg-slate-200 dark:bg-border mx-2" />
+          <Button 
+            variant="ghost" 
+            className={cn("h-10 px-4 font-black uppercase text-[8px] tracking-widest gap-2", isLocked ? "text-red-400" : "text-emerald-400")}
+            onClick={() => isMasterAdmin && setIsLocked(!isLocked)}
+          >
+            {isLocked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+            {isLocked ? 'LOCKED' : 'OPEN'}
+          </Button>
         </div>
       </header>
 
@@ -645,7 +698,7 @@ export function ProfileSettings({
                   <TableHeader className="bg-slate-50">
                     <TableRow>
                       <TableHead className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">Functional Module</TableHead>
-                      <TableHead className="text-10px font-black uppercase tracking-widest text-slate-400 text-center">Current State</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest text-slate-400 text-center">Current State</TableHead>
                       <TableHead className="text-right px-8"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -931,7 +984,6 @@ export function ProfileSettings({
                           const seriesKey = `${type.id}_${currentFY}`;
                           const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix };
                           
-                          // LEDGER-AWARE PREVIEW
                           let displaySerial = (series.currentNumber || 0) + 1;
                           if (records) {
                             const fyRecords = records.filter(r => r.type === type.id && (r.number || '').startsWith(currentFY));
@@ -1318,4 +1370,17 @@ export function ProfileSettings({
       </Dialog>
     </div>
   );
+}
+
+function getFinancialYear(date: Date = new Date()): string {
+  const month = date.getMonth(); 
+  const year = date.getFullYear();
+  const startYear = month >= 3 ? year : year - 1; 
+  const endYear = startYear + 1;
+  return `FY${startYear.toString().slice(-2)}-${endYear.toString().slice(-2)}`;
+}
+
+function formatDocNumber(prefix: string, serial: number, length: number, fy: string): string {
+  const serialStr = serial.toString().padStart(length, '0');
+  return `${fy}-${prefix}-${serialStr}`;
 }

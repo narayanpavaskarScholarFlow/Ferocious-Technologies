@@ -66,6 +66,8 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         if (foundUser) identityToken = foundUser.id;
         
         onLogin(identityToken);
+        // Ensure spinner is cleared if component re-renders but doesn't unmount immediately
+        setTimeout(() => setIsLoading(false), 2000); 
       } else {
         setIsLoading(false);
         toast({ variant: "destructive", title: "Authentication Failed", description: "Identity check rejected by secure gateway." });

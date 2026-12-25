@@ -157,9 +157,61 @@ function IndustrialERPInternal() {
   const [prefilledWorkOrder, setPrefilledWorkOrder] = useState<any>(null);
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
 
+  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
+  const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
+
+  const currentUserData = useMemo(() => {
+    if (!user) return null;
+    const allUsers = usersData || [];
+    
+    // 1. Prioritize Primary Identity Sync (Firebase UID check)
+    const authMatch = allUsers.find(u => u.id === user.uid);
+    if (authMatch) {
+       if (authMatch.status === 'suspended') return null;
+       return authMatch;
+    }
+
+    // 2. Fallback to Persistent Session Identifier (LocalStorage)
+    const erpId = typeof window !== 'undefined' ? localStorage.getItem('jayasimha_user') : null;
+    if (erpId) {
+      const match = allUsers.find(u => u.id === erpId);
+      if (match) {
+        if (match.status === 'suspended') return null;
+        return match;
+      }
+    }
+    return null;
+  }, [user, usersData]);
+
+  // FIDELITY PROTOCOL: Automatic Body Cleanup on View Transition
+  useEffect(() => {
+    document.body.style.pointerEvents = 'auto';
+    document.body.style.overflow = 'auto';
+    document.documentElement.style.pointerEvents = 'auto';
+    document.documentElement.style.overflow = 'auto';
+  }, [currentView]);
+
+  // IDENTITY PROTOCOL: Session Token Synchronization
+  useEffect(() => {
+    if (user?.uid) {
+      localStorage.setItem('jayasimha_user', user.uid);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const masterAdmin = usersData?.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node');
+    if (masterAdmin?.uiSettings) {
+      setUISettings(prev => ({ ...prev, ...masterAdmin.uiSettings }));
+    }
+  }, [usersData]);
+
+  // Queries for dynamic data
   const ordersQuery = useMemoFirebase(() => collection(db, 'orders'), [db]);
   const customersQuery = useMemoFirebase(() => collection(db, 'customers'), [db]);
-  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
   const machinesQuery = useMemoFirebase(() => collection(db, 'machines'), [db]);
   const vendorsQuery = useMemoFirebase(() => collection(db, 'vendors'), [db]);
   const inventoryQuery = useMemoFirebase(() => collection(db, 'inventory'), [db]);
@@ -175,7 +227,6 @@ function IndustrialERPInternal() {
 
   const { data: orders } = useCollection<Order>(ordersQuery);
   const { data: customers } = useCollection<Customer>(customersQuery);
-  const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
   const { data: machines } = useCollection<Machine>(machinesQuery);
   const { data: vendors } = useCollection<Vendor>(vendorsQuery);
   const { data: inventory } = useCollection<InventoryItem>(inventoryQuery);
@@ -188,45 +239,6 @@ function IndustrialERPInternal() {
   const { data: products } = useCollection<ProductMaster>(productsQuery);
   const { data: auditLogs } = useCollection<AuditLog>(auditQuery as any);
   const { data: jobWorks } = useCollection<JobWork>(jobWorksQuery);
-
-  const currentUserData = useMemo(() => {
-    if (!user) return null;
-    const allUsers = usersData || [];
-    
-    // 1. Prioritize Primary Identity Sync (Firebase UID check)
-    const authMatch = allUsers.find(u => u.id === user.uid);
-    if (authMatch) {
-       if (authMatch.status === 'suspended') return null;
-       return authMatch;
-    }
-
-    // 2. Fallback to Persistent Session Identifier (LocalStorage)
-    const erpId = localStorage.getItem('jayasimha_user');
-    if (erpId) {
-      const match = allUsers.find(u => u.id === erpId);
-      if (match) {
-        if (match.status === 'suspended') return null;
-        return match;
-      }
-    }
-    return null;
-  }, [user, usersData]);
-
-  // FIDELITY PROTOCOL: Automatic Body Cleanup on View Transition
-  useEffect(() => {
-    // Clear any stuck Radix UI or global locks from document body
-    document.body.style.pointerEvents = 'auto';
-    document.body.style.overflow = 'auto';
-    document.documentElement.style.pointerEvents = 'auto';
-    document.documentElement.style.overflow = 'auto';
-  }, [currentView]);
-
-  // IDENTITY PROTOCOL: Session Token Synchronization
-  useEffect(() => {
-    if (user?.uid) {
-      localStorage.setItem('jayasimha_user', user.uid);
-    }
-  }, [user]);
 
   const addAuditEntry = useCallback((action: string, details: string) => {
     const entryId = `AUDIT-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
@@ -383,23 +395,15 @@ function IndustrialERPInternal() {
     }
   }, []);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // AUTH GATEKEEPER: Unified initialization check
+  // We wait for auth initialization, and if a user is present, we wait for profile mapping.
+  const isInitializing = !mounted || isUserLoading || (user && isUsersLoading);
 
-  useEffect(() => {
-    const masterAdmin = usersData?.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node');
-    if (masterAdmin?.uiSettings) {
-      setUISettings(prev => ({ ...prev, ...masterAdmin.uiSettings }));
-    }
-  }, [usersData]);
-
-  // AUTH GATEKEEPER: Neutral Secure Initialization State
-  if (!mounted || isUserLoading || (user && isUsersLoading)) {
+  if (isInitializing) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#020617] text-white font-body">
         <RefreshCw className="h-8 w-8 text-primary animate-spin mb-4" />
-        <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-white/20">Establishing Secure Terminal Matrix...</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-white/20">Initialising Terminal Matrix...</p>
       </div>
     );
   }

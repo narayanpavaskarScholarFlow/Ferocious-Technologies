@@ -49,7 +49,7 @@ import {
   Target,
   History
 } from 'lucide-react';
-import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries } from '@/lib/types';
+import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries, InventoryItem } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -206,7 +206,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span>TAXABLE VALUE</span>
             <span className="text-slate-700">₹ {record.taxableValue?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
+          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-500">
             <span>GST MATRIX TOTAL</span>
             <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
@@ -408,46 +408,21 @@ const FullPageEditor = ({
 
   const handleAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
-    if (!allowedTypes.includes(file.type)) {
-      toast({ variant: 'destructive', title: 'Invalid File Type', description: 'Please upload PDF or Image (JPG/PNG).' });
-      return;
-    }
-
-    if (file.size > 2000000) { 
-      toast({ variant: 'destructive', title: 'File Too Large', description: 'Maximum file size is 2MB.' });
-      return;
-    }
-
-    setIsUploading(true);
-    try {
-      const storageRef = ref(storage, `purchase_orders/attachments/${formData.id}/${file.name}`);
-      await uploadBytes(storageRef, file);
-      const url = await getDownloadURL(storageRef);
-      setFormData(prev => ({ ...prev, vendorQuotationUrl: url, vendorQuotationName: file.name }));
-      toast({ title: 'Attachment Synchronized', description: 'Vendor quotation uploaded successfully.' });
-    } catch (err) {
-      toast({ variant: 'destructive', title: 'Upload Failed', description: 'Error transmitting file to storage.' });
-    } finally {
-      setIsUploading(false);
+    if (file) {
+      if (file.size > 2000000) { toast({ variant: 'destructive', title: 'Overflow', description: 'Maximum 2MB.' }); return; }
+      setIsUploading(true);
+      try {
+        const storageRef = ref(storage, `purchase_orders/attachments/${formData.id}/${file.name}`);
+        await uploadBytes(storageRef, file);
+        const url = await getDownloadURL(storageRef);
+        setFormData(prev => ({ ...prev, vendorQuotationUrl: url, vendorQuotationName: file.name }));
+        toast({ title: 'Attachment Sync' });
+      } finally { setIsUploading(false); }
     }
   };
 
   const handleRemoveAttachment = async () => {
-    if (!formData.vendorQuotationUrl) return;
-    if (!window.confirm('Remove vendor quotation attachment?')) return;
-
-    try {
-      const storageRef = ref(storage, `purchase_orders/attachments/${formData.id}/${formData.vendorQuotationName}`);
-      await deleteObject(storageRef);
-    } catch (err) {
-      console.warn("Storage delete failed, clearing local reference.");
-    } finally {
-      setFormData(prev => ({ ...prev, vendorQuotationUrl: undefined, vendorQuotationName: undefined }));
-      toast({ title: 'Attachment Purged', description: 'Quotation reference removed.' });
-    }
+    setFormData(prev => ({ ...prev, vendorQuotationUrl: undefined, vendorQuotationName: undefined }));
   };
 
   const isRevised = (parseInt(formData.revisionNumber || '0') > 0);
@@ -475,10 +450,8 @@ const FullPageEditor = ({
 
   const handleRemoveItem = (idx: number) => {
     if (readOnly) return;
-    if (window.confirm('Remove this line item?')) {
-      const newItems = (formData.items || []).filter((_, i) => i !== idx);
-      setFormData(prev => ({...prev, items: newItems}));
-    }
+    const newItems = (formData.items || []).filter((_, i) => i !== idx);
+    setFormData(prev => ({...prev, items: newItems}));
   };
 
   const handleAddCharge = () => {
@@ -1033,10 +1006,10 @@ export function BillingManagement({
   enableReports?: boolean;
 }) {
   const db = useFirestore();
-  const { auth, user, isOnline } = useFirebase();
+  const { isOnline } = useFirebase();
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
-  const [activeView, setActiveView] = useState<'ledger' | 'reports'>('ledger');
+  const [activeView, setActiveView] = useState<'ledger' | 'reports'>(enableReports ? 'reports' : 'ledger');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [isViewMode, setIsViewMode] = useState(false);
@@ -1321,7 +1294,6 @@ export function BillingManagement({
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
               {enableReports && (
                 <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
-                  <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm">Transaction Ledger</TabsTrigger>
                   <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
                 </TabsList>
               )}
@@ -1440,7 +1412,7 @@ export function BillingManagement({
         <DialogContent className="max-w-md bg-white p-0 rounded-none overflow-hidden border-none shadow-2xl">
           <DialogHeader className={cn("p-10 text-white flex flex-row items-center gap-6", deleteStep === 3 ? "bg-red-600" : "bg-[#001F3D]")}>
             {deleteStep === 3 ? <AlertTriangle className="h-12 w-12" /> : <ShieldCheck className="h-12 w-12" />}
-            <DialogTitle className="text-2xl font-display font-black uppercase">{deleteStep === 3 ? 'DESTRUCTION' : 'VERIFICATION'}</DialogTitle>
+            <DialogTitle className="text-2xl font-display font-black uppercase">{deleteStep === 3 ? 'DESTRUCTION' : 'SECURITY VERIFICATION'}</DialogTitle>
           </DialogHeader>
           <div className="p-10 space-y-8">
             {deleteStep === 1 && (

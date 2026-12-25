@@ -348,6 +348,8 @@ const FullPageEditor = ({
   uiSettings,
   activeTab,
   isSaving,
+  totalBaseVal,
+  totalDiscountVal,
   totalQuotationVal,
   totalTax,
   totalAdditionalChargesValue,
@@ -377,6 +379,8 @@ const FullPageEditor = ({
   uiSettings: UISettings;
   activeTab: string;
   isSaving: boolean;
+  totalBaseVal: number;
+  totalDiscountVal: number;
   totalQuotationVal: number;
   totalTax: number;
   totalAdditionalChargesValue: number;
@@ -1431,6 +1435,8 @@ export function BillingManagement({
           uiSettings={uiSettings} 
           activeTab={initialTab} 
           isSaving={isSaving} 
+          totalBaseVal={totalBaseVal}
+          totalDiscountVal={totalDiscountVal}
           totalQuotationVal={totalQuotationVal} 
           totalTax={totalTax} 
           totalAdditionalChargesValue={totalAdditionalChargesValue} 

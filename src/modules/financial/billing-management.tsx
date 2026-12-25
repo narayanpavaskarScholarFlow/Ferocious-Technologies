@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -127,6 +128,7 @@ function numberToWords(num: number): string {
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
   const isRevised = (parseInt(record.revisionNumber || '0') > 0);
   const isDeliveryChallan = record.type === 'delivery_challan';
+  const isPaymentDoc = record.type === 'inward_payment' || record.type === 'outward_payment';
 
   const getSectionContent = (id: string) => {
     switch (id) {
@@ -206,6 +208,32 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       );
       case 'billingDetails': 
         if (isDeliveryChallan) return null;
+        if (isPaymentDoc) {
+          return (
+            <div className="space-y-1.5 text-right w-full">
+              <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400 uppercase">
+                <span>SOURCE DOC TOTAL</span>
+                <span className="text-slate-700">₹ {record.sourceDocTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+              </div>
+              <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400 uppercase">
+                <span>PREVIOUSLY SETTLED</span>
+                <span className="text-slate-700">₹ {record.previouslyProcessedAmount?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+              </div>
+              <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4 shadow-inner">
+                <span>{record.type === 'inward_payment' ? 'RECEIVED AMOUNT' : 'PAYMENT AMOUNT'}</span>
+                <span>₹ {record.amount?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+              </div>
+              <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500 uppercase">
+                <span>REMAINING BALANCE</span>
+                <span>₹ {record.remainingBalance?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+              </div>
+              <div className="pt-2 text-left">
+                <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">Amount In Words</p>
+                <p className="text-[9px] font-black uppercase text-[#001F3D] leading-relaxed">{numberToWords(record.amount || 0)}</p>
+              </div>
+            </div>
+          );
+        }
         return (
         <div className="space-y-1.5 text-right w-full">
           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400 uppercase">
@@ -435,7 +463,9 @@ const FullPageEditor = ({
   quotations,
   salesInvoices,
   proformaInvoices,
-  orders
+  orders,
+  previouslyProcessedAmount,
+  remainingBalance
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -470,6 +500,8 @@ const FullPageEditor = ({
   salesInvoices: BillingRecord[];
   proformaInvoices: BillingRecord[];
   orders: Order[];
+  previouslyProcessedAmount: number;
+  remainingBalance: number;
 }) => {
   const {toast} = useToast();
   const [isConfirmCloseOpen, setIsConfirmCloseOpen] = useState(false);
@@ -529,19 +561,6 @@ const FullPageEditor = ({
     return [];
   }, [isAccountPayable, isAccountReceivable, isPurchaseInvoice, isProforma, isSalesInvoice, isDeliveryChallan, formData.customerId, formData.sourceDocType, formData.dispatchType, purchaseOrders, quotations, salesInvoices, proformaInvoices, orders]);
 
-  const previouslyProcessedAmount = useMemo(() => {
-    if ((!isAccountPayable && !isAccountReceivable) || !formData.sourceDocId) return 0;
-    const paymentType = isAccountPayable ? 'outward_payment' : 'inward_payment';
-    return billingRecords
-      .filter(r => r.type === paymentType && r.sourceDocId === formData.sourceDocId && r.id !== formData.id)
-      .reduce((acc, r) => acc + (r.amount || 0), 0);
-  }, [isAccountPayable, isAccountReceivable, formData.sourceDocId, billingRecords, formData.id]);
-
-  const remainingBalance = useMemo(() => {
-    if ((!isAccountPayable && !isAccountReceivable) || !formData.sourceDocTotal) return 0;
-    return formData.sourceDocTotal - previouslyProcessedAmount - (formData.amount || 0);
-  }, [isAccountPayable, isAccountReceivable, formData.sourceDocTotal, previouslyProcessedAmount, formData.amount]);
-
   const handleSourceDocSelection = (docId: string) => {
     const docItem = availableSourceDocs.find(d => d.id === docId);
     if (docItem) {
@@ -557,9 +576,9 @@ const FullPageEditor = ({
           price: isDeliveryChallan ? 0 : i.price,
           gstRate: isDeliveryChallan ? 0 : i.gstRate,
         })), 
-        subTotal: isDeliveryChallan ? 0 : docItem.subTotal,
-        taxableValue: isDeliveryChallan ? 0 : docItem.taxableValue,
-        taxTotal: isDeliveryChallan ? 0 : docItem.taxTotal,
+        subTotal: isDeliveryChallan ? 0 : (docItem.subTotal || 0),
+        taxableValue: isDeliveryChallan ? 0 : (docItem.taxableValue || 0),
+        taxTotal: isDeliveryChallan ? 0 : (docItem.taxTotal || 0),
         additionalChargesList: isDeliveryChallan ? [] : JSON.parse(JSON.stringify(docItem.additionalChargesList || [])),
       };
       
@@ -1040,7 +1059,8 @@ const FullPageEditor = ({
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2xl space-y-6">
                 <div className="flex items-center justify-between border-b pb-4">
                   <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2">
-                    <Receipt className="h-4 w-4" /> Billing Summary
+                    <Receipt className="h-4 w-4" /> 
+                    {isAccountPayable || isAccountReceivable ? 'Payment Architecture' : 'Billing Summary'}
                   </h3>
                   {!readOnly && !formData.sourceDocId && (
                     <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5">
@@ -1049,65 +1069,82 @@ const FullPageEditor = ({
                   )}
                 </div>
                 
-                <div className="space-y-4">
-                  {(formData.additionalChargesList || []).map((charge, cIdx) => (
-                    <div key={charge.id || cIdx} className="grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-5">
-                        <Select disabled={readOnly || !!formData.sourceDocId} value={charge.type ?? 'TRANSPORT'} onValueChange={(val: any)=>handleUpdateCharge(cIdx, {type: val})}>
-                          <SelectTrigger className="h-9 text-[10px] bg-slate-50 border-none rounded-lg"><SelectValue /></SelectTrigger>
-                          <SelectContent className="rounded-lg shadow-xl">
-                            <SelectItem value="TRANSPORT" className="text-[10px] font-bold uppercase">TRANSPORT</SelectItem>
-                            <SelectItem value="PACKING" className="text-[10px] font-bold uppercase">PACKING</SelectItem>
-                            <SelectItem value="LIFTING" className="text-[10px] font-bold uppercase">LIFTING</SelectItem>
-                            <SelectItem value="OTHER" className="text-[10px] font-bold uppercase">OTHER</SelectItem>
-                          </SelectContent>
-                        </Select>
+                {!(isAccountPayable || isAccountReceivable) && (
+                  <div className="space-y-4">
+                    {(formData.additionalChargesList || []).map((charge, cIdx) => (
+                      <div key={charge.id || cIdx} className="grid grid-cols-12 gap-2 items-end">
+                        <div className="col-span-5">
+                          <Select disabled={readOnly || !!formData.sourceDocId} value={charge.type ?? 'TRANSPORT'} onValueChange={(val: any)=>handleUpdateCharge(cIdx, {type: val})}>
+                            <SelectTrigger className="h-9 text-[10px] bg-slate-50 border-none rounded-lg"><SelectValue /></SelectTrigger>
+                            <SelectContent className="rounded-lg shadow-xl">
+                              <SelectItem value="TRANSPORT" className="text-[10px] font-bold uppercase">TRANSPORT</SelectItem>
+                              <SelectItem value="PACKING" className="text-[10px] font-bold uppercase">PACKING</SelectItem>
+                              <SelectItem value="LIFTING" className="text-[10px] font-bold uppercase">LIFTING</SelectItem>
+                              <SelectItem value="OTHER" className="text-[10px] font-bold uppercase">OTHER</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="col-span-5">
+                          <Input disabled={readOnly || !!formData.sourceDocId} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount ?? 0} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
+                        </div>
+                        <div className="col-span-2">
+                          <Button disabled={readOnly || !!formData.sourceDocId} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button>
+                        </div>
                       </div>
-                      <div className="col-span-5">
-                        <Input disabled={readOnly || !!formData.sourceDocId} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount ?? 0} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
-                      </div>
-                      <div className="col-span-2">
-                        <Button disabled={readOnly || !!formData.sourceDocId} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
 
-                <div className="space-y-4 pt-4">
-                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
-                    <span>SUBTOTAL (GROSS)</span>
-                    <span>₹ {(totalBaseVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
-                  </div>
-                  {showDiscount && (
-                    <div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest">
-                      <span>TOTAL DISCOUNT (-)</span>
-                      <span>- ₹ {(totalDiscountVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                {isAccountPayable || isAccountReceivable ? (
+                  <div className="space-y-4 pt-4">
+                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                      <span>INVOICE GRAND TOTAL</span>
+                      <span>₹ {(formData.sourceDocTotal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
-                  )}
-                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
-                    <span>TAXABLE VALUE (NET)</span>
-                    <span>₹ {(totalQuotationVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
-                    <span>GST MATRIX</span>
-                    <span>₹ {(totalTax ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
-                  </div>
-                  <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
-                    <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
-                    <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(grandTotal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
-                  </div>
-                  {(isAccountPayable || isAccountReceivable) && (
+                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                      <span>PREVIOUS VALID RECEIPTS</span>
+                      <span>₹ {(previouslyProcessedAmount ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                    </div>
+                    <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
+                      <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">{isAccountReceivable ? 'RECEIVED AMOUNT' : 'PAID AMOUNT'}</span>
+                      <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(formData.amount ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                    </div>
                     <div className="pt-4 border-t space-y-4">
                         <div className="flex justify-between items-center text-rose-600 font-bold text-[11px] uppercase tracking-widest">
-                          <span>Remaining Balance</span>
+                          <span>PENDING PAYMENT BALANCE</span>
                           <span>₹ {(remainingBalance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                         <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
                           <div className="h-full bg-rose-500" style={{ width: `${Math.max(0, Math.min(100, (remainingBalance / (formData.sourceDocTotal || 1)) * 100))}%` }} />
                         </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 pt-4">
+                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 uppercase">
+                      <span>SUBTOTAL (GROSS)</span>
+                      <span>₹ {(totalBaseVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                    </div>
+                    {showDiscount && (
+                      <div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest">
+                        <span>TOTAL DISCOUNT (-)</span>
+                        <span>- ₹ {(totalDiscountVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                      <span>TAXABLE VALUE (NET)</span>
+                      <span>₹ {(totalQuotationVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                      <span>GST MATRIX</span>
+                      <span>₹ {(totalTax ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                    </div>
+                    <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
+                      <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
+                      <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(grandTotal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                    </div>
+                  </div>
+                )}
               </Card>
             )}
 
@@ -1263,22 +1300,49 @@ export function BillingManagement({
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
 
+  const totals = useMemo(() => {
+    const items = formData.items || [];
+    let totalBase = 0;
+    let totalQuotation = 0;
+    let totalTaxAmt = 0;
+
+    items.forEach(item => {
+      const base = (item.qty || 0) * (item.price || 0);
+      let disc = 0;
+      if (item.discount > 0) {
+        if (item.discountType === 'percentage') disc = base * (item.discount / 100);
+        else disc = item.discount;
+      }
+      const net = base - disc;
+      totalBase += base;
+      totalQuotation += net;
+      totalTaxAmt += net * ((item.gstRate || 0) / 100);
+    });
+
+    const addCharges = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
+    let grand = totalQuotation + totalTaxAmt + addCharges;
+    if (formData.isRoundOffActive) grand = Math.round(grand);
+
+    return { totalBase, totalQuotation, totalTaxAmt, addCharges, grand };
+  }, [formData.items, formData.additionalChargesList, formData.isRoundOffActive]);
+
+  const previouslyProcessedAmount = useMemo(() => {
+    if (!formData.sourceDocId) return 0;
+    const paymentType = formData.type;
+    return (records || [])
+      .filter(r => r.type === paymentType && r.sourceDocId === formData.sourceDocId && r.id !== formData.id)
+      .reduce((acc, r) => acc + (r.amount || 0), 0);
+  }, [formData.sourceDocId, formData.type, formData.id, records]);
+
+  const remainingBalance = useMemo(() => {
+    if (!formData.sourceDocTotal) return 0;
+    return formData.sourceDocTotal - previouslyProcessedAmount - (formData.amount || 0);
+  }, [formData.sourceDocTotal, previouslyProcessedAmount, formData.amount]);
+
   const activeDesignerTemplate = useMemo(() => {
     const docType = initialTab === 'invoice' ? 'invoice' : initialTab;
     return uiSettings.allLayouts?.find(l => l.documentType === docType && l.status === 'Active');
   }, [uiSettings.allLayouts, initialTab]);
-
-  const totalQuotationVal = useMemo(() => (formData.items || []).reduce((acc, i) => acc + (i.total || 0), 0), [formData.items]);
-  const totalBaseVal = useMemo(() => (formData.items || []).reduce((acc, i) => acc + ((i.qty || 0) * (i.price || 0)), 0), [formData.items]);
-  const totalDiscountVal = useMemo(() => totalBaseVal - totalQuotationVal, [totalBaseVal, totalQuotationVal]);
-  const totalTax = useMemo(() => (formData.items || []).reduce((acc, i) => acc + ((i.total || 0) * ((i.gstRate || 0)/100)), 0), [formData.items]);
-  const totalAdditionalChargesValue = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
-  const grandTotal = useMemo(() => {
-    let total = totalQuotationVal + totalTax + totalAdditionalChargesValue;
-    return formData.isRoundOffActive ? Math.round(total) : total;
-  }, [totalQuotationVal, totalTax, totalAdditionalChargesValue, formData.isRoundOffActive]);
-
-  const showDiscount = useMemo(() => (initialTab === 'quotation' || initialTab === 'invoice') && (parseInt(formData.revisionNumber || '0') > 0), [initialTab, formData.revisionNumber]);
 
   const handleOpenForm = (type: string, record?: BillingRecord, isView: boolean = false) => {
     setIsViewMode(isView);
@@ -1325,7 +1389,7 @@ export function BillingManagement({
         erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
         erpBankBranch: uiSettings.erpBankBranch || '', signatoryName: uiSettings.signatoryName || '', 
         signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || '',
-        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', 
+        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', amount: 0,
         dispatchType: 'FINISHED_GOODS', recipientType: 'CUSTOMER',
         sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : type === 'purchase_invoice' || type === 'proforma' ? 'QUOTATION' : (type === 'invoice' ? 'QUOTATION' : (type === 'delivery_challan' ? 'SALES INVOICE' : 'WORK ORDER'))
       });
@@ -1342,6 +1406,9 @@ export function BillingManagement({
     }
     setIsSaving(true);
     try {
+      const isPaymentType = formData.type === 'inward_payment' || formData.type === 'outward_payment';
+      const finalAmount = isPaymentType ? (formData.amount || 0) : totals.grand;
+
       if (!editingRecordId) {
         const fy = getFinancialYear();
         const seriesKey = `${formData.type}_${fy}`;
@@ -1380,11 +1447,13 @@ export function BillingManagement({
           const finalRecord = { 
             ...formData, 
             number: finalDocNumber, 
-            subTotal: totalBaseVal, 
-            discountTotal: totalDiscountVal, 
-            taxableValue: totalQuotationVal, 
-            taxTotal: totalTax, 
-            amount: grandTotal, 
+            subTotal: totals.totalBase, 
+            discountTotal: totals.totalBase - totals.totalQuotation, 
+            taxableValue: totals.totalQuotation, 
+            taxTotal: totals.totalTaxAmt, 
+            amount: finalAmount, 
+            previouslyProcessedAmount,
+            remainingBalance,
             updatedAt: new Date().toISOString() 
           } as BillingRecord;
           
@@ -1395,7 +1464,17 @@ export function BillingManagement({
         });
         toast({ title: "Ledger Synchronized", description: "Document committed with atomic sequence." });
       } else {
-        const finalRecord = { ...formData, subTotal: totalBaseVal, discountTotal: totalDiscountVal, taxableValue: totalQuotationVal, taxTotal: totalTax, amount: grandTotal, updatedAt: new Date().toISOString() } as BillingRecord;
+        const finalRecord = { 
+          ...formData, 
+          subTotal: totals.totalBase, 
+          discountTotal: totals.totalBase - totals.totalQuotation, 
+          taxableValue: totals.totalQuotation, 
+          taxTotal: totals.totalTaxAmt, 
+          amount: finalAmount, 
+          previouslyProcessedAmount,
+          remainingBalance,
+          updatedAt: new Date().toISOString() 
+        } as BillingRecord;
         onSaveRecord(finalRecord);
         toast({ title: "Matrix Updated", description: "Document modifications committed." });
       }
@@ -1503,10 +1582,10 @@ export function BillingManagement({
     return Object.values(familyMap).filter(r => (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()));
   }, [records, initialTab, searchTerm]);
 
-  const purchaseOrders = useMemo(() => records.filter(r => r.type === 'purchase_order'), [records]);
-  const quotations = useMemo(() => records.filter(r => r.type === 'quotation'), [records]);
-  const salesInvoices = useMemo(() => records.filter(r => r.type === 'invoice'), [records]);
-  const proformaInvoices = useMemo(() => records.filter(r => r.type === 'proforma'), [records]);
+  const purchaseOrders = useMemo(() => (records || []).filter(r => r.type === 'purchase_order'), [records]);
+  const quotations = useMemo(() => (records || []).filter(r => r.type === 'quotation'), [records]);
+  const salesInvoices = useMemo(() => (records || []).filter(r => r.type === 'invoice'), [records]);
+  const proformaInvoices = useMemo(() => (records || []).filter(r => r.type === 'proforma'), [records]);
 
   const metrics = useMemo(() => {
     const tabFiltered = (records || []).filter(r => r.type === initialTab);
@@ -1534,12 +1613,12 @@ export function BillingManagement({
           uiSettings={uiSettings} 
           activeTab={initialTab} 
           isSaving={isSaving} 
-          totalBaseVal={totalBaseVal}
-          totalDiscountVal={totalDiscountVal}
-          totalQuotationVal={totalQuotationVal} 
-          totalTax={totalTax} 
-          totalAdditionalChargesValue={totalAdditionalChargesValue} 
-          grandTotal={grandTotal} 
+          totalBaseVal={totals.totalBase}
+          totalDiscountVal={totals.totalBase - totals.totalQuotation}
+          totalQuotationVal={totals.totalQuotation} 
+          totalTax={totals.totalTaxAmt} 
+          totalAdditionalChargesValue={totals.addCharges} 
+          grandTotal={totals.grand} 
           showDiscount={showDiscount} 
           setIsHistoryOpen={setIsHistoryOpen} 
           setHistoryBaseNumber={setHistoryBaseNumber} 
@@ -1553,6 +1632,8 @@ export function BillingManagement({
           salesInvoices={salesInvoices}
           proformaInvoices={proformaInvoices}
           orders={orders}
+          previouslyProcessedAmount={previouslyProcessedAmount}
+          remainingBalance={remainingBalance}
         />
       ) : (
         <div className="p-8 space-y-8 no-print">

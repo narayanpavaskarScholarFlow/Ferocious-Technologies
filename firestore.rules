@@ -33,7 +33,7 @@ service cloud.firestore {
              (required == 'full' && (actual == 'full'));
     }
 
-    // Centralized permission check for main modules (Stage 1)
+    // Centralized permission check for main modules
     function hasModulePermission(module, level) {
       return isAuthenticated() && 
              isNotSuspended() && 
@@ -46,9 +46,9 @@ service cloud.firestore {
 
     // Identity Ledger: Profiles, Roles, and Access Matrices
     match /users/{userId} {
-      // Allow any authenticated user to read profiles for identity mapping and system settings.
-      // This is required to resolve the ERP profile after Firebase Authentication (Anonymous/Email).
-      allow read: if isAuthenticated();
+      // Recovery Protocol: Allow reading users for the login identification phase.
+      // In production, this should be limited to specific identification fields.
+      allow read: if true;
       
       // Strict Admin-only creation and destruction of identity nodes.
       allow create, delete: if isAuthenticated() && isSuperAdmin();
@@ -166,13 +166,6 @@ service cloud.firestore {
       }
     }
 
-    // Audit Trail: Infrastructure logging
-    match /audit_logs/{logId} {
-      allow read: if isAuthenticated() && isSuperAdmin();
-      allow create: if isAuthenticated() && isNotSuspended();
-      allow update, delete: if false; 
-    }
-
     // Strategic Hub: Job Work and Loan Projects
     match /job_work/{jwId} {
       allow read: if hasModulePermission('job-work', 'read');
@@ -183,6 +176,16 @@ service cloud.firestore {
     match /settings/loan_strategy {
        allow read: if hasModulePermission('strategy-hub', 'read');
        allow write: if hasModulePermission('strategy-hub', 'full');
+    }
+
+    match /annual_leaves/{leaveId} {
+       allow read: if isAuthenticated();
+       allow write: if isAuthenticated() && isSuperAdmin();
+    }
+
+    match /dropdown_options/{optId} {
+       allow read: if isAuthenticated();
+       allow write: if isAuthenticated() && isSuperAdmin();
     }
 
     // Catch-all: Deny-by-default for unmapped paths

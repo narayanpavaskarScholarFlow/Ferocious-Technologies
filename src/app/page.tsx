@@ -156,42 +156,32 @@ function IndustrialERPInternal() {
   const [prefilledWorkOrder, setPrefilledWorkOrder] = useState<any>(null);
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
 
-  // CRITICAL: Ensure users query re-subscribes when auth state changes (user.uid).
-  // This allows the ledger to refresh with authorized permissions after sign-in.
-  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db, user?.uid]);
+  // RECOVERY: Ensure users collection is fetched efficiently
+  const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
   const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
 
   const currentUserData = useMemo(() => {
-    if (!user) return null;
-    const allUsers = usersData || [];
-    
-    // 1. Auth UID Match (Standard)
-    const authMatch = allUsers.find(u => u.id === user.uid);
-    if (authMatch) return authMatch.status === 'suspended' ? null : authMatch;
-
-    // 2. Legacy Session Token Fallback (for existing sessions)
-    const erpId = typeof window !== 'undefined' ? localStorage.getItem('jayasimha_user') : null;
-    if (erpId) {
-      const match = allUsers.find(u => u.id === erpId);
+    // 1. Identity match from ledger using Auth UID
+    if (user?.uid && usersData) {
+      const match = usersData.find(u => u.id === user.uid);
       if (match) return match.status === 'suspended' ? null : match;
+    }
+    
+    // 2. Fallback to session token
+    if (typeof window !== 'undefined' && usersData) {
+      const erpId = localStorage.getItem('jayasimha_user');
+      if (erpId) {
+        const match = usersData.find(u => u.id === erpId);
+        if (match) return match.status === 'suspended' ? null : match;
+      }
     }
     return null;
   }, [user, usersData]);
 
-  // FIDELITY PROTOCOL: Automatic Body Cleanup on View Transition
   useEffect(() => {
     document.body.style.pointerEvents = 'auto';
     document.body.style.overflow = 'auto';
-    document.documentElement.style.pointerEvents = 'auto';
-    document.documentElement.style.overflow = 'auto';
   }, [currentView]);
-
-  // IDENTITY PROTOCOL: Session Token Synchronization
-  useEffect(() => {
-    if (user?.uid) {
-      localStorage.setItem('jayasimha_user', user.uid);
-    }
-  }, [user]);
 
   useEffect(() => {
     setMounted(true);
@@ -257,36 +247,14 @@ function IndustrialERPInternal() {
 
   const effectivePermissions = useMemo(() => {
     const resolved: Record<string, PermissionLevel> = {};
-
     if (isMasterAdmin || isSuperAdmin) {
       if (ACCESS_NODES) ACCESS_NODES.forEach(n => resolved[n.id] = 'full');
       if (STAGE2_TABS) Object.values(STAGE2_TABS).flat().forEach(t => resolved[t.id] = 'full');
       if (VIEW_CONFIG) Object.keys(VIEW_CONFIG).forEach(k => resolved[k] = 'full');
       return resolved;
     }
-
     const raw = currentUserData?.permissions || {};
-    if (ACCESS_NODES) {
-      ACCESS_NODES.forEach(node => {
-        resolved[node.id] = raw[node.id] || 'none';
-      });
-    }
-
-    if (STAGE2_TABS) {
-      Object.entries(STAGE2_TABS).forEach(([parentId, children]) => {
-        const parentLevel = resolved[parentId] || 'none';
-        const pIdx = PERMISSION_ORDER.indexOf(parentLevel);
-        children.forEach(child => {
-          const childRaw = raw[child.id];
-          if (!childRaw) {
-            resolved[child.id] = parentLevel;
-          } else {
-            const cIdx = PERMISSION_ORDER.indexOf(childRaw);
-            resolved[child.id] = PERMISSION_ORDER[Math.min(pIdx, cIdx)];
-          }
-        });
-      });
-    }
+    if (ACCESS_NODES) ACCESS_NODES.forEach(node => resolved[node.id] = raw[node.id] || 'none');
     return resolved;
   }, [isMasterAdmin, isSuperAdmin, currentUserData]);
 
@@ -304,72 +272,61 @@ function IndustrialERPInternal() {
   }, [auth]);
 
   const handleSaveCustomer = useCallback((c: Customer) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Business writes disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'customers', c.id), c, { merge: true });
     addAuditEntry('CUSTOMER_SYNC', `Updated profile matrix for node: ${c.name}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, addAuditEntry, isOnline]);
 
   const handleSaveVendor = useCallback((v: Vendor) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Business writes disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'vendors', v.id), v, { merge: true });
     addAuditEntry('VENDOR_SYNC', `Updated supply chain node: ${v.name}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, addAuditEntry, isOnline]);
 
   const handleDeleteVendor = useCallback((id: string) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Destructive operations disabled." }); return; }
-    const v = vendors?.find(x => x.id === id);
+    if (!isOnline) return;
     deleteDocumentNonBlocking(doc(db, 'vendors', id));
-    addAuditEntry('VENDOR_PURGE', `Permanently destroyed supply chain node: ${id} - ${v?.name || 'Unknown'}`);
-  }, [db, addAuditEntry, vendors, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleSaveRecord = useCallback((r: BillingRecord) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Financial writes disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'billing', r.id), r, { merge: true });
-    addAuditEntry('FINANCIAL_SYNC', `Authorized ${r.type} node: ${r.number} for ${r.customerName}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleDeleteRecord = useCallback((id: string) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Financial purge disabled." }); return; }
+    if (!isOnline) return;
     deleteDocumentNonBlocking(doc(db, 'billing', id));
-    addAuditEntry('FINANCIAL_PURGE', `Permanently destroyed record node: ${id}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleSaveOrder = useCallback((o: Order) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Production writes disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'orders', o.id), o, { merge: true });
-    addAuditEntry('PRODUCTION_COMMIT', `Synchronized Work Order thread: #${o.id}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleSaveItem = useCallback((i: InventoryItem) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Inventory writes disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'inventory', i.id), i, { merge: true });
-    addAuditEntry('INVENTORY_SYNC', `Updated stock node: ${i.name} (Qty: ${i.quantity})`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleSaveUser = useCallback((u: SystemUser) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Identity sync disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'users', u.id), u, { merge: true });
-    addAuditEntry('IDENTITY_SYNC', `Modified personnel identity matrix: ${u.name}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleDeleteUser = useCallback((id: string) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Identity revocation disabled." }); return; }
+    if (!isOnline) return;
     deleteDocumentNonBlocking(doc(db, 'users', id));
-    addAuditEntry('IDENTITY_REVOKE', `Terminated access node for identity: ${id}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleSaveProduct = useCallback((p: ProductMaster) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Product registry sync disabled." }); return; }
+    if (!isOnline) return;
     setDocumentNonBlocking(doc(db, 'products', p.id), p, { merge: true });
-    addAuditEntry('PRODUCT_SYNC', `Synchronized product node: ${p.code} - ${p.name}`);
-  }, [db, addAuditEntry, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleDeleteProduct = useCallback((id: string) => {
-    if (!isOnline) { toast({ variant: "destructive", title: "Offline Mode", description: "Product purge disabled." }); return; }
-    const p = products?.find(x => x.id === id);
+    if (!isOnline) return;
     deleteDocumentNonBlocking(doc(db, 'products', id));
-    addAuditEntry('PRODUCT_PURGE', `Permanently destroyed product node: ${id} - ${p?.name || 'Unknown'}`);
-  }, [db, addAuditEntry, products, isOnline, toast]);
+  }, [db, isOnline]);
 
   const handleNavigateToWorkOrder = useCallback((data: any) => {
     if (data.id && !data.items) {
@@ -385,14 +342,10 @@ function IndustrialERPInternal() {
   const handleViewChange = useCallback((v: ViewType) => {
     setCurrentView(v);
     setIsMobileMenuOpen(false);
-    if (v !== 'orders') {
-      setOrderSearchTerm('');
-    }
+    if (v !== 'orders') setOrderSearchTerm('');
   }, []);
 
-  // AUTH GATEKEEPER: Unified initialization check.
-  // We wait for auth initialization, and if a user is present, we wait for profile mapping to arrive.
-  const isInitializing = !mounted || isUserLoading || (user && isUsersLoading);
+  const isInitializing = !mounted || isUserLoading || isUsersLoading;
 
   if (isInitializing) {
     return (
@@ -403,15 +356,12 @@ function IndustrialERPInternal() {
     );
   }
 
-  // AUTH GATEKEEPER: Unauthenticated or Mapping Failure
-  if (!user || !currentUserData) {
+  if (!currentUserData) {
     return (
       <>
         <LoginScreen 
           onLogin={(idToken) => { 
-            // 1. Identify valid identity token in local ledger
             localStorage.setItem('jayasimha_user', idToken); 
-            // 2. Initiate session carrier (Anonymous Auth)
             initiateAnonymousSignIn(auth); 
           }} 
           users={usersData || []} 
@@ -427,16 +377,7 @@ function IndustrialERPInternal() {
   return (
     <div className={cn("flex h-screen text-[#0F172A] font-body overflow-hidden transition-colors duration-500", uiSettings.theme === 'dark' ? 'bg-[#020617] dark' : 'bg-[#F8FAFC]')}>
       <div className={cn("hidden lg:block shrink-0 transition-all duration-300 no-print", uiSettings.sidebarMode === 'slim' ? "w-20" : "w-64")}>
-        <SidebarNav 
-          currentView={currentView} 
-          onViewChange={handleViewChange} 
-          permissions={effectivePermissions} 
-          isSlim={uiSettings.sidebarMode === 'slim'}
-          userRole={currentUserData.role}
-          brandLogo={uiSettings.brandLogo}
-          logoSize={uiSettings.logoSize}
-          customTitles={uiSettings.customTitles}
-        />
+        <SidebarNav currentView={currentView} onViewChange={handleViewChange} permissions={effectivePermissions} isSlim={uiSettings.sidebarMode === 'slim'} userRole={currentUserData.role} brandLogo={uiSettings.brandLogo} logoSize={uiSettings.logoSize} customTitles={uiSettings.customTitles} />
       </div>
 
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">
@@ -451,28 +392,13 @@ function IndustrialERPInternal() {
           <div className="flex items-center gap-4">
             <div className="lg:hidden">
               <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-                <SheetTrigger asChild>
-                  <Menu className="h-6 w-6 text-slate-400" />
-                </SheetTrigger>
+                <SheetTrigger asChild><Menu className="h-6 w-6 text-slate-400" /></SheetTrigger>
                 <SheetContent side="left" className="p-0 border-none w-72 bg-[#1E293B]">
-                  <SheetHeader className="sr-only">
-                    <SheetTitle>Navigation Menu</SheetTitle>
-                    <SheetDescription>Access ERP modules and configuration nodes.</SheetDescription>
-                  </SheetHeader>
-                  <SidebarNav 
-                    currentView={currentView} 
-                    onViewChange={handleViewChange} 
-                    permissions={effectivePermissions} 
-                    userRole={currentUserData.role}
-                    brandLogo={uiSettings.brandLogo}
-                    logoSize={uiSettings.logoSize}
-                    customTitles={uiSettings.customTitles}
-                    isMobile
-                  />
+                  <SheetHeader className="sr-only"><SheetTitle>Navigation Menu</SheetTitle><SheetDescription>Access ERP modules.</SheetDescription></SheetHeader>
+                  <SidebarNav currentView={currentView} onViewChange={handleViewChange} permissions={effectivePermissions} userRole={currentUserData.role} brandLogo={uiSettings.brandLogo} logoSize={uiSettings.logoSize} customTitles={uiSettings.customTitles} isMobile />
                 </SheetContent>
               </Sheet>
             </div>
-            
             <div className="flex flex-col">
                <div className="flex items-center gap-2 text-[8px] md:text-[9px] font-black text-slate-400 uppercase tracking-[0.3em]">
                   <span className="hidden sm:inline">{currentViewMetadata.category}</span>
@@ -510,7 +436,6 @@ function IndustrialERPInternal() {
               <div className="h-full flex flex-col items-center justify-center opacity-30 text-center py-20">
                 <ShieldAlert className="h-16 w-16 mb-6 text-slate-300" />
                 <p className="text-xl font-display font-bold uppercase tracking-tight text-[#001F3D]">Access Protocol Restricted</p>
-                <p className="text-xs font-bold text-slate-400 mt-2 uppercase tracking-widest">Unauthorized Terminal Access Detected</p>
               </div>
             ) : (
               <>

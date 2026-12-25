@@ -11,13 +11,10 @@ import {
   Lock, 
   User, 
   ShieldCheck, 
-  Key, 
   ChevronRight,
   RefreshCw,
   Eye,
   EyeOff,
-  LayoutDashboard,
-  Mail,
   Fingerprint
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -32,32 +29,28 @@ interface LoginScreenProps {
 
 export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps) {
   const { toast } = useToast();
-  const [view, setView] = useState<'login' | 'reset'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // AUTH PROTECTION: Ensure local loading state is cleared if the component persists
-  // through a re-render during the authentication gatekeeper transition.
+  // RECOVERY: Ensure loading state clears if component unmounts or re-renders
   useEffect(() => {
-    return () => {
-      setIsLoading(false);
-    };
+    return () => setIsLoading(false);
   }, []);
 
   const handleLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     if (!username.trim() || !password.trim()) {
-      toast({ variant: "destructive", title: "Missing Credentials" });
+      toast({ variant: "destructive", title: "Authentication Node Missing", description: "Identity credentials required." });
       return;
     }
+    
     setIsLoading(true);
     
-    // Industrial Simulation Gateway: 800ms Network Delay
+    // Industrial Simulation Gateway
     setTimeout(() => {
-      // 1. Identify specific node in the authoritative ledger
       const foundUser = users.find(u => 
         (u.username && u.username.toLowerCase() === username.toLowerCase()) ||
         u.name.toLowerCase() === username.toLowerCase() || 
@@ -65,31 +58,23 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         u.id.toLowerCase() === username.toLowerCase()
       );
       
-      // 2. Perform Credential Protocol Verification
       const isMasterAdmin = (username.toLowerCase() === 'master admin' || username.toLowerCase() === 'admin') && password === 'admin123';
       const isSuperMasterAdmin = username.toLowerCase() === 'super master admin' && password === 'superadmin123';
       const isUserMatch = foundUser && (foundUser.password === password || (!foundUser.password && password === 'user123'));
 
       if (isMasterAdmin || isSuperMasterAdmin || isUserMatch) {
-        // Resolve ERP Identity Token
-        let identityToken = 'admin-master-node';
-        if (isSuperMasterAdmin) identityToken = 'admin-master-node';
-        if (foundUser) identityToken = foundUser.id;
-        
-        // 3. Handover to Primary Gatekeeper (page.tsx)
+        let identityToken = foundUser ? foundUser.id : 'admin-master-node';
         onLogin(identityToken);
-        
-        // Keep spinner active during the parent transition phase
+        // Gatekeeper in page.tsx will take over
       } else {
-        // 4. Handle Protocol Violation
         setIsLoading(false);
         toast({ 
           variant: "destructive", 
           title: "Authentication Failed", 
-          description: "Identity check rejected by secure gateway. Verify your credentials." 
+          description: "Secure gateway rejected identity credentials." 
         });
       }
-    }, 800);
+    }, 600);
   };
 
   return (
@@ -112,62 +97,47 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
             {isLoading && <div className="h-full bg-blue-600 animate-[progress_1s_ease-in-out_infinite] w-1/3" />}
           </div>
 
-          {view === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-8">
-              <div className="space-y-6">
-                <div className="space-y-3">
-                  <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Identifier</Label>
-                  <div className="relative">
-                    <Input 
-                      placeholder="Username or ID" 
-                      className="h-14 bg-slate-50 border-slate-100 text-slate-900 text-sm font-bold rounded-xl pl-12 focus-visible:ring-blue-600/20"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                    />
-                    <User className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center px-1">
-                    <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Security Key</Label>
-                  </div>
-                  <div className="relative">
-                    <Input 
-                      type={showPassword ? "text" : "password"}
-                      placeholder="••••••••" 
-                      className="h-14 bg-slate-50 border-slate-100 text-slate-900 text-sm font-bold rounded-xl pl-12 pr-14 focus-visible:ring-blue-600/20"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-blue-600 transition-colors">
-                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                    </button>
-                  </div>
+          <form onSubmit={handleLogin} className="space-y-8">
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Identity Identifier</Label>
+                <div className="relative">
+                  <Input 
+                    placeholder="Username or ID" 
+                    className="h-14 bg-slate-50 border-slate-100 text-slate-900 text-sm font-bold rounded-xl pl-12 focus-visible:ring-blue-600/20"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                  <User className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
                 </div>
               </div>
 
-              <Button 
-                type="submit"
-                disabled={isLoading}
-                className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold uppercase tracking-widest text-[11px] shadow-xl shadow-blue-600/20 transition-all flex gap-3"
-              >
-                {isLoading ? <RefreshCw className="h-5 w-5 animate-spin" /> : <>Sign In to ERP <ChevronRight className="h-4 w-4" /></>}
-              </Button>
-            </form>
-          ) : (
-            <div className="space-y-8">
-               <h3 className="text-xl font-bold text-slate-900 uppercase">Reset Key</h3>
-               <div className="space-y-4">
-                  <Input placeholder="Enter your registered email" className="h-14 bg-slate-50 rounded-xl" />
-                  <div className="flex gap-4">
-                     <Button variant="ghost" className="flex-1 rounded-xl h-12 uppercase font-bold text-[10px]" onClick={() => setView('login')}>Cancel</Button>
-                     <Button className="flex-1 bg-blue-600 text-white rounded-xl h-12 uppercase font-bold text-[10px]">Send Recovery</Button>
-                  </div>
-               </div>
+              <div className="space-y-3">
+                <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Security Key</Label>
+                <div className="relative">
+                  <Input 
+                    type={showPassword ? "text" : "password"}
+                    placeholder="••••••••" 
+                    className="h-14 bg-slate-50 border-slate-100 text-slate-900 text-sm font-bold rounded-xl pl-12 pr-14 focus-visible:ring-blue-600/20"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-blue-600 transition-colors">
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
+              </div>
             </div>
-          )}
+
+            <Button 
+              type="submit"
+              disabled={isLoading}
+              className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold uppercase tracking-widest text-[11px] shadow-xl shadow-blue-600/20 flex gap-3"
+            >
+              {isLoading ? <RefreshCw className="h-5 w-5 animate-spin" /> : <>Sign In to ERP <ChevronRight className="h-4 w-4" /></>}
+            </Button>
+          </form>
         </Card>
         
         <div className="flex items-center justify-center gap-10 opacity-30 text-slate-400">

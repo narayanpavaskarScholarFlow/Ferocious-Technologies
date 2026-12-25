@@ -258,13 +258,15 @@ export interface BillingRecord {
   shippingSameAsBilling?: boolean;
   vendorQuotationUrl?: string;
   vendorQuotationName?: string;
-  paymentType?: 'FULL' | 'PARTIAL' | 'ADVANCE';
+  paymentType?: 'FULL' | 'PARTIAL' | 'ADVANCE' | 'FULL PAYMENT' | 'PARTIAL PAYMENT' | 'ADVANCE PAYMENT';
   transactionRef?: string;
-  sourceDocType?: 'PURCHASE ORDER' | 'QUOTATION' | 'SALES INVOICE' | 'PROFORMA INVOICE';
+  sourceDocType?: 'PURCHASE ORDER' | 'QUOTATION' | 'SALES INVOICE' | 'PROFORMA INVOICE' | 'WORK ORDER';
   sourceDocId?: string;
   sourceDocDate?: string;
   sourceDocTotal?: number;
   paymentRemarks?: string;
+  dispatchType?: 'FINISHED_GOODS' | 'VENDOR_MATERIAL';
+  recipientType?: 'CUSTOMER' | 'VENDOR';
 }
 
 export interface BillingLineItem {
@@ -281,6 +283,8 @@ export interface BillingLineItem {
   gstRate: number;
   total: number;
   imageUrl?: string;
+  remarks?: string;
+  sourceQty?: number;
 }
 
 export interface WorkLogEntry {
@@ -641,7 +645,7 @@ export const ACCESS_NODES: { id: ViewType | string; label: string; category: str
   { id: 'quality', label: 'Quality Hub', category: 'Quality Hub', icon: ShieldCheck },
   { id: 'training', label: 'Training Matrix', category: 'Quality Hub', icon: GraduationCap },
   { id: 'delivery', label: 'Dispatch Ledger', category: 'Commercial Operations', icon: PackageCheck },
-  { id: 'customer-master', label: 'Customer Identity', category: 'Commercial Operations', icon: Contact },
+  { id: 'customer-orders', label: 'Customer Identity', category: 'Commercial Operations', icon: Contact },
   { id: 'inventory', label: 'Stock Ledger', category: 'Commercial Operations', icon: Boxes },
   { id: 'billing', label: 'Financial Hub (Main)', category: 'Commercial Operations', icon: CreditCard },
   { id: 'billing-quotation', label: 'Financial: Quotation', category: 'Commercial Operations', icon: FileText },

@@ -47,7 +47,9 @@ import {
   Building2,
   TrendingUp,
   Target,
-  History
+  History,
+  Hammer,
+  Wallet
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries, InventoryItem } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -174,7 +176,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                         {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
                         {item.imageUrl && (
                           <div className="w-[30mm] h-[25mm] bg-white border p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
-                            <img src={item.imageUrl} className="max-w-full max-h-full object-contain" alt="Product" />
+                            <img src={item.imageUrl} className="max-full max-h-full object-contain" alt="Product" />
                           </div>
                         )}
                       </div>
@@ -197,7 +199,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
           {isRevised && record.discountTotal && record.discountTotal > 0 && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-50">
               <span>DISCOUNT</span>
               <span>- ₹ {record.discountTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
             </div>
@@ -227,7 +229,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'bankDetails': 
-        if (record.type === 'purchase_order') return null;
+        if (record.type === 'purchase_order' || record.type === 'outward_payment') return null;
         return (
         <div className="space-y-1">
            <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK SETTLEMENT MATRIX</h4>
@@ -357,6 +359,9 @@ const FullPageEditor = ({
   activeDesignerTemplate,
   onBack,
   isExisting,
+  billingRecords,
+  purchaseOrders,
+  quotations
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -383,6 +388,9 @@ const FullPageEditor = ({
   activeDesignerTemplate: PrintLayout | undefined;
   onBack: () => void;
   isExisting: boolean;
+  billingRecords: BillingRecord[];
+  purchaseOrders: BillingRecord[];
+  quotations: BillingRecord[];
 }) => {
   const {toast} = useToast();
   const storage = useStorage();
@@ -403,6 +411,47 @@ const FullPageEditor = ({
       setIsConfirmCloseOpen(true);
     } else {
       onBack();
+    }
+  };
+
+  const isAccountPayable = activeTab === 'outward_payment';
+
+  // SOURCE DOCUMENT LOOKUP LOGIC
+  const availableSourceDocs = useMemo(() => {
+    if (!isAccountPayable || !formData.customerId) return [];
+    const base = formData.sourceDocType === 'PURCHASE ORDER' ? purchaseOrders : quotations;
+    return base.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
+  }, [isAccountPayable, formData.customerId, formData.sourceDocType, purchaseOrders, quotations]);
+
+  const previouslyPaidAmount = useMemo(() => {
+    if (!isAccountPayable || !formData.sourceDocId) return 0;
+    return billingRecords
+      .filter(r => r.type === 'outward_payment' && r.sourceDocId === formData.sourceDocId && r.id !== formData.id)
+      .reduce((acc, r) => acc + (r.amount || 0), 0);
+  }, [isAccountPayable, formData.sourceDocId, billingRecords, formData.id]);
+
+  const remainingBalance = useMemo(() => {
+    if (!isAccountPayable || !formData.sourceDocTotal) return 0;
+    return formData.sourceDocTotal - previouslyPaidAmount - (formData.amount || 0);
+  }, [isAccountPayable, formData.sourceDocTotal, previouslyPaidAmount, formData.amount]);
+
+  const handleSourceDocSelection = (docId: string) => {
+    const doc = availableSourceDocs.find(d => d.id === docId);
+    if (doc) {
+      setFormData(prev => ({
+        ...prev,
+        sourceDocId: doc.id,
+        referenceNumber: doc.number,
+        sourceDocDate: doc.date,
+        sourceDocTotal: doc.amount,
+        items: doc.items,
+        subTotal: doc.subTotal,
+        taxableValue: doc.taxableValue,
+        taxTotal: doc.taxTotal,
+        additionalChargesList: doc.additionalChargesList,
+        amount: prev.paymentType === 'FULL' ? (doc.amount - previouslyPaidAmount) : prev.amount
+      }));
+      toast({ title: "Source Node Synchronized", description: `Product matrix and billing summary imported from ${doc.number}.` });
     }
   };
 
@@ -428,7 +477,7 @@ const FullPageEditor = ({
   const isRevised = (parseInt(formData.revisionNumber || '0') > 0);
 
   const handleUpdateItem = (idx: number, updates: Partial<BillingLineItem>) => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return; // Read-only if source linked
     const newItems = [...(formData.items || [])];
     const updatedItem = {...newItems[idx], ...updates};
     let baseTotal = (updatedItem.qty || 0) * (updatedItem.price || 0);
@@ -443,38 +492,38 @@ const FullPageEditor = ({
   };
 
   const handleAddItem = () => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return;
     const newItem: BillingLineItem = { id: Math.random().toString(36).substr(2, 9), description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage' as any, gstRate: 18, total: 0 };
     setFormData(prev => ({...prev, items: [...(prev.items || []), newItem]}));
   };
 
   const handleRemoveItem = (idx: number) => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return;
     const newItems = (formData.items || []).filter((_, i) => i !== idx);
     setFormData(prev => ({...prev, items: newItems}));
   };
 
   const handleAddCharge = () => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return;
     const newCharge: AdditionalCharge = { id: Math.random().toString(36).substr(2, 9), type: 'TRANSPORT', amount: 0 };
     setFormData(prev => ({ ...prev, additionalChargesList: [...(prev.additionalChargesList || []), newCharge] }));
   };
 
   const handleUpdateCharge = (idx: number, updates: Partial<AdditionalCharge>) => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return;
     const newCharges = [...(formData.additionalChargesList || [])];
     newCharges[idx] = {...newCharges[idx], ...updates};
     setFormData(prev => ({ ...prev, additionalChargesList: newCharges }));
   };
 
   const handleRemoveCharge = (idx: number) => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return;
     const newCharges = (formData.additionalChargesList || []).filter((_, i) => i !== idx);
     setFormData(prev => ({ ...prev, additionalChargesList: newCharges }));
   };
 
   const handleImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    if (readOnly) return;
+    if (readOnly || formData.sourceDocId) return;
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 200000) { toast({ variant: 'destructive', title: 'Overflow', description: 'Maximum 200KB.' }); return; }
@@ -488,14 +537,6 @@ const FullPageEditor = ({
     let lookupTab = activeTab;
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === lookupTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
-
-  const totalBaseVal = useMemo(() => {
-    return (formData.items || []).reduce((acc, i) => acc + ((i.qty || 0) * (i.price || 0)), 0);
-  }, [formData.items]);
-
-  const totalDiscountVal = useMemo(() => {
-    return totalBaseVal - totalQuotationVal;
-  }, [totalBaseVal, totalQuotationVal]);
 
   return (
     <div className="flex flex-col bg-[#F8FAFC] dark:bg-slate-950 min-h-screen pb-20 font-body">
@@ -529,9 +570,9 @@ const FullPageEditor = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
             <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">
-              {activeTab === 'purchase_order' ? 'Vendor Identity' : 'Customer Identity'}
+              {isAccountPayable || activeTab === 'purchase_order' ? 'Vendor Identity' : 'Customer Identity'}
             </h3>
-            {activeTab === 'purchase_order' ? (
+            {isAccountPayable || activeTab === 'purchase_order' ? (
               <Select disabled={readOnly} value={formData.customerId} onValueChange={id => { 
                 const v = vendors.find(x => x.id === id); 
                 setFormData(prev => ({ 
@@ -542,7 +583,9 @@ const FullPageEditor = ({
                   phoneNo: v?.contact || '', 
                   gstNumber: v?.gstNumber || '', 
                   address: v?.address || '', 
-                  shippingSameAsBilling: false 
+                  shippingSameAsBilling: false,
+                  sourceDocId: '', // Reset if vendor changes
+                  referenceNumber: ''
                 })); 
               }}>
                 <SelectTrigger className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold uppercase shadow-inner">
@@ -562,33 +605,82 @@ const FullPageEditor = ({
             )}
           </Card>
 
-          <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Address Matrix</h3>
-              <div className="flex items-center gap-3 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
-                <span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Same as Billing</span>
-                <Switch checked={formData.shippingSameAsBilling} onCheckedChange={v => { const updates: any = {shippingSameAsBilling: v}; if (v) updates.shipTo = formData.address; setFormData(prev => ({...prev, ...updates})); }} disabled={readOnly} className="scale-75" />
-              </div>
-            </div>
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Billing Address</Label>
-                <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.address} onChange={e => { const val = e.target.value; const updates: any = {address: val}; if (formData.shippingSameAsBilling) updates.shipTo = val; setFormData(prev => ({...prev, ...updates})); }} />
-              </div>
-              {!formData.shippingSameAsBilling && (
-                <div className="space-y-1 animate-in fade-in slide-in-from-top-2 duration-300">
-                  <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Shipping Address</Label>
-                  <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.shipTo} onChange={e => setFormData(prev => ({...prev, shipTo: e.target.value}))} />
+          {isAccountPayable ? (
+            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl animate-in fade-in zoom-in-95">
+               <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Source Document Node</h3>
+               <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                       <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Source Type</Label>
+                       <Select disabled={readOnly || !formData.customerId} value={formData.sourceDocType} onValueChange={(val: any) => setFormData(prev => ({ ...prev, sourceDocType: val, sourceDocId: '', referenceNumber: '' }))}>
+                          <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase">
+                             <SelectValue placeholder="Select type..." />
+                          </SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                             <SelectItem value="PURCHASE ORDER" className="text-[10px] font-bold uppercase">PURCHASE ORDER</SelectItem>
+                             <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
+                          </SelectContent>
+                       </Select>
+                    </div>
+                    <div className="space-y-1">
+                       <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Reference DOC #</Label>
+                       <Select disabled={readOnly || !formData.sourceDocType} value={formData.sourceDocId} onValueChange={handleSourceDocSelection}>
+                          <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase font-code">
+                             <SelectValue placeholder="Select doc..." />
+                          </SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                             {availableSourceDocs.map(d => (
+                               <SelectItem key={d.id} value={d.id} className="text-[10px] font-bold uppercase py-2">
+                                  {d.number} (₹{d.amount.toLocaleString()})
+                               </SelectItem>
+                             ))}
+                          </SelectContent>
+                       </Select>
+                    </div>
+                  </div>
+                  {formData.sourceDocId && (
+                    <div className="p-3 bg-primary/5 rounded-xl border border-primary/10 flex justify-between items-center animate-in slide-in-from-top-2">
+                       <div className="flex flex-col">
+                          <span className="text-[8px] font-black text-slate-400 uppercase">Source Total</span>
+                          <span className="text-xs font-black text-[#001F3D]">₹ {formData.sourceDocTotal?.toLocaleString()}</span>
+                       </div>
+                       <div className="flex flex-col text-right">
+                          <span className="text-[8px] font-black text-slate-400 uppercase">Paid Till Date</span>
+                          <span className="text-xs font-black text-rose-500">₹ {previouslyPaidAmount.toLocaleString()}</span>
+                       </div>
+                    </div>
+                  )}
+               </div>
+            </Card>
+          ) : (
+            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Address Matrix</h3>
+                <div className="flex items-center gap-3 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                  <span className="text-[8px] font-black uppercase text-slate-400 tracking-tighter">Same as Billing</span>
+                  <Switch checked={formData.shippingSameAsBilling} onCheckedChange={v => { const updates: any = {shippingSameAsBilling: v}; if (v) updates.shipTo = formData.address; setFormData(prev => ({...prev, ...updates})); }} disabled={readOnly} className="scale-75" />
                 </div>
-              )}
-            </div>
-          </Card>
+              </div>
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Billing Address</Label>
+                  <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.address} onChange={e => { const val = e.target.value; const updates: any = {address: val}; if (formData.shippingSameAsBilling) updates.shipTo = val; setFormData(prev => ({...prev, ...updates})); }} />
+                </div>
+                {!formData.shippingSameAsBilling && (
+                  <div className="space-y-1 animate-in fade-in slide-in-from-top-2 duration-300">
+                    <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Shipping Address</Label>
+                    <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.shipTo} onChange={e => setFormData(prev => ({...prev, shipTo: e.target.value}))} />
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
 
           <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
             <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Document Metadata</h3>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
-                <Label className="text-[9px] font-bold uppercase text-slate-400">Doc #</Label>
+                <Label className="text-[9px] font-bold uppercase text-slate-400">{isAccountPayable ? 'Payment DOC #' : 'Doc #'}</Label>
                 <Input readOnly className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs" value={formData.number} />
               </div>
               <div className="space-y-1">
@@ -610,17 +702,26 @@ const FullPageEditor = ({
                   className="h-10" 
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-[9px] font-bold uppercase text-slate-400">Validity Date</Label>
-                <DatePicker disabled={readOnly} value={formData.dueDate} onChange={val => setFormData(prev => ({...prev, dueDate: val}))} className="h-10" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[9px] font-bold uppercase text-slate-400">Status Node</Label>
-                <Select disabled={readOnly} value={formData.status} onValueChange={val => { if (val === 'Revised' && !isRevised) { toast({ variant: "destructive", title: "Protocol Refused", description: "Create revision first." }); return; } setFormData(prev => ({...prev, status: val})) }}>
-                   <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
-                   <SelectContent className="rounded-xl"><SelectItem value="Draft" className="text-[10px] font-bold uppercase">DRAFT</SelectItem><SelectItem value="Revised" className="text-[10px] font-bold uppercase">REVISED</SelectItem></SelectContent>
-                </Select>
-              </div>
+              {isAccountPayable ? (
+                <div className="space-y-1 col-span-2">
+                  <Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label>
+                  <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber} />
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <Label className="text-[9px] font-bold uppercase text-slate-400">Validity Date</Label>
+                    <DatePicker disabled={readOnly} value={formData.dueDate} onChange={val => setFormData(prev => ({...prev, dueDate: val}))} className="h-10" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[9px] font-bold uppercase text-slate-400">Status Node</Label>
+                    <Select disabled={readOnly} value={formData.status} onValueChange={val => { if (val === 'Revised' && !isRevised) { toast({ variant: "destructive", title: "Protocol Refused", description: "Create revision first." }); return; } setFormData(prev => ({...prev, status: val})) }}>
+                       <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
+                       <SelectContent className="rounded-xl"><SelectItem value="Draft" className="text-[10px] font-bold uppercase">DRAFT</SelectItem><SelectItem value="Revised" className="text-[10px] font-bold uppercase">REVISED</SelectItem></SelectContent>
+                    </Select>
+                  </div>
+                </>
+              )}
             </div>
           </Card>
         </div>
@@ -663,8 +764,8 @@ const FullPageEditor = ({
 
         <Card className="bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl overflow-hidden">
           <div className="p-4 border-b border-slate-50 dark:border-border bg-slate-50/50 flex justify-between items-center no-print">
-            <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product Matrix</h3>
-            {!readOnly && <Button variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase text-primary gap-1.5" onClick={handleAddItem}><PlusCircle className="h-3.5 w-3.5" /> Append Item</Button>}
+            <h3 className="text-xs font-black uppercase text-slate-500 tracking-widest">Product Matrix {formData.sourceDocId && '(Imported Node)'}</h3>
+            {!readOnly && !formData.sourceDocId && <Button variant="ghost" size="sm" className="h-8 text-[8px] font-black uppercase text-primary gap-1.5" onClick={handleAddItem}><PlusCircle className="h-3.5 w-3.5" /> Append Item</Button>}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -686,38 +787,29 @@ const FullPageEditor = ({
                   <tr key={item.id} className="border-b border-slate-100 dark:border-border hover:bg-slate-50/50 align-top">
                     <td className="text-center py-6 border-r dark:border-border text-[10px] font-bold text-slate-300">{idx + 1}</td>
                     <td className="p-4 border-r dark:border-border space-y-4">
-                      <Select disabled={readOnly} value={item.productId} onValueChange={pId => { const p = products.find(x => x.id === pId); handleUpdateItem(idx, { productId: pId, description: p?.name || '', note: p?.description || '', hsn: p?.hsn || '', price: p?.saleRate || 0, imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '', gstRate: p?.gstRate || 18, unit: p?.uom || 'Nos' }); }}>
+                      <Select disabled={readOnly || !!formData.sourceDocId} value={item.productId} onValueChange={pId => { const p = products.find(x => x.id === pId); handleUpdateItem(idx, { productId: pId, description: p?.name || '', note: p?.description || '', hsn: p?.hsn || '', price: p?.saleRate || 0, imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '', gstRate: p?.gstRate || 18, unit: p?.uom || 'Nos' }); }}>
                         <SelectTrigger className="border-none bg-slate-50 h-10 text-[11px] font-black uppercase rounded-lg shadow-inner"><SelectValue placeholder="Identify Product..." /></SelectTrigger>
                         <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}</SelectContent>
                       </Select>
                       <div className="space-y-2">
-                         <Input readOnly={readOnly} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
-                         <Textarea readOnly={readOnly} placeholder="Description" className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium resize-none" value={item.note} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
-                      </div>
-                      <div className="relative group w-full h-32 bg-slate-50 rounded-xl border-2 border-dashed border-slate-100 flex flex-col items-center justify-center p-2 overflow-hidden">
-                         {item.imageUrl ? <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="" /> : <ImageIcon className="h-8 w-8 opacity-30" />}
-                         {!readOnly && (
-                           <>
-                              <input type="file" id={`item-image-${idx}`} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(idx, e)} />
-                              <label htmlFor={`item-image-${idx}`} className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[8px] font-black uppercase tracking-widest gap-2"><Upload className="h-4 w-4" /> Replace</label>
-                           </>
-                         )}
+                         <Input readOnly={readOnly || !!formData.sourceDocId} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
+                         <Textarea readOnly={readOnly || !!formData.sourceDocId} placeholder="Description" className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium resize-none" value={item.note} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
                       </div>
                     </td>
                     <td className="p-4 border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code" value={item.hsn} /></td>
                     <td className="p-4 border-r dark:border-border">
                       <div className="space-y-1">
-                        <Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.qty} onChange={e => handleUpdateItem(idx, {qty: Number(e.target.value)})} />
-                        <Input readOnly={readOnly} className="h-6 bg-transparent border-none text-[8px] font-bold text-center text-slate-400 uppercase" value={item.unit} onChange={e => handleUpdateItem(idx, {unit: e.target.value})} placeholder="UNIT" />
+                        <Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.qty} onChange={e => handleUpdateItem(idx, {qty: Number(e.target.value)})} />
+                        <Input readOnly={readOnly || !!formData.sourceDocId} className="h-6 bg-transparent border-none text-[8px] font-bold text-center text-slate-400 uppercase" value={item.unit} onChange={e => handleUpdateItem(idx, {unit: e.target.value})} placeholder="UNIT" />
                       </div>
                     </td>
-                    <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.price} onChange={e => handleUpdateItem(idx, {price: Number(e.target.value)})} /></td>
-                    <td className="p-4 border-r dark:border-border"><Select disabled={readOnly} value={item.gstRate.toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}><SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent></Select></td>
+                    <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.price} onChange={e => handleUpdateItem(idx, {price: Number(e.target.value)})} /></td>
+                    <td className="p-4 border-r dark:border-border"><Select disabled={readOnly || !!formData.sourceDocId} value={item.gstRate.toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}><SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent></Select></td>
                     {showDiscount && (
                       <td className="p-4 border-r dark:border-border">
                         <div className="flex flex-col gap-1">
-                          <Input readOnly={readOnly} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} />
-                          <Select disabled={readOnly} value={item.discountType} onValueChange={(val: any) => handleUpdateItem(idx, {discountType: val})}>
+                          <Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-9 bg-slate-50 border-none rounded-lg text-center text-[10px] font-bold" value={item.discount} onChange={e => handleUpdateItem(idx, {discount: Number(e.target.value)})} />
+                          <Select disabled={readOnly || !!formData.sourceDocId} value={item.discountType} onValueChange={(val: any) => handleUpdateItem(idx, {discountType: val})}>
                             <SelectTrigger className="h-6 border-none bg-transparent text-[8px] font-bold uppercase"><SelectValue /></SelectTrigger>
                             <SelectContent className="rounded-lg shadow-xl">
                               <SelectItem value="percentage">%</SelectItem>
@@ -728,7 +820,7 @@ const FullPageEditor = ({
                       </td>
                     )}
                     <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6 border-r dark:border-border">₹ {item.total?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                    <td className="p-4 text-center no-print">{!readOnly && <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={() => handleRemoveItem(idx)}><Trash2 className="h-4 w-4" /></Button>}</td>
+                    <td className="p-4 text-center no-print">{!readOnly && !formData.sourceDocId && <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={() => handleRemoveItem(idx)}><Trash2 className="h-4 w-4" /></Button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -738,21 +830,69 @@ const FullPageEditor = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 no-print">
           <div className="col-span-12 lg:col-span-7 space-y-6">
-            <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-8">
-              <div className="flex justify-between items-center border-b pb-4">
-                 <div className="flex items-center gap-3">
-                    <div className="p-2 bg-primary/10 rounded-lg text-primary"><FileSignature className="h-5 w-5" /></div>
-                    <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Commercial Terms</h3>
+            {isAccountPayable ? (
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2.5rem] space-y-8 animate-in slide-in-from-bottom-4">
+                 <div className="flex items-center gap-3 border-b pb-4">
+                    <div className="p-2 bg-primary/10 rounded-lg text-primary"><Wallet className="h-5 w-5" /></div>
+                    <h3 className="text-sm font-bold uppercase tracking-widest text-[#001F3D]">Vendor Payment Matrix</h3>
                  </div>
-                 <Select disabled={readOnly} value={formData.termsTemplateId} onValueChange={(val) => { const template = activeQuotationTemplates.find(t => t.id === val); if (template) setFormData(prev => ({...prev, terms: template.content, termsTemplateId: val, termsTemplateName: template.name})); }}>
-                    <SelectTrigger className="h-9 w-64 bg-slate-50 border-none rounded-lg text-[9px] font-black uppercase shadow-inner"><SelectValue placeholder="SELECT TEMPLATE MATRIX" /></SelectTrigger>
-                    <SelectContent className="rounded-xl shadow-2xl">{activeQuotationTemplates.map(t => <SelectItem key={t.id} value={t.id} className="text-[9px] font-bold uppercase py-2">{t.name}</SelectItem>)}</SelectContent>
-                 </Select>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-900 border-none rounded-xl shadow-inner min-h-[100px] p-4"><Textarea readOnly={readOnly} className="min-h-[120px] bg-transparent border-none text-[10px] font-medium leading-relaxed resize-none p-0" value={formData.terms} onChange={e => setFormData(prev => ({...prev, terms: e.target.value}))} /></div>
-            </Card>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="space-y-3">
+                       <Label className="text-[10px] font-bold uppercase text-slate-400">Payment Classification</Label>
+                       <Select disabled={readOnly} value={formData.paymentType} onValueChange={(v: any) => setFormData(prev => ({ ...prev, paymentType: v, amount: v === 'FULL' && prev.sourceDocTotal ? (prev.sourceDocTotal - previouslyPaidAmount) : prev.amount }))}>
+                          <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                             <SelectItem value="FULL" className="text-[10px] font-bold uppercase py-2">FULL SETTLEMENT</SelectItem>
+                             <SelectItem value="PARTIAL" className="text-[10px] font-bold uppercase py-2">PARTIAL PAYMENT</SelectItem>
+                             <SelectItem value="ADVANCE" className="text-[10px] font-bold uppercase py-2">ADVANCE DISBURSEMENT</SelectItem>
+                          </SelectContent>
+                       </Select>
+                    </div>
+                    <div className="space-y-3">
+                       <Label className="text-[10px] font-bold uppercase text-slate-400">Payment Mode</Label>
+                       <Select disabled={readOnly} value={formData.paymentMethod} onValueChange={(v) => setFormData(prev => ({ ...prev, paymentMethod: v }))}>
+                          <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                             {['BANK TRANSFER', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH'].map(m => <SelectItem key={m} value={m} className="text-[10px] font-bold uppercase py-2">{m}</SelectItem>)}
+                          </SelectContent>
+                       </Select>
+                    </div>
+                 </div>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="space-y-3">
+                       <Label className="text-[10px] font-bold uppercase text-slate-400">Transaction Reference (UTR/Ref)</Label>
+                       <Input disabled={readOnly} placeholder="e.g. UTR-XXXX" className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.transactionRef || ''} onChange={(e) => setFormData(prev => ({ ...prev, transactionRef: e.target.value }))} />
+                    </div>
+                    <div className="space-y-3">
+                       <Label className="text-[10px] font-bold uppercase text-slate-400">Payment Yield (Amount)</Label>
+                       <div className="relative">
+                          <Input disabled={readOnly || formData.paymentType === 'FULL'} type="number" placeholder="0.00" className="h-12 bg-slate-50 border-none rounded-xl text-lg font-display font-bold text-emerald-600 pl-10 shadow-inner" value={formData.amount || ''} onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))} />
+                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+                       </div>
+                    </div>
+                 </div>
+                 <div className="space-y-3">
+                    <Label className="text-[10px] font-bold uppercase text-slate-400">Node Remarks</Label>
+                    <Textarea disabled={readOnly} placeholder="Operational context for this disbursement..." className="min-h-[80px] bg-slate-50 border-none rounded-xl text-xs font-medium" value={formData.paymentRemarks || ''} onChange={(e) => setFormData(prev => ({ ...prev, paymentRemarks: e.target.value }))} />
+                 </div>
+              </Card>
+            ) : (
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-8">
+                <div className="flex justify-between items-center border-b pb-4">
+                  <div className="flex items-center gap-3">
+                      <div className="p-2 bg-primary/10 rounded-lg text-primary"><FileSignature className="h-5 w-5" /></div>
+                      <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Commercial Terms</h3>
+                  </div>
+                  <Select disabled={readOnly} value={formData.termsTemplateId} onValueChange={(val) => { const template = activeQuotationTemplates.find(t => t.id === val); if (template) setFormData(prev => ({...prev, terms: template.content, termsTemplateId: val, termsTemplateName: template.name})); }}>
+                      <SelectTrigger className="h-9 w-64 bg-slate-50 border-none rounded-lg text-[9px] font-black uppercase shadow-inner"><SelectValue placeholder="SELECT TEMPLATE MATRIX" /></SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-2xl">{activeQuotationTemplates.map(t => <SelectItem key={t.id} value={t.id} className="text-[9px] font-bold uppercase py-2">{t.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900 border-none rounded-xl shadow-inner min-h-[100px] p-4"><Textarea readOnly={readOnly} className="min-h-[120px] bg-transparent border-none text-[10px] font-medium leading-relaxed resize-none p-0" value={formData.terms} onChange={e => setFormData(prev => ({...prev, terms: e.target.value}))} /></div>
+              </Card>
+            )}
 
-            {activeTab !== 'purchase_order' && (
+            {!isAccountPayable && activeTab !== 'purchase_order' && (
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-8">
                  <div className="flex items-center gap-3 border-b pb-4">
                     <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600"><Landmark className="h-5 w-5" /></div>
@@ -774,7 +914,7 @@ const FullPageEditor = ({
                 <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest flex items-center gap-2">
                   <Receipt className="h-4 w-4" /> Billing Summary
                 </h3>
-                {!readOnly && (
+                {!readOnly && !formData.sourceDocId && (
                   <Button variant="ghost" size="sm" onClick={handleAddCharge} className="h-7 text-[8px] font-black uppercase text-primary gap-1.5">
                     <PlusCircle className="h-3.5 w-3.5" /> Add Charge
                   </Button>
@@ -785,7 +925,7 @@ const FullPageEditor = ({
                 {(formData.additionalChargesList || []).map((charge, cIdx) => (
                   <div key={charge.id || cIdx} className="grid grid-cols-12 gap-2 items-end">
                     <div className="col-span-5">
-                      <Select disabled={readOnly} value={charge.type} onValueChange={(val: any)=>handleUpdateCharge(cIdx, {type: val})}>
+                      <Select disabled={readOnly || !!formData.sourceDocId} value={charge.type} onValueChange={(val: any)=>handleUpdateCharge(cIdx, {type: val})}>
                         <SelectTrigger className="h-9 text-[10px] bg-slate-50 border-none rounded-lg"><SelectValue /></SelectTrigger>
                         <SelectContent className="rounded-lg shadow-xl">
                           <SelectItem value="TRANSPORT" className="text-[10px] font-bold uppercase">TRANSPORT</SelectItem>
@@ -796,10 +936,10 @@ const FullPageEditor = ({
                       </Select>
                     </div>
                     <div className="col-span-5">
-                      <Input disabled={readOnly} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
+                      <Input disabled={readOnly || !!formData.sourceDocId} className="h-9 text-[10px] bg-slate-50 border-none rounded-lg text-center font-bold" type="number" value={charge.amount} onChange={e => handleUpdateCharge(cIdx, {amount: Number(e.target.value)})} />
                     </div>
                     <div className="col-span-2">
-                      <Button disabled={readOnly} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button>
+                      <Button disabled={readOnly || !!formData.sourceDocId} variant="ghost" size="icon" onClick={() => handleRemoveCharge(cIdx)}><X className="h-4 w-4 text-red-500" /></Button>
                     </div>
                   </div>
                 ))}
@@ -828,6 +968,17 @@ const FullPageEditor = ({
                   <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                   <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
+                {isAccountPayable && (
+                   <div className="pt-4 border-t space-y-4">
+                      <div className="flex justify-between items-center text-rose-600 font-bold text-[11px] uppercase tracking-widest">
+                         <span>Remaining Balance</span>
+                         <span>₹ {remainingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
+                         <div className="h-full bg-rose-500" style={{ width: `${Math.max(0, Math.min(100, (remainingBalance / (formData.sourceDocTotal || 1)) * 100))}%` }} />
+                      </div>
+                   </div>
+                )}
                 <div className="pt-4 space-y-1">
                   <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">TRANSCRIPTION PROTOCOL</p>
                   <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p>
@@ -888,7 +1039,7 @@ const FullPageEditor = ({
                 </div>
               </div>
               <div className="text-right">
-                <h2 className="text-2xl font-black uppercase text-[#001F3D]">{formData.type}</h2>
+                <h2 className="text-2xl font-black uppercase text-[#001F3D]">{formData.type?.replace('_', ' ')}</h2>
                 <p className="text-xs font-bold text-primary font-code uppercase">#{formData.number}</p>
               </div>
             </header>
@@ -1070,7 +1221,7 @@ export function BillingManagement({
       const initialDate = new Date().toISOString().split('T')[0];
       let initialDueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-      if (type === 'purchase_order') {
+      if (type === 'purchase_order' || type === 'outward_payment') {
         const d = new Date();
         d.setDate(d.getDate() + 30);
         initialDueDate = d.toISOString().split('T')[0];
@@ -1087,7 +1238,8 @@ export function BillingManagement({
         erpBankName: uiSettings.erpBankName || '', erpBankAccountNumber: uiSettings.erpBankAccountNumber || '', 
         erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
         erpBankBranch: uiSettings.erpBankBranch || '', signatoryName: uiSettings.signatoryName || '', 
-        signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || ''
+        signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || '',
+        paymentType: 'FULL', paymentMethod: 'BANK TRANSFER', sourceDocType: 'PURCHASE ORDER'
       });
     }
     setIsRecordFormOpen(true);
@@ -1250,6 +1402,9 @@ export function BillingManagement({
     return Object.values(familyMap).filter(r => (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()));
   }, [records, initialTab, searchTerm]);
 
+  const purchaseOrders = useMemo(() => records.filter(r => r.type === 'purchase_order'), [records]);
+  const quotations = useMemo(() => records.filter(r => r.type === 'quotation'), [records]);
+
   const metrics = useMemo(() => {
     const tabFiltered = (records || []).filter(r => r.type === initialTab);
     const valuation = tabFiltered.reduce((acc, r) => acc + (r.amount || 0), 0);
@@ -1287,6 +1442,9 @@ export function BillingManagement({
           activeDesignerTemplate={activeDesignerTemplate} 
           onBack={() => setIsRecordFormOpen(false)} 
           isExisting={!!editingRecordId}
+          billingRecords={records}
+          purchaseOrders={purchaseOrders}
+          quotations={quotations}
         />
       ) : (
         <div className="p-8 space-y-8 no-print">
@@ -1456,7 +1614,7 @@ export function BillingManagement({
                 </div>
               </div>
               <div className="text-right">
-                <h2 className="text-2xl font-black uppercase text-[#001F3D]">{formData.type}</h2>
+                <h2 className="text-2xl font-black uppercase text-[#001F3D]">{formData.type?.replace('_', ' ')}</h2>
                 <p className="text-xs font-bold text-primary font-code uppercase">#{formData.number}</p>
               </div>
             </header>

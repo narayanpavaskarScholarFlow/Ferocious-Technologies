@@ -252,6 +252,13 @@ export interface BillingRecord {
   shippingSameAsBilling?: boolean;
   vendorQuotationUrl?: string;
   vendorQuotationName?: string;
+  paymentType?: 'FULL' | 'PARTIAL' | 'ADVANCE';
+  transactionRef?: string;
+  sourceDocType?: 'PURCHASE ORDER' | 'QUOTATION';
+  sourceDocId?: string;
+  sourceDocDate?: string;
+  sourceDocTotal?: number;
+  paymentRemarks?: string;
 }
 
 export interface BillingLineItem {

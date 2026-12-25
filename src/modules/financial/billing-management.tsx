@@ -65,9 +65,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { DatePicker } from '@/components/ui/date-picker';
-import { useFirestore, useFirebase, useStorage } from '@/firebase';
-import { doc, runTransaction, getDocs, collection, query, where } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { useFirestore, useFirebase } from '@/firebase';
+import { doc, runTransaction } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -479,6 +478,7 @@ const FullPageEditor = ({
     onBack();
   };
 
+  const isRevised = useMemo(() => (parseInt(formData.revisionNumber || '0') > 0), [formData.revisionNumber]);
   const isAccountPayable = activeTab === 'outward_payment';
   const isAccountReceivable = activeTab === 'inward_payment';
   const isPurchaseInvoice = activeTab === 'purchase_invoice';
@@ -1326,7 +1326,7 @@ export function BillingManagement({
         signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || '',
         paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', 
         dispatchType: 'FINISHED_GOODS', recipientType: 'CUSTOMER',
-        sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : type === 'purchase_invoice' || type === 'proforma' ? 'QUOTATION' : (type === 'invoice' ? 'QUOTATION' : (type === 'delivery_challan' ? 'SALES INVOICE' : 'PURCHASE ORDER'))
+        sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : type === 'purchase_invoice' || type === 'proforma' ? 'QUOTATION' : (type === 'invoice' ? 'QUOTATION' : (type === 'delivery_challan' ? 'SALES INVOICE' : 'WORK ORDER'))
       });
     }
     setIsRecordFormOpen(true);
@@ -1771,4 +1771,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-};
+}

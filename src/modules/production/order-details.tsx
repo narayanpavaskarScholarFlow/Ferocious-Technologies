@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -35,11 +34,11 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
-import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem } from '@/lib/types';
+import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem, DropdownOption } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
-import { useFirestore, useFirebase } from '@/firebase';
-import { doc, runTransaction, getDoc } from 'firebase/firestore';
+import { useFirestore, useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, runTransaction, getDoc, collection } from 'firebase/firestore';
 
 interface OrderDetailsProps {
   orderId: string | null;
@@ -105,6 +104,41 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const [orderItems, setOrderItems] = useState<BillingLineItem[]>([]);
   const [isCommitting, setIsCommitting] = useState(false);
 
+  // DROPDOWN MASTER INTEGRATION: Fetch dynamic work types
+  const typeOfWorkQuery = useMemoFirebase(() => collection(db, 'dropdown_options'), [db]);
+  const { data: dbOptions } = useCollection<DropdownOption>(typeOfWorkQuery);
+
+  const mergedWorkTypes = useMemo(() => {
+    // 1. Initialize with source-controlled defaults
+    const list = WORK_TYPES.map(label => ({
+      label,
+      code: WORK_TYPE_CODES[label],
+      isSystem: true
+    }));
+
+    // 2. Append authorized master dropdown nodes
+    if (dbOptions) {
+      const custom = dbOptions
+        .filter(opt => opt.module === 'Production Hub' && opt.page === 'Work Orders' && opt.field === 'type_of_work' && opt.status === 'Active')
+        .map(opt => ({
+          label: opt.label,
+          code: opt.value,
+          isSystem: false
+        }));
+
+      // 3. Prevent duplicate identity nodes (by value code)
+      const seenCodes = new Set(list.map(l => l.code));
+      custom.forEach(c => {
+        if (!seenCodes.has(c.code)) {
+          list.push(c);
+          seenCodes.add(c.code);
+        }
+      });
+    }
+
+    return list;
+  }, [dbOptions]);
+
   // PREVIEW NODE: Atomic counter lookup for ID preview
   const [nextSerialPreview, setNextSerialPreview] = useState<number | null>(null);
 
@@ -164,21 +198,16 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     }
   }, [orderId, prefilledData, orders]);
 
-  // IDENTITY SYNC: Enhanced 3-letter Short Code Lookup Node
+  // IDENTITY SYNC: 3-letter Short Code Lookup
   useEffect(() => {
     if (!orderId && (customerId || customer)) {
-      // High-fidelity lookup using stable ID with case-insensitive name fallback
       const custRecord = customerId 
         ? customers.find(c => c.id === customerId)
         : customers.find(c => c.name.toLowerCase() === customer.toLowerCase());
       
       if (custRecord) {
-        if (!customerId) setCustomerId(custRecord.id); // Back-fill identity node if matched via name
-        if (custRecord.shortCode) {
-          setCustomerCode(custRecord.shortCode);
-        } else {
-          setCustomerCode("");
-        }
+        if (!customerId) setCustomerId(custRecord.id);
+        if (custRecord.shortCode) setCustomerCode(custRecord.shortCode);
       }
     }
   }, [customerId, customer, customers, orderId]);
@@ -186,8 +215,8 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   // PREVIEW PROTOCOL: Fetch next sequence node for preview
   useEffect(() => {
     if (isNew && customerCode && customerCode.length === 3 && typeOfWork) {
-      const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
-      // Corrected: Uses a valid 2-segment document path (production_sequences/{id})
+      const matchedType = mergedWorkTypes.find(t => t.label === typeOfWork);
+      const typeCode = matchedType?.code || "GEN";
       const counterRef = doc(db, 'production_sequences', `${customerCode}_${typeCode}`);
       getDoc(counterRef).then(snap => {
         setNextSerialPreview((snap.exists() ? snap.data().current : 0) + 1);
@@ -197,16 +226,16 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     } else {
       setNextSerialPreview(null);
     }
-  }, [isNew, customerCode, typeOfWork, db]);
+  }, [isNew, customerCode, typeOfWork, db, mergedWorkTypes]);
 
   const handleCommitOrder = async () => {
     if (readOnly) return;
     if (!isOnline) {
-      toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation requires a live connection for sequential matrix allocation." });
+      toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation requires a live connection." });
       return;
     }
     if (!customer || !customerCode || customerCode.length !== 3 || !typeOfWork || !startDateStr || !endDateStr) {
-      toast({ variant: "destructive", title: "Validation Failure", description: "Identity Node (Customer + Valid Code), Type of Work, and Timeline are mandatory." });
+      toast({ variant: "destructive", title: "Validation Failure", description: "Identity, Type, and Timeline are mandatory." });
       return;
     }
 
@@ -219,22 +248,21 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       };
 
       await runTransaction(db, async (transaction) => {
-        const typeCode = WORK_TYPE_CODES[typeOfWork] || "GEN";
-        // Corrected: Uses a valid 2-segment document path
+        const matchedType = mergedWorkTypes.find(t => t.label === typeOfWork);
+        const typeCode = matchedType?.code || "GEN";
         const counterRef = doc(db, 'production_sequences', `${customerCode}_${typeCode}`);
         const counterDoc = await transaction.get(counterRef);
         
         const nextSerial = (counterDoc.exists() ? counterDoc.data().current : 0) + 1;
         const finalId = `${customerCode}-${typeCode}-${nextSerial.toString().padStart(3, '0')}`;
 
-        // Integrity Verification
         const existingRef = doc(db, 'orders', finalId);
         const existingDoc = await transaction.get(existingRef);
-        if (existingDoc.exists()) throw new Error(`Document identifier conflict: ${finalId}. The sequence node is already occupied.`);
+        if (existingDoc.exists()) throw new Error(`Document identifier conflict: ${finalId}.`);
 
         const orderToSave: Order = {
           id: finalId,
-          customer, customerId, customerCode, workTypeCode: typeCode,
+          customer, customerId, customerCode,
           poNumber, poId, quotationId, jobWorkId, typeOfWork,
           startDate: formatDate(startDateStr), endDate: formatDate(endDateStr),
           priority, status, owner: lead || 'Unassigned', projectOwner: projectOwner || 'Not Assigned',
@@ -247,22 +275,17 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         transaction.set(existingRef, orderToSave, { merge: true });
         transaction.set(counterRef, { current: nextSerial }, { merge: true });
 
-        // Link with Job Work node if applicable
         if (jobWorkId) {
           const jwRef = doc(db, 'job_work', jobWorkId);
-          transaction.update(jwRef, {
-            orderId: finalId, 
-            status: 'In Progress', 
-            updatedAt: new Date().toISOString()
-          });
+          transaction.update(jwRef, { orderId: finalId, status: 'In Progress', updatedAt: new Date().toISOString() });
         }
       });
 
-      toast({ title: "Work Order Committed", description: "Identity node assigned and sequence matrix updated." });
+      toast({ title: "Work Order Committed" });
       onBack();
     } catch (err: any) {
       console.error('Work Order Transaction Failure:', err);
-      toast({ variant: "destructive", title: "Persistence Failure", description: err.message || "An atomic conflict occurred." });
+      toast({ variant: "destructive", title: "Persistence Failure", description: err.message });
     } finally {
       setIsCommitting(false);
     }
@@ -271,10 +294,11 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const previewId = useMemo(() => {
     if (!isNew) return displayId;
     const code = customerCode && customerCode.length === 3 ? customerCode : "CODE";
-    const type = typeOfWork ? (WORK_TYPE_CODES[typeOfWork] || 'TYPE') : "TYPE";
+    const matchedType = mergedWorkTypes.find(t => t.label === typeOfWork);
+    const type = matchedType?.code || "TYPE";
     const seq = nextSerialPreview ? nextSerialPreview.toString().padStart(3, '0') : "SEQ";
     return `${code}-${type}-${seq}`;
-  }, [isNew, displayId, customerCode, typeOfWork, nextSerialPreview]);
+  }, [isNew, displayId, customerCode, typeOfWork, nextSerialPreview, mergedWorkTypes]);
 
   const isCodeMissing = useMemo(() => {
     return isNew && (customerId || customer) && (!customerCode || customerCode.length !== 3);
@@ -373,11 +397,6 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                   value={customerCode}
                   onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
                 />
-                {isCodeMissing && (
-                  <p className="text-[8px] text-red-500 font-bold uppercase mt-1 ml-1 animate-pulse">
-                    CUSTOMER SHORT CODE NOT CONFIGURED
-                  </p>
-                )}
               </div>
 
               <div className="space-y-3">
@@ -389,8 +408,11 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                     <SelectValue placeholder="Identify work type..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                    {WORK_TYPES.map(type => (
-                      <SelectItem key={type} value={type} className="text-xs font-bold uppercase">{type} ({WORK_TYPE_CODES[type]})</SelectItem>
+                    {mergedWorkTypes.map(type => (
+                      <SelectItem key={type.code} value={type.label} className="text-xs font-bold uppercase">
+                        {type.label} ({type.code})
+                        {!type.isSystem && <Badge className="ml-2 bg-primary/10 text-primary border-none text-[7px] font-black uppercase">Custom</Badge>}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -550,16 +572,6 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
               </div>
             </div>
           </Card>
-          
-          {!isOnline && (
-            <div className="p-6 bg-red-50 border border-red-100 rounded-3xl flex items-center gap-4 animate-pulse">
-               <ShieldAlert className="h-5 w-5 text-red-600" />
-               <div>
-                  <p className="text-[9px] font-bold text-red-600 uppercase tracking-[0.2em]">Offline Matrix Lock</p>
-                  <p className="text-[11px] font-bold text-slate-700 leading-tight mt-1">Work Order creation is unavailable while offline. Sequence matrix locked.</p>
-               </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

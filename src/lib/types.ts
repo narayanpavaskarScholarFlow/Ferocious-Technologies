@@ -110,6 +110,7 @@ export interface Order {
   quotationId?: string;
   jobWorkId?: string;
   typeOfWork?: string;
+  workTypeCode?: string;
   deliveredAt?: string;
 }
 
@@ -601,11 +602,13 @@ export interface ChatMessage {
 export interface DropdownOption {
   id: string;
   module: string;
+  page: string;
   field: string;
   label: string;
   value: string;
   status: 'Active' | 'Inactive';
   displayOrder: number;
+  updatedAt: string;
 }
 
 export const ACCESS_NODES: { id: ViewType | string; label: string; category: string; icon: any }[] = [

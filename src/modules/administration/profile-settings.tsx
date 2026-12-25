@@ -93,10 +93,11 @@ import {
   CircleDot,
   Image as LucideImage,
   Loader2,
-  FileDown
+  FileDown,
+  ListFilter
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES, BillingRecord, AuditLog } from '@/lib/types';
+import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES, BillingRecord, AuditLog, DropdownOption } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
@@ -226,17 +227,19 @@ const STAGE2_TABS: Record<string, {id: string, label: string}[]> = {
   ],
 };
 
-interface ProfileSettingsProps {
-  currentUser: string | null;
-  users: SystemUser[];
-  onSaveUser: (user: SystemUser) => void;
-  onDeleteUser: (userId: string) => void;
-  uiSettings: UISettings;
-  onUpdateUISettings: (settings: UISettings) => void;
-  currentUserData: SystemUser | null;
-  onNavigateToDetail?: (userId: string) => void;
-  title?: string;
-}
+const DROPDOWN_REGISTRY = [
+  {
+    module: 'Production Hub',
+    pages: [
+      {
+        page: 'Work Orders',
+        fields: [
+          { id: 'type_of_work', label: 'Type of Work' }
+        ]
+      }
+    ]
+  }
+];
 
 export function ProfileSettings({ 
   currentUser,
@@ -267,6 +270,27 @@ export function ProfileSettings({
   const [editingSequenceType, setEditingSequenceType] = useState<string | null>(null);
   const [sequenceFormData, setSequenceFormData] = useState<NumberSeries | null>(null);
   const [isLocked, setIsLocked] = useState(false);
+
+  // Dropdown Master State
+  const [selDropdownModule, setSelDropdownModule] = useState<string>('');
+  const [selDropdownPage, setSelDropdownPage] = useState<string>('');
+  const [selDropdownField, setSelDropdownField] = useState<string>('');
+  const [isOptionFormOpen, setIsOptionFormOpen] = useState(false);
+  const [editingOption, setEditingOption] = useState<Partial<DropdownOption> | null>(null);
+
+  const optionsQuery = useMemoFirebase(() => {
+    if (!selDropdownModule || !selDropdownPage || !selDropdownField) return null;
+    return collection(db, 'dropdown_options');
+  }, [db, selDropdownModule, selDropdownPage, selDropdownField]);
+  
+  const { data: allOptions } = useCollection<DropdownOption>(optionsQuery);
+
+  const filteredOptions = useMemo(() => {
+    if (!allOptions) return [];
+    return allOptions
+      .filter(o => o.module === selDropdownModule && o.page === selDropdownPage && o.field === selDropdownField)
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+  }, [allOptions, selDropdownModule, selDropdownPage, selDropdownField]);
 
   const isMasterAdmin = useMemo(() => {
     return currentUser?.toLowerCase() === 'master admin' || currentUser === 'admin-master-node' || currentUserData?.role === 'Master Admin' || currentUserData?.role === 'Super Master Admin';
@@ -427,14 +451,10 @@ export function ProfileSettings({
       }
 
       const newUISettings = { ...localUI, commercialTemplates: currentTemplates };
-      
       const adminId = masterAdminRecord?.id || 'admin-master-node';
       const adminRef = doc(db, 'users', adminId);
       
-      await setDoc(adminRef, {
-        uiSettings: newUISettings
-      }, { merge: true });
-
+      await setDoc(adminRef, { uiSettings: newUISettings }, { merge: true });
       setLocalUI(newUISettings);
       onUpdateUISettings(newUISettings);
       
@@ -509,6 +529,29 @@ export function ProfileSettings({
     toast({ title: "Sequence Matrix Cached", description: "Click SAVE DATA to commit globally." });
   };
 
+  const handleSaveOption = () => {
+    if (!editingOption?.label || !editingOption?.value) {
+      toast({ variant: "destructive", title: "Validation Error", description: "Label and Code are mandatory." });
+      return;
+    }
+    const optionId = editingOption.id || `OPT-${Date.now()}`;
+    const option: DropdownOption = {
+      id: optionId,
+      module: selDropdownModule,
+      page: selDropdownPage,
+      field: selDropdownField,
+      label: editingOption.label,
+      value: editingOption.value.toUpperCase().trim(),
+      status: editingOption.status || 'Active',
+      displayOrder: editingOption.displayOrder || 0,
+      updatedAt: new Date().toISOString()
+    };
+    
+    setDoc(doc(db, 'dropdown_options', optionId), option, { merge: true });
+    setIsOptionFormOpen(false);
+    toast({ title: "Dropdown Protocol Synchronized" });
+  };
+
   const matrixCategories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
 
   return (
@@ -572,6 +615,9 @@ export function ProfileSettings({
                 </TabsTrigger>
                 <TabsTrigger value="terms-master" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                   <FileSignature className="h-3.5 w-3.5 mr-2" /> TERMS MASTER
+                </TabsTrigger>
+                <TabsTrigger value="dropdown-master" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
+                  <ListFilter className="h-3.5 w-3.5 mr-2" /> DROPDOWN MASTER
                 </TabsTrigger>
                 <TabsTrigger value="ui" className="rounded-full px-8 h-11 font-bold text-[10px] uppercase tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm transition-all">
                   <Palette className="h-3.5 w-3.5 mr-2" /> BRANDING
@@ -1099,6 +1145,100 @@ export function ProfileSettings({
               </Card>
             </TabsContent>
 
+            <TabsContent value="dropdown-master" className="m-0 space-y-8 animate-in fade-in duration-500">
+               <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-[2.5rem]">
+                  <div className="flex flex-col md:flex-row gap-6 items-end mb-10">
+                     <div className="space-y-2 flex-1">
+                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Select Module</Label>
+                        <Select value={selDropdownModule} onValueChange={(v) => { setSelDropdownModule(v); setSelDropdownPage(''); setSelDropdownField(''); }}>
+                           <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-[10px] font-black uppercase shadow-inner">
+                              <SelectValue placeholder="Identify Module..." />
+                           </SelectTrigger>
+                           <SelectContent className="rounded-xl shadow-2xl">
+                              {DROPDOWN_REGISTRY.map(m => <SelectItem key={m.module} value={m.module} className="text-[10px] font-bold uppercase py-3">{m.module}</SelectItem>)}
+                           </SelectContent>
+                        </Select>
+                     </div>
+                     <div className="space-y-2 flex-1">
+                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Select Page</Label>
+                        <Select disabled={!selDropdownModule} value={selDropdownPage} onValueChange={(v) => { setSelDropdownPage(v); setSelDropdownField(''); }}>
+                           <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-[10px] font-black uppercase shadow-inner">
+                              <SelectValue placeholder="Identify Page..." />
+                           </SelectTrigger>
+                           <SelectContent className="rounded-xl shadow-2xl">
+                              {DROPDOWN_REGISTRY.find(m => m.module === selDropdownModule)?.pages.map(p => <SelectItem key={p.page} value={p.page} className="text-[10px] font-bold uppercase py-3">{p.page}</SelectItem>)}
+                           </SelectContent>
+                        </Select>
+                     </div>
+                     <div className="space-y-2 flex-1">
+                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Dropdown Field</Label>
+                        <Select disabled={!selDropdownPage} value={selDropdownField} onValueChange={setSelDropdownField}>
+                           <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-[10px] font-black uppercase shadow-inner">
+                              <SelectValue placeholder="Identify Field..." />
+                           </SelectTrigger>
+                           <SelectContent className="rounded-xl shadow-2xl">
+                              {DROPDOWN_REGISTRY.find(m => m.module === selDropdownModule)?.pages.find(p => p.page === selDropdownPage)?.fields.map(f => <SelectItem key={f.id} value={f.id} className="text-[10px] font-bold uppercase py-3">{f.label}</SelectItem>)}
+                           </SelectContent>
+                        </Select>
+                     </div>
+                     <Button 
+                       disabled={!selDropdownField} 
+                       onClick={() => { setEditingOption({ label: '', value: '', status: 'Active', displayOrder: filteredOptions.length + 1 }); setIsOptionFormOpen(true); }}
+                       className="h-12 px-8 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3"
+                     >
+                        <Plus className="h-4 w-4" /> ADD OPTION
+                     </Button>
+                  </div>
+
+                  {selDropdownField ? (
+                    <div className="overflow-hidden border border-slate-100 rounded-3xl">
+                       <Table>
+                          <TableHeader className="bg-slate-50">
+                             <TableRow>
+                                <TableHead className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Option Identity (Label)</TableHead>
+                                <TableHead className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Value Code</TableHead>
+                                <TableHead className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Order</TableHead>
+                                <TableHead className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Status</TableHead>
+                                <TableHead className="text-right px-8"></TableHead>
+                             </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                             {filteredOptions.map(opt => (
+                               <TableRow key={opt.id} className="h-20 border-b border-slate-50 hover:bg-slate-50/50 transition-all group">
+                                  <TableCell className="px-8 font-black text-sm text-[#001F3D] uppercase">{opt.label}</TableCell>
+                                  <TableCell className="text-center font-code font-bold text-slate-400">{opt.value}</TableCell>
+                                  <TableCell className="text-center font-display font-black text-primary">{opt.displayOrder}</TableCell>
+                                  <TableCell className="text-center">
+                                     <Badge className={cn("text-[8px] font-black uppercase px-4 py-1", opt.status === 'Active' ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-400")}>{opt.status}</Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right px-8">
+                                     <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                        <Button variant="ghost" size="icon" onClick={() => { setEditingOption(opt); setIsOptionFormOpen(true); }}><Edit3 className="h-4 w-4" /></Button>
+                                     </div>
+                                  </TableCell>
+                               </TableRow>
+                             ))}
+                             {filteredOptions.length === 0 && (
+                               <TableRow>
+                                  <TableCell colSpan={5} className="h-48 text-center opacity-30">
+                                     <Archive className="h-12 w-12 mx-auto mb-4" />
+                                     <p className="text-[10px] font-black uppercase tracking-widest">No active options for this configuration node.</p>
+                                  </TableCell>
+                               </TableRow>
+                             )}
+                          </TableBody>
+                       </Table>
+                    </div>
+                  ) : (
+                    <div className="py-32 flex flex-col items-center justify-center border-4 border-dashed border-slate-100 rounded-[3rem] opacity-30 text-center">
+                       <LayoutGrid className="h-16 w-16 text-slate-300 mb-6" />
+                       <h4 className="text-xl font-display font-black text-[#001F3D] uppercase">Node Select Required</h4>
+                       <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-2">Identify Module, Page, and Field node to initialize configuration matrix.</p>
+                    </div>
+                  )}
+               </Card>
+            </TabsContent>
+
             <TabsContent value="ui" className="m-0 space-y-10 pb-32">
                <div className="max-w-6xl space-y-8">
                   <Card className="p-6 md:p-10 border-slate-200 shadow-xl rounded-[2.5rem] bg-white space-y-12">
@@ -1358,6 +1498,53 @@ export function ProfileSettings({
                 <Button variant="ghost" className="flex-1 h-14 rounded-2xl font-black uppercase text-[10px]" onClick={() => setIsSequenceModalOpen(false)}>Abort</Button>
                 <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-2xl font-black uppercase text-[10px] shadow-2xl" onClick={handleSaveSequence}>Save Protocol</Button>
               </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isOptionFormOpen} onOpenChange={setIsOptionFormOpen}>
+        <DialogContent className="max-w-xl bg-white border-none shadow-2xl rounded-[2.5rem] p-10">
+          <DialogHeader className="mb-8">
+            <div className="p-4 bg-primary/10 rounded-2xl w-fit mb-4">
+              <PlusCircle className="h-8 w-8 text-primary" />
+            </div>
+            <DialogTitle className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tight">Dropdown Option</DialogTitle>
+          </DialogHeader>
+
+          {editingOption && (
+            <div className="space-y-8">
+               <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500">Option Label *</Label>
+                  <Input className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase" value={editingOption.label} onChange={(e) => setEditingOption({...editingOption, label: e.target.value})} />
+               </div>
+               <div className="space-y-2">
+                  <Label className="text-[10px] font-bold uppercase text-slate-500">Value Code (RW, MLD, etc.) *</Label>
+                  <Input className="h-12 bg-slate-50 border-none rounded-xl font-black font-code uppercase" value={editingOption.value} onChange={(e) => setEditingOption({...editingOption, value: e.target.value})} />
+               </div>
+               <div className="grid grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500">Display Order</Label>
+                    <Input type="number" className="h-12 bg-slate-50 border-none rounded-xl font-bold" value={editingOption.displayOrder} onChange={(e) => setEditingOption({...editingOption, displayOrder: parseInt(e.target.value) || 0})} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold uppercase text-slate-500">Status</Label>
+                    <Select value={editingOption.status} onValueChange={(v: any) => setEditingOption({...editingOption, status: v})}>
+                       <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl font-bold uppercase">
+                          <SelectValue />
+                       </SelectTrigger>
+                       <SelectContent className="rounded-xl">
+                          <SelectItem value="Active" className="text-[10px] font-bold uppercase py-2">ACTIVE</SelectItem>
+                          <SelectItem value="Inactive" className="text-[10px] font-bold uppercase py-2">INACTIVE</SelectItem>
+                       </SelectContent>
+                    </Select>
+                  </div>
+               </div>
+
+               <div className="flex gap-4 pt-4">
+                  <Button variant="ghost" className="flex-1 h-14 rounded-2xl font-black uppercase text-[10px]" onClick={() => setIsOptionFormOpen(false)}>Abort</Button>
+                  <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-2xl font-black uppercase text-[10px] shadow-2xl" onClick={handleSaveOption}>Save Option</Button>
+               </div>
             </div>
           )}
         </DialogContent>

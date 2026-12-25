@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -47,9 +46,10 @@ import {
   Plus as PlusIcon,
   Building2,
   TrendingDown,
-  Target
+  Target,
+  ShoppingCart
 } from 'lucide-react';
-import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork } from '@/lib/types';
+import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -70,9 +70,24 @@ import { jsPDF } from 'jspdf';
 import { ReportCenter } from './reports/report-center';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/**
- * Utility for converting numbers to Indian Currency Words
- */
+const DEFAULT_PREFIXES: Record<string, string> = {
+  'quotation': 'QT',
+  'invoice': 'INV',
+  'proforma': 'PFI',
+  'delivery_challan': 'DC',
+  'purchase_order': 'PO',
+  'sale_order': 'SO',
+  'order': 'WO',
+  'purchase_invoice': 'PI',
+  'credit_note': 'CN',
+  'debit_note': 'DN',
+  'grn': 'GRN',
+  'job_work': 'JW',
+  'service_request': 'SR',
+  'inward_payment': 'REC',
+  'outward_payment': 'PAY'
+};
+
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
@@ -103,9 +118,6 @@ function numberToWords(num: number): string {
   return result.replace(/\s+/g, ' ');
 }
 
-/**
- * High-Fidelity A4 Renderer for Print/PDF
- */
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
   const isRevised = (parseInt(record.revisionNumber || '0') > 0);
   const getSectionContent = (id: string) => {
@@ -499,7 +511,6 @@ const FullPageEditor = ({
   };
 
   const activeQuotationTemplates = useMemo(() => {
-    // Standardize tab mapping for terms lookup
     let lookupTab = activeTab;
     return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === lookupTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
@@ -685,7 +696,7 @@ const FullPageEditor = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
-                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
+                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR..</th>
                   <th className="py-3 px-4 border-r dark:border-border">IDENTITY & DESCRIPTION</th>
                   <th className="py-3 px-4 w-24 border-r dark:border-border">HSN/SAC</th>
                   <th className="py-3 px-4 w-20 text-center border-r dark:border-border">QTY.</th>
@@ -1073,11 +1084,25 @@ export function BillingManagement({
           if (!adminDoc.exists()) throw new Error("Master sequence registry unreachable.");
           
           const settings = adminDoc.data().uiSettings as UISettings;
-          const series = settings.numberSeries?.[seriesKey];
-          if (!series) throw new Error(`${formData.type?.toUpperCase()} sequence node for ${fy} not found in Control Center.`);
+          const currentNumberSeries = settings.numberSeries || {};
+          let series = currentNumberSeries[seriesKey];
           
-          let nextSerial = (series.currentNumber || 0) + 1;
-          const finalDocNumber = formatDocNumber(series.prefix, nextSerial, series.length, fy);
+          if (!series) {
+            const defaultPrefix = DEFAULT_PREFIXES[formData.type || ''] || 'DOC';
+            series = {
+              prefix: defaultPrefix,
+              startingNumber: 1,
+              currentNumber: 0,
+              length: 3,
+              fyFormat: 'YY-YY',
+              separator: '-',
+              resetEveryFY: true,
+              manualOverride: false
+            } as any;
+          }
+          
+          let nextSerial = (series!.currentNumber || 0) + 1;
+          const finalDocNumber = formatDocNumber(series!.prefix, nextSerial, series!.length, fy);
           
           const finalRecord = { 
             ...formData, 
@@ -1091,7 +1116,9 @@ export function BillingManagement({
           } as BillingRecord;
           
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
-          transaction.update(adminRef, { [`uiSettings.numberSeries.${seriesKey}.currentNumber`]: nextSerial });
+          transaction.update(adminRef, { 
+            [`uiSettings.numberSeries.${seriesKey}`]: { ...series, currentNumber: nextSerial } 
+          });
         });
         toast({ title: "Ledger Synchronized", description: "Document committed with atomic sequence." });
       } else {

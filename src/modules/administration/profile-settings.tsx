@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -119,14 +118,42 @@ import {
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
-// --- INSTITUTIONAL CONSTANTS REGISTRY ---
-
 const IMAGE_SIZE_LIMIT = 200000;
 const MACHINE_ACCESS_LIST = ["VMC", "CNC Turning", "Surface Grinding", "VMM"];
 
 const DEPARTMENTS = [
   "Admin", "Marketing", "R&D", "Design", "Engineering", "Tool Room", "Quality", "Production", "Accounts"
 ];
+
+const PROTECTED_MODULES = [
+  { id: 'mod-cc', name: 'Command Center', pages: ['Dashboard', 'Analytics', 'Performance Hub', 'Quality Metrics'] },
+  { id: 'mod-fh', name: 'Financial Hub', pages: ['Intelligence', 'Customer Master', 'Vendor Master', 'Product Registry', 'Payments'] },
+  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Planner', 'Timeline', 'Quality', 'Inventory', 'Work Logs'] },
+  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Employee Portal', 'HR Administration'] },
+  { id: 'mod-sh', name: 'Strategic Hub', pages: ['AI Quoting', 'Strategy Matrix', 'Job Work Hub'] },
+  { id: 'mod-admin', name: 'Administration', pages: ['User Ledger', 'Access Matrix', 'Branding Matrix', 'Sequence Master'] },
+];
+
+const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
+  { id: 'view', label: 'VIEW' },
+  { id: 'create', label: 'CREATE' },
+  { id: 'edit', label: 'EDIT' },
+  { id: 'delete', label: 'DELETE' },
+  { id: 'approve', label: 'APPROVE' },
+  { id: 'print', label: 'PRINT' },
+  { id: 'exportPdf', label: 'EXPORT PDF' },
+  { id: 'assignTask', label: 'ASSIGN TASK' },
+  { id: 'reassignTask', label: 'REASSIGN TASK' },
+  { id: 'viewOwn', label: 'VIEW OWN RECORDS' },
+  { id: 'viewDept', label: 'VIEW DEPARTMENT RECORDS' },
+  { id: 'viewAll', label: 'VIEW ALL AUTHORIZED RECORDS' },
+  { id: 'manageConfig', label: 'MANAGE CONFIGURATION' },
+];
+
+const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
+  view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
+  assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
+};
 
 const DOCUMENT_NUMBERING_TYPES = [
   { id: 'quotation', label: 'Quotation', prefix: 'QT' },
@@ -167,36 +194,6 @@ const DOCUMENT_GROUPS = [
   { id: 'job_work', label: 'JOB WORK' },
   { id: 'other', label: 'OTHER DOCUMENTS' },
 ];
-
-const ADVANCED_ACTIONS: { id: keyof ActionPermissions; label: string }[] = [
-  { id: 'view', label: 'VIEW' },
-  { id: 'create', label: 'CREATE' },
-  { id: 'edit', label: 'EDIT' },
-  { id: 'delete', label: 'DELETE' },
-  { id: 'approve', label: 'APPROVE' },
-  { id: 'print', label: 'PRINT' },
-  { id: 'exportPdf', label: 'EXPORT PDF' },
-  { id: 'assignTask', label: 'ASSIGN TASK' },
-  { id: 'reassignTask', label: 'REASSIGN TASK' },
-  { id: 'viewOwn', label: 'VIEW OWN RECORDS' },
-  { id: 'viewDept', label: 'VIEW DEPARTMENT RECORDS' },
-  { id: 'viewAll', label: 'VIEW ALL AUTHORIZED RECORDS' },
-  { id: 'manageConfig', label: 'MANAGE CONFIGURATION' },
-];
-
-const PROTECTED_MODULES = [
-  { id: 'mod-cc', name: 'Command Center', pages: ['Dashboard', 'Analytics', 'Performance Hub', 'Quality Metrics'] },
-  { id: 'mod-fh', name: 'Financial Hub', pages: ['Intelligence', 'Customer Master', 'Vendor Master', 'Product Registry', 'Payments'] },
-  { id: 'mod-ph', name: 'Production Hub', pages: ['Work Orders', 'Planner', 'Timeline', 'Quality', 'Inventory', 'Work Logs'] },
-  { id: 'mod-rh', name: 'Resource Hub', pages: ['Asset Management', 'Employee Portal', 'HR Administration'] },
-  { id: 'mod-sh', name: 'Strategic Hub', pages: ['AI Quoting', 'Strategy Matrix', 'Job Work Hub'] },
-  { id: 'mod-admin', name: 'Administration', pages: ['User Ledger', 'Access Matrix', 'Branding Matrix', 'Sequence Master'] },
-];
-
-const DEFAULT_ACTION_PERMISSIONS: ActionPermissions = {
-  view: false, create: false, edit: false, delete: false, approve: false, print: false, exportPdf: false,
-  assignTask: false, reassignTask: false, viewOwn: false, viewDept: false, viewAll: false, manageConfig: false
-};
 
 const STAGE2_TABS: Record<string, {id: string, label: string}[]> = {
   'mod-cc': [
@@ -431,7 +428,6 @@ export function ProfileSettings({
 
       const newUISettings = { ...localUI, commercialTemplates: currentTemplates };
       
-      // PERSISTENCE NODE: Atomic write to admin-master-node
       const adminId = masterAdminRecord?.id || 'admin-master-node';
       const adminRef = doc(db, 'users', adminId);
       
@@ -512,6 +508,8 @@ export function ProfileSettings({
     setIsSequenceModalOpen(false);
     toast({ title: "Sequence Matrix Cached", description: "Click SAVE DATA to commit globally." });
   };
+
+  const matrixCategories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
 
   return (
     <div className="space-y-6 md:space-y-8 animate-in fade-in duration-1000 px-2 font-body overflow-x-hidden">
@@ -806,7 +804,7 @@ export function ProfileSettings({
                                     </TableCell>
                                     <TableCell className="text-center">
                                       <div className="flex justify-center">
-                                        <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
+                                        <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleUpdatePermission(node.id, val as any)}>
                                           <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
                                         </RadioGroup>
                                       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -207,8 +207,21 @@ const DROPDOWN_REGISTRY = [
         ]
       }
     ]
+  },
+  {
+    module: 'Financial Hub',
+    pages: [
+      {
+        page: 'Vendor Master',
+        fields: [
+          { id: 'classification', label: 'Classification' }
+        ]
+      }
+    ]
   }
 ];
+
+const DEFAULT_ACTION_PERMISSIONS_STATE: ActionPermissions = { ...DEFAULT_ACTION_PERMISSIONS };
 
 interface ProfileSettingsProps {
   currentUser: string | null;
@@ -831,7 +844,7 @@ export function ProfileSettings({
                                     </TableCell>
                                     <TableCell className="text-center">
                                       <div className="flex justify-center">
-                                        <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleUpdatePermission(node.id, val as any)}>
+                                        <RadioGroup value={matrixPermissions[node.id] || 'none'} onValueChange={(val) => handleMatrixPermissionUpdate(node.id, val as any)}>
                                           <RadioGroupItem value="read" className="h-5 w-5 border-slate-200 text-blue-500" />
                                         </RadioGroup>
                                       </div>
@@ -1108,7 +1121,7 @@ export function ProfileSettings({
                           </TableCell>
                           <TableCell className="text-right px-8">
                              <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
-                                <Button variant="ghost" size="icon" onClick={() => handleOpenTemplateForm(template as BillingTemplate)}><Edit3 className="h-4 w-4 text-slate-400 hover:text-primary" /></Button>
+                                <Button variant="ghost" size="icon" className="h-4 w-4 text-slate-400 hover:text-primary" onClick={() => handleOpenTemplateForm(template as BillingTemplate)}><Edit3 className="h-4 w-4" /></Button>
                              </div>
                           </TableCell>
                         </TableRow>
@@ -1214,7 +1227,7 @@ export function ProfileSettings({
                     <div className="py-32 flex flex-col items-center justify-center border-4 border-dashed border-slate-100 rounded-[3rem] opacity-30 text-center">
                        <LayoutGrid className="h-16 w-16 text-slate-300 mb-6" />
                        <h4 className="text-xl font-display font-black text-[#001F3D] uppercase">Node Select Required</h4>
-                       <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-2">Identify Module, Page, and Field node to initialize configuration matrix.</p>
+                       <p className="text-[10px] font-bold uppercase text-slate-400 mt-2">Identify Module, Page, and Field node to initialize configuration matrix.</p>
                     </div>
                   )}
                </Card>

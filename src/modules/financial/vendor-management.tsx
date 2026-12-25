@@ -45,7 +45,7 @@ import {
   Loader2,
   AlertTriangle
 } from 'lucide-react';
-import { Vendor, BillingRecord, Order, Machine, SystemUser } from '@/lib/types';
+import { Vendor, BillingRecord, Order, Machine, SystemUser, DropdownOption } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { 
   Dialog, 
@@ -72,8 +72,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PieChart as ReChartsPieChart, Pie, Cell, ResponsiveContainer, Tooltip as ChartTooltip } from 'recharts';
-import { useFirestore, updateDocumentNonBlocking } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useFirestore, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection } from 'firebase/firestore';
 import { Switch } from '@/components/ui/switch';
 
 interface VendorManagementProps {
@@ -104,6 +104,41 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
   const [vendorToDelete, setVendorToDelete] = useState<Vendor | null>(null);
+
+  // DROPDOWN MASTER INTEGRATION
+  const optionsQuery = useMemoFirebase(() => collection(db, 'dropdown_options'), [db]);
+  const { data: dbOptions } = useCollection<DropdownOption>(optionsQuery);
+
+  const classificationOptions = useMemo(() => {
+    // 1. Initialize with standard industrial baseline
+    const list = [
+      { label: 'SUB-CONTRACTOR', value: 'Sub-Contractor' },
+      { label: 'RAW MATERIAL SUPPLIER', value: 'Raw Material' },
+      { label: 'CONSUMABLES', value: 'Consumables' },
+      { label: 'MAINTENANCE / SERVICE', value: 'Maintenance' },
+    ];
+
+    // 2. Append authorized master nodes
+    if (dbOptions) {
+      const custom = dbOptions
+        .filter(opt => opt.module === 'Financial Hub' && opt.page === 'Vendor Master' && opt.field === 'classification' && opt.status === 'Active')
+        .map(opt => ({
+          label: opt.label,
+          value: opt.value
+        }));
+
+      // 3. Prevent duplicate identity nodes
+      const seenValues = new Set(list.map(l => l.value.toLowerCase()));
+      custom.forEach(c => {
+        if (!seenValues.has(c.value.toLowerCase())) {
+          list.push(c);
+          seenValues.add(c.value.toLowerCase());
+        }
+      });
+    }
+
+    return list;
+  }, [dbOptions]);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -312,7 +347,7 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
         
         <div className="flex items-center gap-4">
           <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input 
               placeholder="Search partner directory..." 
               className="h-11 pl-10 rounded-xl bg-white border-slate-200 text-[11px] font-bold uppercase"
@@ -504,13 +539,16 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
                        <SheetDescription className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/40">Identity Node: {selectedVendorData.id}</SheetDescription>
                     </div>
                  </div>
-                 <Badge className={cn(
-                   "text-xl font-display font-black py-2 px-6 rounded-2xl",
-                   selectedVendorData.status === 'Active' ? 'bg-emerald-50 text-white' : 
-                   selectedVendorData.status === 'On Hold' ? 'bg-amber-50 text-white' : 'bg-slate-50 text-white'
-                 )}>
-                   {selectedVendorData.status || 'Active'}
-                 </Badge>
+                 <div className="text-right">
+                    <p className="text-[10px] font-bold text-white/20 uppercase tracking-widest mb-1">Status Node</p>
+                    <Badge className={cn(
+                      "text-xl font-display font-black py-2 px-6 rounded-2xl",
+                      selectedVendorData.status === 'Active' ? 'bg-emerald-50 text-white' : 
+                      selectedVendorData.status === 'On Hold' ? 'bg-amber-50 text-white' : 'bg-slate-50 text-white'
+                    )}>
+                      {selectedVendorData.status || 'Active'}
+                    </Badge>
+                 </div>
               </SheetHeader>
 
               <ScrollArea className="flex-1">
@@ -587,10 +625,9 @@ export function VendorManagement({ vendors, billing, orders, machines, users, on
                         <Select value={formData.type} onValueChange={(v)=>setFormData(prev => ({...prev, type: v}))}>
                            <SelectTrigger className="h-12 bg-slate-50 border-none rounded-none font-bold uppercase text-xs"><SelectValue /></SelectTrigger>
                            <SelectContent className="rounded-none">
-                              <SelectItem value="Sub-Contractor" className="text-[10px] font-bold uppercase">Sub-Contractor</SelectItem>
-                              <SelectItem value="Raw Material" className="text-[10px] font-bold uppercase">Raw Material Supplier</SelectItem>
-                              <SelectItem value="Consumables" className="text-[10px] font-bold uppercase">Consumables</SelectItem>
-                              <SelectItem value="Maintenance" className="text-[10px] font-bold uppercase">Maintenance / Service</SelectItem>
+                              {classificationOptions.map(opt => (
+                                <SelectItem key={opt.value} value={opt.value} className="text-[10px] font-bold uppercase py-2">{opt.label}</SelectItem>
+                              ))}
                            </SelectContent>
                         </Select>
                       </div>

@@ -68,32 +68,28 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Switch } from '@/components/ui/switch';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useFirestore, useFirebase } from '@/firebase';
-import { doc, runTransaction } from 'firebase/firestore';
+import { doc, runTransaction, setDoc } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { format, parseISO, isValid } from 'date-fns';
+import { parseISO, isValid, format, isAfter } from 'date-fns';
 
-const DEFAULT_PREFIXES: Record<string, string> = {
-  'quotation': 'QT',
-  'invoice': 'INV',
-  'proforma': 'PFI',
-  'delivery_challan': 'DC',
-  'purchase_order': 'PO',
-  'sale_order': 'SO',
-  'order': 'WO',
-  'purchase_invoice': 'PI',
-  'credit_note': 'CN',
-  'debit_note': 'DN',
-  'grn': 'GRN',
-  'job_work': 'JW',
-  'service_request': 'SR',
-  'inward_payment': 'REC',
-  'outward_payment': 'PAY'
-};
+const DOCUMENT_TYPES = [
+  { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
+  { id: 'proforma', label: 'PROFORMA', icon: FileCheck, prefix: 'PFI' },
+  { id: 'invoice', label: 'SALE INV', icon: FileText, prefix: 'INV' },
+  { id: 'purchase_invoice', label: 'PUR INV', icon: ShoppingCart, prefix: 'PI' },
+  { id: 'delivery_challan', label: 'CHALLAN', icon: Truck, prefix: 'DC' },
+  { id: 'purchase_order', label: 'PUR ORDER', icon: FileBadge, prefix: 'PO' },
+  { id: 'sale_order', label: 'SALE ORDER', icon: FileBarChart, prefix: 'SO' },
+  { id: 'credit_note', label: 'CR NOTE', icon: ArrowDownLeft, prefix: 'CN' },
+  { id: 'debit_note', label: 'DB NOTE', icon: ArrowUpRight, prefix: 'DN' },
+  { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
+  { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
+];
 
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
@@ -101,28 +97,13 @@ function numberToWords(num: number): string {
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
   function convert(n: number): string {
     if (n < 20) return single[n];
-    if (n < 100) {
-      const remainder = n % 10;
-      return double[Math.floor(n / 10)] + (remainder !== 0 ? " " + single[remainder] : "");
-    }
-    if (n < 1000) {
-      const remainder = n % 100;
-      return single[Math.floor(n / 100)] + " HUNDRED" + (remainder !== 0 ? " AND " + convert(remainder) : "");
-    }
-    if (n < 10000) {
-      const remainder = n % 1000;
-      return convert(Math.floor(n / 1000)) + " THOUSAND" + (remainder !== 0 ? " " + convert(remainder) : "");
-    }
-    if (n < 10000000) {
-      const remainder = n % 100000;
-      return convert(Math.floor(n / 100000)) + " LAKH" + (remainder !== 0 ? " " + convert(remainder) : "");
-    }
-    const crore = Math.floor(n / 10000000);
-    const croreRemainder = n % 10000000;
-    return convert(crore) + " CRORE" + (croreRemainder !== 0 ? " " + convert(croreRemainder) : "");
+    if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
+    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
+    if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
+    if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
+    return convert(Math.floor(num)) + " RUPEES ONLY";
   }
-  const result = (convert(Math.floor(num)) + " RUPEES ONLY").trim();
-  return result.replace(/\s+/g, ' ');
+  return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
 }
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
@@ -219,7 +200,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                 <span>PREVIOUSLY SETTLED</span>
                 <span className="text-slate-700">₹ {record.previouslyProcessedAmount?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
               </div>
-              <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4 shadow-inner">
+              <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
                 <span>{record.type === 'inward_payment' ? 'RECEIVED AMOUNT' : 'PAYMENT AMOUNT'}</span>
                 <span>₹ {record.amount?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
               </div>
@@ -241,7 +222,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
           {isRevised && record.discountTotal && record.discountTotal > 0 && (
-            <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-50">
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
               <span>DISCOUNT</span>
               <span>- ₹ {record.discountTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
             </div>
@@ -506,11 +487,7 @@ const FullPageEditor = ({
   const {toast} = useToast();
   const [isConfirmCloseOpen, setIsConfirmCloseOpen] = useState(false);
 
-  const handleCloseAttempt = () => {
-    erpRecoveryProtocol();
-    onBack();
-  };
-
+  // Logic Flags
   const isRevised = useMemo(() => (parseInt(formData.revisionNumber || '0') > 0), [formData.revisionNumber]);
   const isAccountPayable = activeTab === 'outward_payment';
   const isAccountReceivable = activeTab === 'inward_payment';
@@ -518,6 +495,11 @@ const FullPageEditor = ({
   const isProforma = activeTab === 'proforma';
   const isSalesInvoice = activeTab === 'invoice';
   const isDeliveryChallan = activeTab === 'delivery_challan';
+
+  const handleCloseAttempt = () => {
+    erpRecoveryProtocol();
+    onBack();
+  };
 
   const availableSourceDocs = useMemo(() => {
     if (isDeliveryChallan) {
@@ -1245,8 +1227,11 @@ const FullPageEditor = ({
             </div>
             <div className="mt-auto pt-20 flex justify-end">
                <div className="w-64 text-center space-y-6">
-                  <div className="h-16 w-full border-b-2 border-slate-900 border-dashed" />
-                  <p className="text-[10px] font-black uppercase text-[#001F3D]">Authorized Signature & Stamp</p>
+                  {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
+                  <div className="border-t-2 border-slate-900 pt-1">
+                     <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                     <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{uiSettings?.signatoryName}</p>
+                  </div>
                </div>
             </div>
           </div>
@@ -1299,6 +1284,11 @@ export function BillingManagement({
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
+
+  const showDiscount = useMemo(() => {
+    const type = formData.type || initialTab;
+    return ['quotation', 'invoice', 'proforma', 'purchase_invoice', 'purchase_order', 'sale_order'].includes(type);
+  }, [formData.type, initialTab]);
 
   const totals = useMemo(() => {
     const items = formData.items || [];
@@ -1844,8 +1834,11 @@ export function BillingManagement({
             </div>
             <div className="mt-auto pt-20 flex justify-end">
                <div className="w-64 text-center space-y-6">
-                  <div className="h-16 w-full border-b-2 border-slate-900 border-dashed" />
-                  <p className="text-[10px] font-black uppercase text-[#001F3D]">Authorized Signature & Stamp</p>
+                  {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
+                  <div className="border-t-2 border-slate-900 pt-1">
+                     <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                     <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{uiSettings?.signatoryName}</p>
+                  </div>
                </div>
             </div>
           </div>

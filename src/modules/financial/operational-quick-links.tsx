@@ -123,6 +123,7 @@ export function OperationalQuickLinks({
             jobWorks={jobWorks}
             onNavigateToJobWork={onNavigateToJobWork}
             onNavigateToWorkOrder={onNavigateToWorkOrder}
+            enableReports={false}
           />
         </div>
       </div>

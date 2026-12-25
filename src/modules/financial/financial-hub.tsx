@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useCallback } from 'react';
@@ -167,6 +168,7 @@ export function FinancialHub({
                initialTab={selectedDocType} 
                jobWorks={jobWorks}
                onNavigateToJobWork={onNavigateToJobWork}
+               enableReports={false}
              />
            </div>
         </div>

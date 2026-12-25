@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -47,7 +48,8 @@ import {
   Building2,
   TrendingDown,
   Target,
-  ShoppingCart
+  ShoppingCart,
+  History
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
@@ -56,9 +58,6 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useToast } from '@/hooks/use-toast';
-import { DatePicker } from '@/components/ui/date-picker';
-import { Textarea } from '@/components/ui/textarea';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { useFirestore, useFirebase, useStorage } from '@/firebase';
@@ -69,6 +68,9 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { ReportCenter } from './reports/report-center';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/hooks/use-toast';
+import { format, parseISO, isValid } from 'date-fns';
 
 const DEFAULT_PREFIXES: Record<string, string> = {
   'quotation': 'QT',
@@ -953,10 +955,65 @@ const FullPageEditor = ({
   );
 };
 
+const RevisionHistoryDialog = ({ 
+  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
+}: { 
+  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
+}) => {
+  const revisions = useMemo(() => {
+    if (!historyBaseNumber) return [];
+    return records
+      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
+      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
+  }, [historyBaseNumber, records]);
+
+  return (
+    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
+        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
+          <RevisionIcon className="h-8 w-8 text-primary" />
+          <div>
+            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
+            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
+          </div>
+          <button type="button" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 flex items-center justify-center transition-all">
+            <X className="h-4 w-4" />
+          </button>
+        </DialogHeader>
+        <ScrollArea className="max-h-[60vh]">
+           <div className="p-6 space-y-3">
+              {revisions.map((rev) => (
+                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
+                   <div className="space-y-1">
+                      <div className="flex items-center gap-2 mb-1">
+                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
+                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
+                      </div>
+                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
+                   </div>
+                   <div className="text-right">
+                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
+                   </div>
+                </div>
+              ))}
+              {revisions.length === 0 && (
+                <div className="py-12 text-center opacity-20">
+                   <Archive className="h-10 w-10 mx-auto mb-2" />
+                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
+                </div>
+              )}
+           </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 export function BillingManagement({ 
   currentUser, customers, vendors, records, orders, users, inventory, products, permissions, 
   onSaveRecord, onDeleteRecord, uiSettings, initialTab = 'invoice',
-  jobWorks = [], onNavigateToJobWork, onNavigateToWorkOrder
+  jobWorks = [], onNavigateToJobWork, onNavigateToWorkOrder, enableReports = false
 }: {
   currentUser: string | null;
   customers: Customer[];
@@ -974,12 +1031,13 @@ export function BillingManagement({
   jobWorks?: JobWork[];
   onNavigateToJobWork?: (id: string) => void;
   onNavigateToWorkOrder?: (data: any) => void;
+  enableReports?: boolean;
 }) {
   const db = useFirestore();
   const { auth, user, isOnline } = useFirebase();
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState('ledger');
+  const [activeView, setActiveView] = useState<'ledger' | 'reports'>('ledger');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [isViewMode, setIsViewMode] = useState(false);
@@ -1260,13 +1318,15 @@ export function BillingManagement({
         />
       ) : (
         <div className="p-8 space-y-8 no-print">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <Tabs value={activeView} onValueChange={(v: any) => setActiveView(v)} className="w-full">
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
-                <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm">Transaction Ledger</TabsTrigger>
-                <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
-              </TabsList>
-              {activeTab === 'ledger' && (
+              {enableReports && (
+                <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
+                  <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-white data-[state=active]:text-[#001F3D] shadow-sm">Transaction Ledger</TabsTrigger>
+                  <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
+                </TabsList>
+              )}
+              {activeView === 'ledger' && (
                 <Button onClick={() => handleOpenForm(initialTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black">
                   <PlusIcon className="h-4 w-4" /> NEW {initialTab.toUpperCase()}
                 </Button>
@@ -1361,16 +1421,18 @@ export function BillingManagement({
               </Card>
             </TabsContent>
 
-            <TabsContent value="reports" className="m-0">
-               <ReportCenter 
-                 billing={records} 
-                 orders={orders} 
-                 products={products} 
-                 users={users} 
-                 vendors={vendors} 
-                 customers={customers} 
-               />
-            </TabsContent>
+            {enableReports && (
+              <TabsContent value="reports" className="m-0">
+                 <ReportCenter 
+                   billing={records} 
+                   orders={orders} 
+                   products={products} 
+                   users={users} 
+                   vendors={vendors} 
+                   customers={customers} 
+                 />
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       )}
@@ -1459,59 +1521,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-};
-
-const RevisionHistoryDialog = ({ 
-  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
-}: { 
-  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
-}) => {
-  const revisions = useMemo(() => {
-    if (!historyBaseNumber) return [];
-    return records
-      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
-      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
-  }, [historyBaseNumber, records]);
-
-  return (
-    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
-        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
-          <RevisionIcon className="h-8 w-8 text-primary" />
-          <div>
-            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
-            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
-          </div>
-          <button type="button" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 flex items-center justify-center transition-all">
-            <X className="h-4 w-4" />
-          </button>
-        </DialogHeader>
-        <ScrollArea className="max-h-[60vh]">
-           <div className="p-6 space-y-3">
-              {revisions.map((rev) => (
-                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
-                   <div className="space-y-1">
-                      <div className="flex items-center gap-2 mb-1">
-                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
-                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
-                      </div>
-                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
-                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
-                   </div>
-                   <div className="text-right">
-                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
-                   </div>
-                </div>
-              ))}
-              {revisions.length === 0 && (
-                <div className="py-12 text-center opacity-20">
-                   <Archive className="h-10 w-10 mx-auto mb-2" />
-                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
-                </div>
-              )}
-           </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
-  );
-};
+}

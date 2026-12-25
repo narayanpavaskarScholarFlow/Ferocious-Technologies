@@ -44,8 +44,8 @@ const QUICK_LINKS = [
   { id: 'credit-note', label: 'Credit Note', icon: ArrowDownLeft, type: 'credit_note' },
   { id: 'debit-note', label: 'Debit Note', icon: ArrowUpRight, type: 'debit_note' },
   { id: 'service-request', label: 'Service Request', icon: Zap, type: 'service_request' },
-  { id: 'inward-payment', label: 'Inward Payment', icon: Landmark, type: 'inward_payment' },
-  { id: 'outward-payment', label: 'Outward Payment', icon: Wallet, type: 'outward_payment' },
+  { id: 'inward-payment', label: 'ACCOUNT RECEIVABLE', icon: Landmark, type: 'inward_payment' },
+  { id: 'outward-payment', label: 'ACCOUNT PAYABLE', icon: Wallet, type: 'outward_payment' },
 ];
 
 interface OperationalQuickLinksProps {

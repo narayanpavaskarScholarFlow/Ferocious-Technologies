@@ -19,6 +19,7 @@ import {
   Clock,
   Landmark,
   FileBadge,
+  FileBarChart,
   DollarSign,
   Printer,
   ArrowDownLeft,
@@ -641,7 +642,7 @@ const FullPageEditor = ({
           <button type="button" onClick={handleCloseAttempt} className="text-white hover:bg-white/10 rounded-full h-10 w-10 flex items-center justify-center transition-all"><ArrowLeft className="h-5 w-5" /></button>
           <div className="flex flex-col">
             <span className="text-[10px] font-black uppercase tracking-widest text-primary">
-              {readOnly ? 'VIEW ONLY' : isRevised ? `REVISION R${formData.revisionNumber}` : 'ORIGINAL PROTOCOL R00'}
+              {readOnly ? 'VIEW ONLY' : isRevised ? `REVISION R${formData.revisionNumber ?? '00'}` : 'ORIGINAL PROTOCOL R00'}
             </span>
             <h2 className="text-lg font-display font-bold uppercase leading-none">{activeTab.replace('_', ' ')} {readOnly ? 'Visibility' : 'Editor'}</h2>
           </div>
@@ -772,7 +773,7 @@ const FullPageEditor = ({
                        {!isPurchaseInvoice && !isProforma && !isSalesInvoice && !isDeliveryChallan && (
                          <div className="flex flex-col text-right">
                             <span className="text-[8px] font-black text-slate-400 uppercase">{isAccountPayable ? 'Paid Till Date' : 'Received Till Date'}</span>
-                            <span className="text-xs font-black text-rose-500">₹ {previouslyProcessedAmount.toLocaleString()}</span>
+                            <span className="text-xs font-black text-rose-500">₹ {(previouslyProcessedAmount ?? 0).toLocaleString()}</span>
                          </div>
                        )}
                     </div>
@@ -920,7 +921,7 @@ const FullPageEditor = ({
                             </div>
                           </td>
                         )}
-                        <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6 border-r dark:border-border">₹ {item.total?.toLocaleString('en-IN', { minimumFractionDigits: 2 }) ?? '0.00'}</td>
+                        <td className="p-4 text-right text-[11px] font-black text-[#001F3D] py-6 border-r dark:border-border">₹ {(item.total ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       </>
                     )}
                     {isDeliveryChallan && <td className="p-4"><Textarea readOnly={readOnly} placeholder="Technical remarks..." className="min-h-[80px] bg-slate-50 border-none rounded-lg text-[10px] font-medium" value={item.remarks ?? ''} onChange={e => handleUpdateItem(idx, {remarks: e.target.value})} /></td>}

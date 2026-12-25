@@ -1,3 +1,4 @@
+
 "use client";
 
 import { LoanProjectHub } from '@/components/loan-project-hub';
@@ -13,11 +14,21 @@ function StrategyHubInternal() {
   const db = useFirestore();
   
   const usersQuery = useMemoFirebase(() => collection(db, 'users'), [db]);
-  const { data: usersData } = useCollection<SystemUser>(usersQuery);
+  const { data: usersData, isLoading: isUsersLoading } = useCollection<SystemUser>(usersQuery);
 
   const currentUserData = useMemo(() => {
     if (!user || !usersData) return null;
-    return usersData.find(u => u.email === user.email || u.id === user.uid);
+    
+    // 1. Auth UID Match
+    const authMatch = usersData.find(u => u.id === user.uid);
+    if (authMatch) return authMatch;
+
+    // 2. Legacy Session Token Fallback
+    const erpId = localStorage.getItem('jayasimha_user');
+    if (erpId) {
+      return usersData.find(u => u.id === erpId);
+    }
+    return null;
   }, [user, usersData]);
 
   const masterAdmin = useMemo(() => {
@@ -28,19 +39,18 @@ function StrategyHubInternal() {
     return masterAdmin?.uiSettings?.brandLogo || placeholderImages.placeholderImages.find(i => i.id === 'brand-logo')?.imageUrl || '';
   }, [masterAdmin]);
 
-  if (isUserLoading) {
+  // AUTH GATEKEEPER: Neutral Initialization State
+  if (isUserLoading || (user && isUsersLoading)) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-slate-50">
-        <RefreshCw className="h-10 w-10 text-primary animate-spin mb-4" />
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Loading Strategy Hub...</p>
+        <RefreshCw className="h-8 w-8 text-primary animate-spin mb-4" />
+        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Synchronizing Identity Matrix...</p>
       </div>
     );
   }
 
-  // Identity verification node
-  const isAuthorized = masterAdmin || currentUserData?.permissions?.['loan-project'] === 'full';
-
-  if (!user) {
+  // AUTH GATEKEEPER: Identity Authentication Required
+  if (!user || !currentUserData) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#001F3D] text-white">
         <ShieldAlert className="h-16 w-16 text-primary mb-6" />

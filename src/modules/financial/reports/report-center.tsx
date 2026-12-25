@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo } from 'react';
@@ -38,6 +37,7 @@ import { REPORT_REGISTRY, ReportDefinition } from './report-registry';
 import { calculateAgingBucket } from './aging-utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 interface ReportCenterProps {
@@ -102,7 +102,7 @@ export function ReportCenter({ billing, orders, products, vendors, customers }: 
            {intelligenceKPIs.map(kpi => (
              <Card key={kpi.id} className="p-6 bg-white border-slate-200 shadow-sm flex flex-col justify-between group hover:border-primary transition-all">
                 <div className="flex justify-between items-start mb-4">
-                   <p className="text-[7px] font-black text-slate-400 uppercase tracking-widest">{kpi.label}</p>
+                   <p className="text-[7px] font-black uppercase text-slate-400 tracking-widest">{kpi.label}</p>
                    <div className="p-1.5 rounded-lg bg-slate-50 text-slate-400 group-hover:text-primary transition-colors"><kpi.icon className="h-3 w-3" /></div>
                 </div>
                 <div className="space-y-1">
@@ -128,7 +128,7 @@ export function ReportCenter({ billing, orders, products, vendors, customers }: 
          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {priorityReports.map(report => (
               <Card key={report.id} className="p-8 bg-[#001F3D] text-white border-none shadow-2xl rounded-[2rem] flex flex-col justify-between group cursor-pointer hover:scale-[1.02] transition-all relative overflow-hidden" onClick={() => setActiveReportId(report.id)}>
-                 <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 0)', backgroundSize: '30px 30px' }} />
+                 <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#fff 1.5px, transparent 0)', backgroundSize: '40px 40px' }} />
                  <div className="flex justify-between items-start relative z-10">
                     <div className="space-y-2">
                        <Badge className="bg-primary text-slate-900 border-none font-black text-[7px] px-2 rounded-none">PRIORITY_{report.priority}</Badge>

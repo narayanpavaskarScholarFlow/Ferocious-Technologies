@@ -1493,4 +1493,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-};
+}

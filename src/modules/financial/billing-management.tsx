@@ -195,7 +195,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
       case 'billingDetails': return (
         <div className="space-y-1.5 text-right w-full">
           <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-400">
-            <span>SUBTOTAL (EXCL. TAX)</span>
+            <span>SUBTOTAL (GROSS)</span>
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
           {isRevised && record.discountTotal && record.discountTotal > 0 && (
@@ -229,7 +229,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
         </div>
       );
       case 'bankDetails': 
-        if (record.type === 'purchase_order' || record.type === 'outward_payment') return null;
+        if (record.type === 'purchase_order' || record.type === 'outward_payment' || record.type === 'inward_payment') return null;
         return (
         <div className="space-y-1">
            <h4 className="text-[10px] font-black uppercase tracking-widest text-[#001F3D] border-l-4 border-emerald-500 pl-2 mb-1">BANK SETTLEMENT MATRIX</h4>
@@ -333,6 +333,61 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   );
 };
 
+const RevisionHistoryDialog = ({ 
+  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
+}: { 
+  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
+}) => {
+  const revisions = useMemo(() => {
+    if (!historyBaseNumber) return [];
+    return records
+      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
+      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
+  }, [historyBaseNumber, records]);
+
+  return (
+    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
+        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
+          <RevisionIcon className="h-8 w-8 text-primary" />
+          <div>
+            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
+            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
+          </div>
+          <button type="button" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 flex items-center justify-center transition-all">
+            <X className="h-4 w-4" />
+          </button>
+        </DialogHeader>
+        <ScrollArea className="max-h-[60vh]">
+           <div className="p-6 space-y-3">
+              {revisions.map((rev) => (
+                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
+                   <div className="space-y-1">
+                      <div className="flex items-center gap-2 mb-1">
+                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
+                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
+                      </div>
+                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
+                   </div>
+                   <div className="text-right">
+                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
+                   </div>
+                </div>
+              ))}
+              {revisions.length === 0 && (
+                <div className="py-12 text-center opacity-20">
+                   <Archive className="h-10 w-10 mx-auto mb-2" />
+                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
+                </div>
+              )}
+           </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const FullPageEditor = ({
   formData,
   setFormData,
@@ -363,7 +418,9 @@ const FullPageEditor = ({
   isExisting,
   billingRecords,
   purchaseOrders,
-  quotations
+  quotations,
+  salesInvoices,
+  proformaInvoices
 }: {
   formData: Partial<BillingRecord>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<BillingRecord>>>;
@@ -395,6 +452,8 @@ const FullPageEditor = ({
   billingRecords: BillingRecord[];
   purchaseOrders: BillingRecord[];
   quotations: BillingRecord[];
+  salesInvoices: BillingRecord[];
+  proformaInvoices: BillingRecord[];
 }) => {
   const {toast} = useToast();
   const storage = useStorage();
@@ -419,43 +478,60 @@ const FullPageEditor = ({
   };
 
   const isAccountPayable = activeTab === 'outward_payment';
+  const isAccountReceivable = activeTab === 'inward_payment';
 
-  // SOURCE DOCUMENT LOOKUP LOGIC
   const availableSourceDocs = useMemo(() => {
-    if (!isAccountPayable || !formData.customerId) return [];
-    const base = formData.sourceDocType === 'PURCHASE ORDER' ? purchaseOrders : quotations;
-    return base.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
-  }, [isAccountPayable, formData.customerId, formData.sourceDocType, purchaseOrders, quotations]);
+    if (isAccountPayable) {
+      if (!formData.customerId) return [];
+      const base = formData.sourceDocType === 'PURCHASE ORDER' ? purchaseOrders : quotations;
+      return base.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
+    }
+    if (isAccountReceivable) {
+      if (!formData.customerId) return [];
+      const base = formData.sourceDocType === 'SALES INVOICE' ? salesInvoices : proformaInvoices;
+      return base.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
+    }
+    return [];
+  }, [isAccountPayable, isAccountReceivable, formData.customerId, formData.sourceDocType, purchaseOrders, quotations, salesInvoices, proformaInvoices]);
 
-  const previouslyPaidAmount = useMemo(() => {
-    if (!isAccountPayable || !formData.sourceDocId) return 0;
+  const previouslyProcessedAmount = useMemo(() => {
+    if ((!isAccountPayable && !isAccountReceivable) || !formData.sourceDocId) return 0;
+    const paymentType = isAccountPayable ? 'outward_payment' : 'inward_payment';
     return billingRecords
-      .filter(r => r.type === 'outward_payment' && r.sourceDocId === formData.sourceDocId && r.id !== formData.id)
+      .filter(r => r.type === paymentType && r.sourceDocId === formData.sourceDocId && r.id !== formData.id)
       .reduce((acc, r) => acc + (r.amount || 0), 0);
-  }, [isAccountPayable, formData.sourceDocId, billingRecords, formData.id]);
+  }, [isAccountPayable, isAccountReceivable, formData.sourceDocId, billingRecords, formData.id]);
 
   const remainingBalance = useMemo(() => {
-    if (!isAccountPayable || !formData.sourceDocTotal) return 0;
-    return formData.sourceDocTotal - previouslyPaidAmount - (formData.amount || 0);
-  }, [isAccountPayable, formData.sourceDocTotal, previouslyPaidAmount, formData.amount]);
+    if ((!isAccountPayable && !isAccountReceivable) || !formData.sourceDocTotal) return 0;
+    return formData.sourceDocTotal - previouslyProcessedAmount - (formData.amount || 0);
+  }, [isAccountPayable, isAccountReceivable, formData.sourceDocTotal, previouslyProcessedAmount, formData.amount]);
 
   const handleSourceDocSelection = (docId: string) => {
-    const doc = availableSourceDocs.find(d => d.id === docId);
-    if (doc) {
-      setFormData(prev => ({
-        ...prev,
-        sourceDocId: doc.id,
-        referenceNumber: doc.number,
-        sourceDocDate: doc.date,
-        sourceDocTotal: doc.amount,
-        items: doc.items,
-        subTotal: doc.subTotal,
-        taxableValue: doc.taxableValue,
-        taxTotal: doc.taxTotal,
-        additionalChargesList: doc.additionalChargesList,
-        amount: prev.paymentType === 'FULL' ? (doc.amount - previouslyPaidAmount) : prev.amount
-      }));
-      toast({ title: "Source Node Synchronized", description: `Product matrix and billing summary imported from ${doc.number}.` });
+    const docItem = availableSourceDocs.find(d => d.id === docId);
+    if (docItem) {
+      const updates: any = {
+        sourceDocId: docItem.id,
+        referenceNumber: docItem.number,
+        sourceDocDate: docItem.date,
+        sourceDocTotal: docItem.amount,
+        items: docItem.items,
+        subTotal: docItem.subTotal,
+        taxableValue: docItem.taxableValue,
+        taxTotal: docItem.taxTotal,
+        additionalChargesList: docItem.additionalChargesList,
+      };
+      
+      if (isAccountReceivable && formData.sourceDocType === 'PROFORMA INVOICE') {
+        updates.paymentType = 'ADVANCE PAYMENT';
+      }
+
+      if (formData.paymentType === 'FULL PAYMENT') {
+        updates.amount = (docItem.amount || 0) - previouslyProcessedAmount;
+      }
+
+      setFormData(prev => ({ ...prev, ...updates }));
+      toast({ title: "Source Node Synchronized", description: `Matrix imported from ${docItem.number}.` });
     }
   };
 
@@ -474,14 +550,10 @@ const FullPageEditor = ({
     }
   };
 
-  const handleRemoveAttachment = async () => {
-    setFormData(prev => ({ ...prev, vendorQuotationUrl: undefined, vendorQuotationName: undefined }));
-  };
-
   const isRevised = (parseInt(formData.revisionNumber || '0') > 0);
 
   const handleUpdateItem = (idx: number, updates: Partial<BillingLineItem>) => {
-    if (readOnly || formData.sourceDocId) return; // Read-only if source linked
+    if (readOnly || formData.sourceDocId) return; 
     const newItems = [...(formData.items || [])];
     const updatedItem = {...newItems[idx], ...updates};
     let baseTotal = (updatedItem.qty || 0) * (updatedItem.price || 0);
@@ -524,17 +596,6 @@ const FullPageEditor = ({
     if (readOnly || formData.sourceDocId) return;
     const newCharges = (formData.additionalChargesList || []).filter((_, i) => i !== idx);
     setFormData(prev => ({ ...prev, additionalChargesList: newCharges }));
-  };
-
-  const handleImageUpload = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    if (readOnly || formData.sourceDocId) return;
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 200000) { toast({ variant: 'destructive', title: 'Overflow', description: 'Maximum 200KB.' }); return; }
-      const reader = new FileReader();
-      reader.onloadend = () => handleUpdateItem(idx, {imageUrl: reader.result as string});
-      reader.readAsDataURL(file);
-    }
   };
 
   const activeQuotationTemplates = useMemo(() => {
@@ -588,7 +649,7 @@ const FullPageEditor = ({
                   gstNumber: v?.gstNumber || '', 
                   address: v?.address || '', 
                   shippingSameAsBilling: false,
-                  sourceDocId: '', // Reset if vendor changes
+                  sourceDocId: '', 
                   referenceNumber: ''
                 })); 
               }}>
@@ -609,8 +670,8 @@ const FullPageEditor = ({
             )}
           </Card>
 
-          {isAccountPayable ? (
-            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl animate-in fade-in zoom-in-95">
+          {isAccountPayable || isAccountReceivable ? (
+            <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Source Document Node</h3>
                <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
@@ -621,8 +682,17 @@ const FullPageEditor = ({
                              <SelectValue placeholder="Select type..." />
                           </SelectTrigger>
                           <SelectContent className="rounded-xl">
-                             <SelectItem value="PURCHASE ORDER" className="text-[10px] font-bold uppercase">PURCHASE ORDER</SelectItem>
-                             <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
+                             {isAccountPayable ? (
+                               <>
+                                 <SelectItem value="PURCHASE ORDER" className="text-[10px] font-bold uppercase">PURCHASE ORDER</SelectItem>
+                                 <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
+                               </>
+                             ) : (
+                               <>
+                                 <SelectItem value="SALES INVOICE" className="text-[10px] font-bold uppercase">SALES INVOICE</SelectItem>
+                                 <SelectItem value="PROFORMA INVOICE" className="text-[10px] font-bold uppercase">PROFORMA INVOICE</SelectItem>
+                               </>
+                             )}
                           </SelectContent>
                        </Select>
                     </div>
@@ -643,14 +713,14 @@ const FullPageEditor = ({
                     </div>
                   </div>
                   {formData.sourceDocId && (
-                    <div className="p-3 bg-primary/5 rounded-xl border border-primary/10 flex justify-between items-center animate-in slide-in-from-top-2">
+                    <div className="p-3 bg-primary/5 rounded-xl border border-primary/10 flex justify-between items-center">
                        <div className="flex flex-col">
                           <span className="text-[8px] font-black text-slate-400 uppercase">Source Total</span>
                           <span className="text-xs font-black text-[#001F3D]">₹ {formData.sourceDocTotal?.toLocaleString()}</span>
                        </div>
                        <div className="flex flex-col text-right">
-                          <span className="text-[8px] font-black text-slate-400 uppercase">Paid Till Date</span>
-                          <span className="text-xs font-black text-rose-500">₹ {previouslyPaidAmount.toLocaleString()}</span>
+                          <span className="text-[8px] font-black text-slate-400 uppercase">{isAccountPayable ? 'Paid Till Date' : 'Received Till Date'}</span>
+                          <span className="text-xs font-black text-rose-500">₹ {previouslyProcessedAmount.toLocaleString()}</span>
                        </div>
                     </div>
                   )}
@@ -671,7 +741,7 @@ const FullPageEditor = ({
                   <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.address} onChange={e => { const val = e.target.value; const updates: any = {address: val}; if (formData.shippingSameAsBilling) updates.shipTo = val; setFormData(prev => ({...prev, ...updates})); }} />
                 </div>
                 {!formData.shippingSameAsBilling && (
-                  <div className="space-y-1 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="space-y-1">
                     <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Shipping Address</Label>
                     <Textarea readOnly={readOnly} className="bg-slate-50 border-none rounded-xl text-xs min-h-[80px] font-medium uppercase shadow-inner" value={formData.shipTo} onChange={e => setFormData(prev => ({...prev, shipTo: e.target.value}))} />
                   </div>
@@ -684,7 +754,7 @@ const FullPageEditor = ({
             <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Document Metadata</h3>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
-                <Label className="text-[9px] font-bold uppercase text-slate-400">{isAccountPayable ? 'Payment DOC #' : 'Doc #'}</Label>
+                <Label className="text-[9px] font-bold uppercase text-slate-400">{isAccountPayable || isAccountReceivable ? 'Receipt DOC #' : 'Doc #'}</Label>
                 <Input readOnly className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs" value={formData.number} />
               </div>
               <div className="space-y-1">
@@ -706,7 +776,7 @@ const FullPageEditor = ({
                   className="h-10" 
                 />
               </div>
-              {isAccountPayable ? (
+              {isAccountPayable || isAccountReceivable ? (
                 <div className="space-y-1 col-span-2">
                   <Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label>
                   <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber} />
@@ -731,7 +801,7 @@ const FullPageEditor = ({
         </div>
 
         {activeTab === 'purchase_order' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in slide-in-from-top-2">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
               <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Vendor Quotation Attachment</h3>
               <div className="space-y-4">
@@ -745,7 +815,7 @@ const FullPageEditor = ({
                       </div>
                     </div>
                     {!readOnly && (
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={handleRemoveAttachment}><Trash2 className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 hover:text-red-500" onClick={() => setFormData(prev => ({ ...prev, vendorQuotationUrl: undefined, vendorQuotationName: undefined }))}><Trash2 className="h-4 w-4" /></Button>
                     )}
                   </div>
                 ) : (
@@ -760,7 +830,6 @@ const FullPageEditor = ({
                     </label>
                   </div>
                 )}
-                <p className="text-[8px] text-slate-400 font-medium italic">* Supported: PDF, JPG, PNG (Internal Reference Only)</p>
               </div>
             </Card>
           </div>
@@ -775,7 +844,7 @@ const FullPageEditor = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-border text-[8px] font-black uppercase text-slate-400">
-                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR..</th>
+                  <th className="py-3 px-4 w-12 text-center border-r dark:border-border">SR.</th>
                   <th className="py-3 px-4 border-r dark:border-border">IDENTITY & DESCRIPTION</th>
                   <th className="py-3 px-4 w-24 border-r dark:border-border">HSN/SAC</th>
                   <th className="py-3 px-4 w-20 text-center border-r dark:border-border">QTY.</th>
@@ -834,21 +903,21 @@ const FullPageEditor = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 no-print">
           <div className="col-span-12 lg:col-span-7 space-y-6">
-            {isAccountPayable ? (
-              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2.5rem] space-y-8 animate-in slide-in-from-bottom-4">
+            {isAccountPayable || isAccountReceivable ? (
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2.5rem] space-y-8">
                  <div className="flex items-center gap-3 border-b pb-4">
                     <div className="p-2 bg-primary/10 rounded-lg text-primary"><Wallet className="h-5 w-5" /></div>
-                    <h3 className="text-sm font-bold uppercase tracking-widest text-[#001F3D]">Vendor Payment Matrix</h3>
+                    <h3 className="text-sm font-bold uppercase tracking-widest text-[#001F3D]">{isAccountPayable ? 'Vendor Payment Matrix' : 'Customer Payment Matrix'}</h3>
                  </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div className="space-y-3">
                        <Label className="text-[10px] font-bold uppercase text-slate-400">Payment Classification</Label>
-                       <Select disabled={readOnly} value={formData.paymentType} onValueChange={(v: any) => setFormData(prev => ({ ...prev, paymentType: v, amount: v === 'FULL' && prev.sourceDocTotal ? (prev.sourceDocTotal - previouslyPaidAmount) : prev.amount }))}>
+                       <Select disabled={readOnly} value={formData.paymentType} onValueChange={(v: any) => setFormData(prev => ({ ...prev, paymentType: v, amount: v === 'FULL PAYMENT' && prev.sourceDocTotal ? (prev.sourceDocTotal - previouslyProcessedAmount) : prev.amount }))}>
                           <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue /></SelectTrigger>
                           <SelectContent className="rounded-xl">
-                             <SelectItem value="FULL" className="text-[10px] font-bold uppercase py-2">FULL SETTLEMENT</SelectItem>
-                             <SelectItem value="PARTIAL" className="text-[10px] font-bold uppercase py-2">PARTIAL PAYMENT</SelectItem>
-                             <SelectItem value="ADVANCE" className="text-[10px] font-bold uppercase py-2">ADVANCE DISBURSEMENT</SelectItem>
+                             <SelectItem value="FULL PAYMENT" className="text-[10px] font-bold uppercase py-2">FULL SETTLEMENT</SelectItem>
+                             <SelectItem value="PARTIAL PAYMENT" className="text-[10px] font-bold uppercase py-2">PARTIAL PAYMENT</SelectItem>
+                             <SelectItem value="ADVANCE PAYMENT" className="text-[10px] font-bold uppercase py-2">ADVANCE RECEIPT</SelectItem>
                           </SelectContent>
                        </Select>
                     </div>
@@ -864,20 +933,20 @@ const FullPageEditor = ({
                  </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div className="space-y-3">
-                       <Label className="text-[10px] font-bold uppercase text-slate-400">Transaction Reference (UTR/Ref)</Label>
+                       <Label className="text-[10px] font-bold uppercase text-slate-400">Transaction Reference (UTR/Cheque)</Label>
                        <Input disabled={readOnly} placeholder="e.g. UTR-XXXX" className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.transactionRef || ''} onChange={(e) => setFormData(prev => ({ ...prev, transactionRef: e.target.value }))} />
                     </div>
                     <div className="space-y-3">
-                       <Label className="text-[10px] font-bold uppercase text-slate-400">Payment Yield (Amount)</Label>
+                       <Label className="text-[10px] font-bold uppercase text-slate-400">{isAccountPayable ? 'Payment Amount' : 'Received Amount'}</Label>
                        <div className="relative">
-                          <Input disabled={readOnly || formData.paymentType === 'FULL'} type="number" placeholder="0.00" className="h-12 bg-slate-50 border-none rounded-xl text-lg font-display font-bold text-emerald-600 pl-10 shadow-inner" value={formData.amount || ''} onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))} />
+                          <Input disabled={readOnly || formData.paymentType === 'FULL PAYMENT'} type="number" placeholder="0.00" className="h-12 bg-slate-50 border-none rounded-xl text-lg font-display font-bold text-emerald-600 pl-10 shadow-inner" value={formData.amount || ''} onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))} />
                           <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
                        </div>
                     </div>
                  </div>
                  <div className="space-y-3">
                     <Label className="text-[10px] font-bold uppercase text-slate-400">Node Remarks</Label>
-                    <Textarea disabled={readOnly} placeholder="Operational context for this disbursement..." className="min-h-[80px] bg-slate-50 border-none rounded-xl text-xs font-medium" value={formData.paymentRemarks || ''} onChange={(e) => setFormData(prev => ({ ...prev, paymentRemarks: e.target.value }))} />
+                    <Textarea disabled={readOnly} placeholder="Operational context..." className="min-h-[80px] bg-slate-50 border-none rounded-xl text-xs font-medium" value={formData.paymentRemarks || ''} onChange={(e) => setFormData(prev => ({ ...prev, paymentRemarks: e.target.value }))} />
                  </div>
               </Card>
             ) : (
@@ -896,11 +965,11 @@ const FullPageEditor = ({
               </Card>
             )}
 
-            {!isAccountPayable && activeTab !== 'purchase_order' && (
+            {!isAccountPayable && !isAccountReceivable && activeTab !== 'purchase_order' && (
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-8">
                  <div className="flex items-center gap-3 border-b pb-4">
                     <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600"><Landmark className="h-5 w-5" /></div>
-                    <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Settlement Matrix (Bank Details)</h3>
+                    <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Settlement Matrix</h3>
                  </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
                     <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankName || ''} onChange={(e)=>setFormData({...formData, erpBankName: e.target.value})} /></div>
@@ -955,7 +1024,7 @@ const FullPageEditor = ({
                   <span>₹ {totalBaseVal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
                 {showDiscount && (
-                  <div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest animate-in slide-in-from-top-1 duration-300">
+                  <div className="flex justify-between items-center text-[11px] font-bold text-rose-400 uppercase tracking-widest">
                     <span>TOTAL DISCOUNT (-)</span>
                     <span>- ₹ {totalDiscountVal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                   </div>
@@ -972,7 +1041,7 @@ const FullPageEditor = ({
                   <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                   <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {grandTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                 </div>
-                {isAccountPayable && (
+                {(isAccountPayable || isAccountReceivable) && (
                    <div className="pt-4 border-t space-y-4">
                       <div className="flex justify-between items-center text-rose-600 font-bold text-[11px] uppercase tracking-widest">
                          <span>Remaining Balance</span>
@@ -983,10 +1052,6 @@ const FullPageEditor = ({
                       </div>
                    </div>
                 )}
-                <div className="pt-4 space-y-1">
-                  <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">TRANSCRIPTION PROTOCOL</p>
-                  <p className="text-[10px] font-black uppercase text-[#001F3D] dark:text-primary leading-relaxed">{numberToWords(grandTotal)}</p>
-                </div>
               </div>
             </Card>
 
@@ -1005,7 +1070,7 @@ const FullPageEditor = ({
                   </div>
                   <div className="space-y-1">
                      <p className="text-[11px] font-black uppercase text-[#001F3D]">{formData.signatoryName || uiSettings.signatoryName || 'UNSET'}</p>
-                     <p className="text-[9px] font-bold text-slate-400 uppercase">{formData.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory'}</p>
+                     <p className="text-[8px] font-bold text-slate-400 uppercase">{formData.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory'}</p>
                   </div>
                </div>
             </Card>
@@ -1079,61 +1144,6 @@ const FullPageEditor = ({
         )}
       </div>
     </div>
-  );
-};
-
-const RevisionHistoryDialog = ({ 
-  historyBaseNumber, isHistoryOpen, setIsHistoryOpen, records
-}: { 
-  historyBaseNumber: string | null, isHistoryOpen: boolean, setIsHistoryOpen: (b: boolean) => void, records: BillingRecord[]
-}) => {
-  const revisions = useMemo(() => {
-    if (!historyBaseNumber) return [];
-    return records
-      .filter(r => r.number === historyBaseNumber || r.parentNumber === historyBaseNumber)
-      .sort((a, b) => parseInt(b.revisionNumber || '0') - parseInt(a.revisionNumber || '0'));
-  }, [historyBaseNumber, records]);
-
-  return (
-    <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <DialogContent className="max-w-md w-full bg-white border-none shadow-2xl rounded-none p-0 overflow-hidden">
-        <DialogHeader className="p-6 bg-slate-900 text-white flex flex-row items-center gap-4 shrink-0">
-          <RevisionIcon className="h-8 w-8 text-primary" />
-          <div>
-            <DialogTitle className="text-xl font-display font-black uppercase tracking-tight">Revision History</DialogTitle>
-            <DialogDescription className="text-white/40 font-bold uppercase text-[8px] tracking-widest mt-1">{historyBaseNumber}</DialogDescription>
-          </div>
-          <button type="button" onClick={() => setIsHistoryOpen(false)} className="ml-auto text-white/20 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 flex items-center justify-center transition-all">
-            <X className="h-4 w-4" />
-          </button>
-        </DialogHeader>
-        <ScrollArea className="max-h-[60vh]">
-           <div className="p-6 space-y-3">
-              {revisions.map((rev) => (
-                <div key={rev.id} className="p-4 border border-slate-100 rounded-none bg-slate-50/30 flex justify-between items-center hover:bg-slate-50 transition-all">
-                   <div className="space-y-1">
-                      <div className="flex items-center gap-2 mb-1">
-                         <Badge className="bg-[#001F3D] text-white border-none rounded-none px-1.5 py-0.5 text-[7px] font-black uppercase">R{rev.revisionNumber || '00'}</Badge>
-                         <span className="text-[10px] font-bold text-slate-400 uppercase">{rev.status}</span>
-                      </div>
-                      <p className="text-xs font-black text-slate-700 uppercase tracking-tight">₹ {rev.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
-                      <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest">{rev.date}</p>
-                   </div>
-                   <div className="text-right">
-                      <p className="text-[8px] font-bold text-slate-300 uppercase tracking-tighter font-code">#{rev.number}</p>
-                   </div>
-                </div>
-              ))}
-              {revisions.length === 0 && (
-                <div className="py-12 text-center opacity-20">
-                   <Archive className="h-10 w-10 mx-auto mb-2" />
-                   <p className="text-[9px] font-bold uppercase">No history node detected</p>
-                </div>
-              )}
-           </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
   );
 };
 
@@ -1225,7 +1235,7 @@ export function BillingManagement({
       const initialDate = new Date().toISOString().split('T')[0];
       let initialDueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-      if (type === 'purchase_order' || type === 'outward_payment') {
+      if (type === 'purchase_order' || type === 'outward_payment' || type === 'inward_payment') {
         const d = new Date();
         d.setDate(d.getDate() + 30);
         initialDueDate = d.toISOString().split('T')[0];
@@ -1243,7 +1253,7 @@ export function BillingManagement({
         erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
         erpBankBranch: uiSettings.erpBankBranch || '', signatoryName: uiSettings.signatoryName || '', 
         signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || '',
-        paymentType: 'FULL', paymentMethod: 'BANK TRANSFER', sourceDocType: 'PURCHASE ORDER'
+        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : 'PURCHASE ORDER'
       });
     }
     setIsRecordFormOpen(true);
@@ -1408,6 +1418,8 @@ export function BillingManagement({
 
   const purchaseOrders = useMemo(() => records.filter(r => r.type === 'purchase_order'), [records]);
   const quotations = useMemo(() => records.filter(r => r.type === 'quotation'), [records]);
+  const salesInvoices = useMemo(() => records.filter(r => r.type === 'invoice'), [records]);
+  const proformaInvoices = useMemo(() => records.filter(r => r.type === 'proforma'), [records]);
 
   const metrics = useMemo(() => {
     const tabFiltered = (records || []).filter(r => r.type === initialTab);
@@ -1451,6 +1463,8 @@ export function BillingManagement({
           billingRecords={records}
           purchaseOrders={purchaseOrders}
           quotations={quotations}
+          salesInvoices={salesInvoices}
+          proformaInvoices={proformaInvoices}
         />
       ) : (
         <div className="p-8 space-y-8 no-print">
@@ -1458,6 +1472,7 @@ export function BillingManagement({
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
               {enableReports && (
                 <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
+                  <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Ledger Hub</TabsTrigger>
                   <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
                 </TabsList>
               )}

@@ -106,7 +106,7 @@ import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { useFirestore, useMemoFirebase, useCollection } from '@/firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, collection } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Dialog, 
@@ -196,37 +196,6 @@ const DOCUMENT_GROUPS = [
   { id: 'other', label: 'OTHER DOCUMENTS' },
 ];
 
-const STAGE2_TABS: Record<string, {id: string, label: string}[]> = {
-  'mod-cc': [
-    { id: 'overview', label: 'Overview' },
-    { id: 'analytics', label: 'Analytics' },
-    { id: 'activity', label: 'Activity' },
-    { id: 'sqcdp', label: 'SQCDP' },
-  ],
-  'mod-fh': [
-    { id: 'institutional-intelligence', label: 'Institutional Intelligence' },
-    { id: 'operational-quick-links', label: 'Quick Links' },
-    { id: 'customer-master', label: 'Customer Master' },
-    { id: 'vendor-master', label: 'Vendor Master' },
-    { id: 'product-master', label: 'Product Registry' },
-    { id: 'payments', label: 'Payments' },
-  ],
-  'mod-ph': [
-    { id: 'orders', label: 'Work Orders' },
-    { id: 'operations', label: 'Work Order Planner' },
-    { id: 'production-planner', label: 'Production Planner' },
-    { id: 'gantt', label: 'Timeline' },
-    { id: 'quality', label: 'Quality' },
-    { id: 'inventory', label: 'Inventory' },
-    { id: 'work-log', label: 'Work Logs' },
-  ],
-  'mod-rh': [
-    { id: 'machine-utilization', label: 'Assets' },
-    { id: 'my-portal', label: 'Self Service' },
-    { id: 'hr', label: 'HR Admin' },
-  ],
-};
-
 const DROPDOWN_REGISTRY = [
   {
     module: 'Production Hub',
@@ -240,6 +209,18 @@ const DROPDOWN_REGISTRY = [
     ]
   }
 ];
+
+interface ProfileSettingsProps {
+  currentUser: string | null;
+  users: SystemUser[];
+  onSaveUser: (user: SystemUser) => void;
+  onDeleteUser: (userId: string) => void;
+  uiSettings: UISettings;
+  onUpdateUISettings: (settings: UISettings) => void;
+  currentUserData: SystemUser | null;
+  onNavigateToDetail?: (userId: string) => void;
+  title?: string;
+}
 
 export function ProfileSettings({ 
   currentUser,
@@ -1183,7 +1164,7 @@ export function ProfileSettings({
                      </div>
                      <Button 
                        disabled={!selDropdownField} 
-                       onClick={() => { setEditingOption({ label: '', value: '', status: 'Active', displayOrder: filteredOptions.length + 1 }); setIsOptionFormOpen(true); }}
+                       onClick={() => { setEditingOption({ label: '', value: '', status: 'Active', displayOrder: filteredOptions.length + 1 }); setIsOptionFormOpen(false); }}
                        className="h-12 px-8 bg-[#001F3D] text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-xl flex gap-3"
                      >
                         <Plus className="h-4 w-4" /> ADD OPTION

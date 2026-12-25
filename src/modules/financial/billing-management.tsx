@@ -479,6 +479,7 @@ const FullPageEditor = ({
 
   const isAccountPayable = activeTab === 'outward_payment';
   const isAccountReceivable = activeTab === 'inward_payment';
+  const isPurchaseInvoice = activeTab === 'purchase_invoice';
 
   const availableSourceDocs = useMemo(() => {
     if (isAccountPayable) {
@@ -491,8 +492,12 @@ const FullPageEditor = ({
       const base = formData.sourceDocType === 'SALES INVOICE' ? salesInvoices : proformaInvoices;
       return base.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
     }
+    if (isPurchaseInvoice) {
+      if (!formData.customerId) return [];
+      return quotations.filter(r => r.customerId === formData.customerId || r.customerName === formData.customerName);
+    }
     return [];
-  }, [isAccountPayable, isAccountReceivable, formData.customerId, formData.sourceDocType, purchaseOrders, quotations, salesInvoices, proformaInvoices]);
+  }, [isAccountPayable, isAccountReceivable, isPurchaseInvoice, formData.customerId, formData.sourceDocType, purchaseOrders, quotations, salesInvoices, proformaInvoices]);
 
   const previouslyProcessedAmount = useMemo(() => {
     if ((!isAccountPayable && !isAccountReceivable) || !formData.sourceDocId) return 0;
@@ -635,9 +640,9 @@ const FullPageEditor = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
             <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">
-              {isAccountPayable || activeTab === 'purchase_order' ? 'Vendor Identity' : 'Customer Identity'}
+              {isAccountPayable || activeTab === 'purchase_order' || activeTab === 'purchase_invoice' ? 'Vendor Identity' : 'Customer Identity'}
             </h3>
-            {isAccountPayable || activeTab === 'purchase_order' ? (
+            {isAccountPayable || activeTab === 'purchase_order' || activeTab === 'purchase_invoice' ? (
               <Select disabled={readOnly} value={formData.customerId} onValueChange={id => { 
                 const v = vendors.find(x => x.id === id); 
                 setFormData(prev => ({ 
@@ -657,7 +662,7 @@ const FullPageEditor = ({
                   <SelectValue placeholder="Identify Partner..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-slate-100 shadow-2xl">
-                  {vendors.map(v => (
+                  {vendors.filter(v => v.name).map(v => (
                     <SelectItem key={v.id} value={v.id} className="text-[10px] font-bold uppercase py-3">{v.name}</SelectItem>
                   ))}
                 </SelectContent>
@@ -665,40 +670,44 @@ const FullPageEditor = ({
             ) : (
               <Select disabled={readOnly} value={formData.customerId} onValueChange={id => { const c = customers.find(x => x.id === id); setFormData(prev => ({ ...prev, customerId: id, customerName: c?.name || '', contactPerson: c?.contactPerson || '', phoneNo: c?.contactNumber || '', gstNumber: c?.gstNumber || '', address: c?.address || '', shipTo: c?.shippingAddress || c?.address || '', shippingSameAsBilling: true })); }}>
                 <SelectTrigger className="h-12 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-xs font-bold uppercase shadow-inner"><SelectValue placeholder="Identify Account..." /></SelectTrigger>
-                <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{customers.map(c => (<SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase py-3">{c.name}</SelectItem>))}</SelectContent>
+                <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{customers.filter(c => c.name).map(c => (<SelectItem key={c.id} value={c.id} className="text-[10px] font-bold uppercase py-3">{c.name}</SelectItem>))}</SelectContent>
               </Select>
             )}
           </Card>
 
-          {isAccountPayable || isAccountReceivable ? (
+          {isAccountPayable || isAccountReceivable || isPurchaseInvoice ? (
             <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
                <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Source Document Node</h3>
                <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
                        <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Source Type</Label>
-                       <Select disabled={readOnly || !formData.customerId} value={formData.sourceDocType} onValueChange={(val: any) => setFormData(prev => ({ ...prev, sourceDocType: val, sourceDocId: '', referenceNumber: '' }))}>
-                          <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase">
-                             <SelectValue placeholder="Select type..." />
-                          </SelectTrigger>
-                          <SelectContent className="rounded-xl">
-                             {isAccountPayable ? (
-                               <>
-                                 <SelectItem value="PURCHASE ORDER" className="text-[10px] font-bold uppercase">PURCHASE ORDER</SelectItem>
-                                 <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
-                               </>
-                             ) : (
-                               <>
-                                 <SelectItem value="SALES INVOICE" className="text-[10px] font-bold uppercase">SALES INVOICE</SelectItem>
-                                 <SelectItem value="PROFORMA INVOICE" className="text-[10px] font-bold uppercase">PROFORMA INVOICE</SelectItem>
-                               </>
-                             )}
-                          </SelectContent>
-                       </Select>
+                       {isPurchaseInvoice ? (
+                         <Input readOnly className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase" value="QUOTATION" />
+                       ) : (
+                         <Select disabled={readOnly || !formData.customerId} value={formData.sourceDocType} onValueChange={(val: any) => setFormData(prev => ({ ...prev, sourceDocType: val, sourceDocId: '', referenceNumber: '' }))}>
+                            <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase">
+                               <SelectValue placeholder="Select type..." />
+                            </SelectTrigger>
+                            <SelectContent className="rounded-xl">
+                               {isAccountPayable ? (
+                                 <>
+                                   <SelectItem value="PURCHASE ORDER" className="text-[10px] font-bold uppercase">PURCHASE ORDER</SelectItem>
+                                   <SelectItem value="QUOTATION" className="text-[10px] font-bold uppercase">QUOTATION</SelectItem>
+                                 </>
+                               ) : (
+                                 <>
+                                   <SelectItem value="SALES INVOICE" className="text-[10px] font-bold uppercase">SALES INVOICE</SelectItem>
+                                   <SelectItem value="PROFORMA INVOICE" className="text-[10px] font-bold uppercase">PROFORMA INVOICE</SelectItem>
+                                 </>
+                               )}
+                            </SelectContent>
+                         </Select>
+                       )}
                     </div>
                     <div className="space-y-1">
                        <Label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Reference DOC #</Label>
-                       <Select disabled={readOnly || !formData.sourceDocType} value={formData.sourceDocId} onValueChange={handleSourceDocSelection}>
+                       <Select disabled={readOnly || (!formData.sourceDocType && !isPurchaseInvoice)} value={formData.sourceDocId} onValueChange={handleSourceDocSelection}>
                           <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase font-code">
                              <SelectValue placeholder="Select doc..." />
                           </SelectTrigger>
@@ -718,10 +727,12 @@ const FullPageEditor = ({
                           <span className="text-[8px] font-black text-slate-400 uppercase">Source Total</span>
                           <span className="text-xs font-black text-[#001F3D]">₹ {formData.sourceDocTotal?.toLocaleString()}</span>
                        </div>
-                       <div className="flex flex-col text-right">
-                          <span className="text-[8px] font-black text-slate-400 uppercase">{isAccountPayable ? 'Paid Till Date' : 'Received Till Date'}</span>
-                          <span className="text-xs font-black text-rose-500">₹ {previouslyProcessedAmount.toLocaleString()}</span>
-                       </div>
+                       {!isPurchaseInvoice && (
+                         <div className="flex flex-col text-right">
+                            <span className="text-[8px] font-black text-slate-400 uppercase">{isAccountPayable ? 'Paid Till Date' : 'Received Till Date'}</span>
+                            <span className="text-xs font-black text-rose-500">₹ {previouslyProcessedAmount.toLocaleString()}</span>
+                         </div>
+                       )}
                     </div>
                   )}
                </div>
@@ -764,7 +775,7 @@ const FullPageEditor = ({
                   value={formData.date} 
                   onChange={val => {
                     const updates: any = { date: val };
-                    if (activeTab === 'purchase_order') {
+                    if (activeTab === 'purchase_order' || activeTab === 'purchase_invoice') {
                       const d = new Date(val);
                       if (!isNaN(d.getTime())) {
                         d.setDate(d.getDate() + 30);
@@ -776,7 +787,7 @@ const FullPageEditor = ({
                   className="h-10" 
                 />
               </div>
-              {isAccountPayable || isAccountReceivable ? (
+              {isAccountPayable || isAccountReceivable || isPurchaseInvoice ? (
                 <div className="space-y-1 col-span-2">
                   <Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label>
                   <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber ?? ''} />
@@ -800,7 +811,7 @@ const FullPageEditor = ({
           </Card>
         </div>
 
-        {activeTab === 'purchase_order' && (
+        {(activeTab === 'purchase_order' || isPurchaseInvoice) && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
               <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Vendor Quotation Attachment</h3>
@@ -862,7 +873,7 @@ const FullPageEditor = ({
                     <td className="p-4 border-r dark:border-border space-y-4">
                       <Select disabled={readOnly || !!formData.sourceDocId} value={item.productId} onValueChange={pId => { const p = products.find(x => x.id === pId); handleUpdateItem(idx, { productId: pId, description: p?.name || '', note: p?.description || '', hsn: p?.hsn || '', price: p?.saleRate || 0, imageUrl: p?.imageUrls?.[0] || p?.imageUrl || '', gstRate: p?.gstRate || 18, unit: p?.uom || 'Nos' }); }}>
                         <SelectTrigger className="border-none bg-slate-50 h-10 text-[11px] font-black uppercase rounded-lg shadow-inner"><SelectValue placeholder="Identify Product..." /></SelectTrigger>
-                        <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{products.map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}</SelectContent>
+                        <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{products.filter(p => p.name).map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}</SelectContent>
                       </Select>
                       <div className="space-y-2">
                          <Input readOnly={readOnly || !!formData.sourceDocId} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description ?? ''} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
@@ -949,6 +960,28 @@ const FullPageEditor = ({
                     <Textarea disabled={readOnly} placeholder="Operational context..." className="min-h-[80px] bg-slate-50 border-none rounded-xl text-xs font-medium" value={formData.paymentRemarks ?? ''} onChange={(e) => setFormData(prev => ({ ...prev, paymentRemarks: e.target.value }))} />
                  </div>
               </Card>
+            ) : isPurchaseInvoice ? (
+              <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2.5rem] space-y-8">
+                 <div className="flex items-center gap-3 border-b pb-4">
+                    <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600"><Landmark className="h-5 w-5" /></div>
+                    <h3 className="text-sm font-bold uppercase tracking-widest text-[#001F3D]">Vendor Bank Details</h3>
+                 </div>
+                 {formData.customerId ? (
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankName || 'Vendor Bank Details Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankAccountHolder || 'Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label><p className="text-xs font-bold text-slate-700 uppercase font-code">{vendors.find(v=>v.id===formData.customerId)?.bankAccountNumber || 'Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label><p className="text-xs font-bold text-slate-700 uppercase font-code">{vendors.find(v=>v.id===formData.customerId)?.bankIFSC || 'Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Branch Name</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankBranch || 'Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Type</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.accountType || 'Not Available'}</p></div>
+                   </div>
+                 ) : (
+                   <div className="py-10 text-center opacity-30 flex flex-col items-center">
+                      <ShieldAlert className="h-8 w-8 mb-4 text-slate-300" />
+                      <p className="text-[10px] font-bold uppercase">Select vendor to initialize bank matrix</p>
+                   </div>
+                 )}
+              </Card>
             ) : (
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-8">
                 <div className="flex justify-between items-center border-b pb-4">
@@ -965,7 +998,7 @@ const FullPageEditor = ({
               </Card>
             )}
 
-            {!isAccountPayable && !isAccountReceivable && activeTab !== 'purchase_order' && (
+            {!isAccountPayable && !isAccountReceivable && !isPurchaseInvoice && activeTab !== 'purchase_order' && (
               <Card className="p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl space-y-8">
                  <div className="flex items-center gap-3 border-b pb-4">
                     <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600"><Landmark className="h-5 w-5" /></div>
@@ -1235,7 +1268,7 @@ export function BillingManagement({
       const initialDate = new Date().toISOString().split('T')[0];
       let initialDueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-      if (type === 'purchase_order' || type === 'outward_payment' || type === 'inward_payment') {
+      if (type === 'purchase_order' || type === 'outward_payment' || type === 'inward_payment' || type === 'purchase_invoice') {
         const d = new Date();
         d.setDate(d.getDate() + 30);
         initialDueDate = d.toISOString().split('T')[0];
@@ -1253,7 +1286,7 @@ export function BillingManagement({
         erpBankIFSC: uiSettings.erpBankIFSC || '', erpBankAccountHolder: uiSettings.erpBankAccountHolder || '', 
         erpBankBranch: uiSettings.erpBankBranch || '', signatoryName: uiSettings.signatoryName || '', 
         signatoryDesignation: uiSettings.signatoryDesignation || '', signatorySignature: uiSettings.signatorySignature || '',
-        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : 'PURCHASE ORDER'
+        paymentType: 'FULL PAYMENT', paymentMethod: 'BANK TRANSFER', sourceDocType: type === 'inward_payment' ? 'SALES INVOICE' : type === 'purchase_invoice' ? 'QUOTATION' : 'PURCHASE ORDER'
       });
     }
     setIsRecordFormOpen(true);

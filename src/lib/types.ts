@@ -178,6 +178,12 @@ export interface Vendor {
   landmark?: string;
   city?: string;
   shippingAddress?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankIFSC?: string;
+  bankAccountHolder?: string;
+  bankBranch?: string;
+  accountType?: string;
 }
 
 export interface InventoryItem {
@@ -254,7 +260,7 @@ export interface BillingRecord {
   vendorQuotationName?: string;
   paymentType?: 'FULL' | 'PARTIAL' | 'ADVANCE';
   transactionRef?: string;
-  sourceDocType?: 'PURCHASE ORDER' | 'QUOTATION';
+  sourceDocType?: 'PURCHASE ORDER' | 'QUOTATION' | 'SALES INVOICE' | 'PROFORMA INVOICE';
   sourceDocId?: string;
   sourceDocDate?: string;
   sourceDocTotal?: number;
@@ -409,7 +415,9 @@ export interface UISettings {
   erpSecondaryContact?: string;
   erpEmail?: string;
   erpWebsite?: string;
-  erpAdditionalInfo?: string;
+  erpEmailPassword?: string;
+  erpSmtpHost?: string;
+  erpSmtpPort?: number;
   erpBankName?: string;
   erpBankAccountNumber?: string;
   erpBankIFSC?: string;

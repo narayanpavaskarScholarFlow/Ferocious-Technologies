@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -115,12 +116,9 @@ const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
 >(({ className, children, value, ...props }, ref) => {
-  // CRITICAL FIX: Radix UI Select.Item must have a non-empty string value.
-  // We guard against empty/null/undefined to prevent runtime crashes.
-  if (value === undefined || value === null || value === "") {
-    return null;
-  }
-
+  // CRITICAL FIX: Ensure Radix Select.Item always receives a string value to prevent hydration/lifecycle issues.
+  const itemValue = value ?? "";
+  
   return (
     <SelectPrimitive.Item
       ref={ref}
@@ -128,7 +126,7 @@ const SelectItem = React.forwardRef<
         "relative flex w-full cursor-default select-none items-center rounded-none py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className
       )}
-      value={value}
+      value={itemValue}
       {...props}
     >
       <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">

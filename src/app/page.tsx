@@ -2,56 +2,49 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { SidebarNav } from '@/components/sidebar-nav';
 import { ViewType, WorkLogEntry as WorkLogEntryType, SystemUser, Customer, Order, Machine, Vendor, InventoryItem, BillingRecord, PermissionLevel, UISettings, TrainingAssignment, QualityReport, UserLeave, SalarySlip, ViewMetadata, ProductMaster, AuditLog, JobWork, ACCESS_NODES, STAGE2_TABS } from '@/lib/types';
 import { PERMISSION_ORDER } from '@/lib/utils';
 
-// COMMAND CENTER MODULES
-import { ShopFloorOverview } from '@/modules/command-center/shop-floor-overview';
-import { ShopFloorSQCDP } from '@/modules/command-center/shop-floor-sqcdp';
-import { ActivityFeed } from '@/modules/command-center/activity-feed';
-import { AnalyticsDashboard } from '@/modules/command-center/analytics-dashboard';
+// DYNAMIC LOADING FOR HEAVY MODULE NODES
+const ShopFloorOverview = dynamic(() => import('@/modules/command-center/shop-floor-overview').then(m => m.ShopFloorOverview), { ssr: false });
+const AnalyticsDashboard = dynamic(() => import('@/modules/command-center/analytics-dashboard').then(m => m.AnalyticsDashboard), { ssr: false });
+const ShopFloorSQCDP = dynamic(() => import('@/modules/command-center/shop-floor-sqcdp').then(m => m.ShopFloorSQCDP), { ssr: false });
+const ActivityFeed = dynamic(() => import('@/modules/command-center/activity-feed').then(m => m.ActivityFeed), { ssr: false });
 
-// FINANCIAL HUB MODULES
-import { FinancialHub } from '@/modules/financial/financial-hub';
-import { BillingManagement } from '@/modules/financial/billing-management';
-import { ProductRegistry } from '@/modules/financial/product-registry';
-import { CustomerOrders } from '@/modules/financial/customer-orders';
-import { VendorManagement } from '@/modules/financial/vendor-management';
-import { InstitutionalIntelligence } from '@/modules/financial/institutional-intelligence';
-import { OperationalQuickLinks } from '@/modules/financial/operational-quick-links';
+const InstitutionalIntelligence = dynamic(() => import('@/modules/financial/institutional-intelligence').then(m => m.InstitutionalIntelligence), { ssr: false });
+const OperationalQuickLinks = dynamic(() => import('@/modules/financial/operational-quick-links').then(m => m.OperationalQuickLinks), { ssr: false });
+const CustomerOrders = dynamic(() => import('@/modules/financial/customer-orders').then(m => m.CustomerOrders), { ssr: false });
+const VendorManagement = dynamic(() => import('@/modules/financial/vendor-management').then(m => m.VendorManagement), { ssr: false });
+const ProductRegistry = dynamic(() => import('@/modules/financial/product-registry').then(m => m.ProductRegistry), { ssr: false });
+const BillingManagement = dynamic(() => import('@/modules/financial/billing-management').then(m => m.BillingManagement), { ssr: false });
 
-// PRODUCTION HUB MODULES
-import { ShopFloorOrders } from '@/modules/production/shop-floor-orders';
-import { OrderDetails } from '@/modules/production/order-details';
-import { OperationsStatus } from '@/modules/production/operations-status';
-import { ProductionPlanner } from '@/modules/production/production-planner';
-import { ProductionGantt } from '@/modules/production/production-gantt';
-import { QualityManagement } from '@/modules/production/quality-management';
-import { DispatchLedger } from '@/modules/production/dispatch-ledger';
-import { InventoryManagement } from '@/modules/production/inventory-management';
-import { WeeklyPlan } from '@/modules/production/weekly-plan';
-import { WorkLogEntry } from '@/modules/production/work-log-entry';
+const ShopFloorOrders = dynamic(() => import('@/modules/production/shop-floor-orders').then(m => m.ShopFloorOrders), { ssr: false });
+const OrderDetails = dynamic(() => import('@/modules/production/order-details').then(m => m.OrderDetails), { ssr: false });
+const OperationsStatus = dynamic(() => import('@/modules/production/operations-status').then(m => m.OperationsStatus), { ssr: false });
+const ProductionPlanner = dynamic(() => import('@/modules/production/production-planner').then(m => m.ProductionPlanner), { ssr: false });
+const ProductionGantt = dynamic(() => import('@/modules/production/production-gantt').then(m => m.ProductionGantt), { ssr: false });
+const QualityManagement = dynamic(() => import('@/modules/production/quality-management').then(m => m.QualityManagement), { ssr: false });
+const DispatchLedger = dynamic(() => import('@/modules/production/dispatch-ledger').then(m => m.DispatchLedger), { ssr: false });
+const InventoryManagement = dynamic(() => import('@/modules/production/inventory-management').then(m => m.InventoryManagement), { ssr: false });
+const WeeklyPlan = dynamic(() => import('@/modules/production/weekly-plan').then(m => m.WeeklyPlan), { ssr: false });
+const WorkLogEntry = dynamic(() => import('@/modules/production/work-log-entry').then(m => m.WorkLogEntry), { ssr: false });
 
-// RESOURCE HUB MODULES
-import { MachineUtilization } from '@/modules/resources/machine-utilization';
-import { PersonnelPortal } from '@/modules/resources/personnel-portal';
-import { HRManagement } from '@/modules/resources/hr-management';
+const MachineUtilization = dynamic(() => import('@/modules/resources/machine-utilization').then(m => m.MachineUtilization), { ssr: false });
+const PersonnelPortal = dynamic(() => import('@/modules/resources/personnel-portal').then(m => m.PersonnelPortal), { ssr: false });
+const HRManagement = dynamic(() => import('@/modules/resources/hr-management').then(m => m.HRManagement), { ssr: false });
 
-// MESSAGING MODULE
-import { MessagingHub } from '@/modules/messaging/messaging-hub';
+const MessagingHub = dynamic(() => import('@/modules/messaging/messaging-hub').then(m => m.MessagingHub), { ssr: false });
 
-// ADMINISTRATION MODULES
-import { UserManagement } from '@/modules/administration/user-management';
-import { UserDetailView } from '@/modules/administration/user-detail-view';
-import { ProfileSettings } from '@/modules/administration/profile-settings';
-import { LogApprovalMatrix } from '@/modules/administration/log-approval-matrix';
-import { ExperienceStudio } from '@/modules/administration/experience-studio';
+const UserManagement = dynamic(() => import('@/modules/administration/user-management').then(m => m.UserManagement), { ssr: false });
+const UserDetailView = dynamic(() => import('@/modules/administration/user-detail-view').then(m => m.UserDetailView), { ssr: false });
+const ProfileSettings = dynamic(() => import('@/modules/administration/profile-settings').then(m => m.ProfileSettings), { ssr: false });
+const ExperienceStudio = dynamic(() => import('@/modules/administration/experience-studio').then(m => m.ExperienceStudio), { ssr: false });
 
-// STRATEGIC HUB MODULES
-import { SmartQuotingAssistant } from '@/modules/strategic/smart-quoting-assistant';
-import { LoanProjectHub } from '@/modules/strategic/loan-project-hub';
-import { JobWorkHub } from '@/modules/strategic/job-work-hub';
+const SmartQuotingAssistant = dynamic(() => import('@/modules/strategic/smart-quoting-assistant').then(m => m.SmartQuotingAssistant), { ssr: false });
+const LoanProjectHub = dynamic(() => import('@/modules/strategic/loan-project-hub').then(m => m.LoanProjectHub), { ssr: false });
+const JobWorkHub = dynamic(() => import('@/modules/strategic/job-work-hub').then(m => m.JobWorkHub), { ssr: false });
 
 import { LoginScreen } from '@/components/login-screen';
 import { Toaster } from '@/components/ui/toaster';
@@ -212,12 +205,24 @@ function IndustrialERPInternal() {
         return match;
       }
     }
-    if (erpId === 'admin-master-node' || erpId === 'super-master-admin') {
-      const masterNode = allUsers.find(u => u.id === 'admin-master-node');
-      if (masterNode) return masterNode;
-    }
     return null;
   }, [user, usersData]);
+
+  // FIDELITY PROTOCOL: Automatic Body Cleanup on View Transition
+  useEffect(() => {
+    // Clear any stuck Radix UI or global locks from document body
+    document.body.style.pointerEvents = 'auto';
+    document.body.style.overflow = 'auto';
+    document.documentElement.style.pointerEvents = 'auto';
+    document.documentElement.style.overflow = 'auto';
+  }, [currentView]);
+
+  // IDENTITY PROTOCOL: Session Token Synchronization
+  useEffect(() => {
+    if (user?.uid) {
+      localStorage.setItem('jayasimha_user', user.uid);
+    }
+  }, [user]);
 
   const addAuditEntry = useCallback((action: string, details: string) => {
     const entryId = `AUDIT-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
@@ -368,7 +373,6 @@ function IndustrialERPInternal() {
   const handleViewChange = useCallback((v: ViewType) => {
     setCurrentView(v);
     setIsMobileMenuOpen(false);
-    document.body.style.pointerEvents = 'auto';
     if (v !== 'orders') {
       setOrderSearchTerm('');
     }
@@ -385,11 +389,7 @@ function IndustrialERPInternal() {
     }
   }, [usersData]);
 
-  useEffect(() => {
-    document.body.style.pointerEvents = 'auto';
-  }, [currentView]);
-
-  if (!mounted || isUserLoading || isUsersLoading) {
+  if (!mounted || isUserLoading || (user && isUsersLoading)) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#020617] text-white font-body">
         <RefreshCw className="h-10 w-10 text-primary animate-spin mb-6" />

@@ -52,4 +52,23 @@ export function generateShortCode(name: string): string {
   return code.padEnd(3, 'X').substring(0, 3);
 }
 
+/**
+ * ERp Recovery Protocol: Forces the restoration of body pointer events and overflow.
+ * Used to fix "freezing" UI caused by Radix UI/Shadcn dialogs unmounting abruptly.
+ */
+export function erpRecoveryProtocol() {
+  if (typeof document === 'undefined') return;
+  
+  document.body.style.pointerEvents = 'auto';
+  document.body.style.overflow = 'auto';
+  document.body.style.paddingRight = '0px';
+  
+  const html = document.documentElement;
+  html.style.pointerEvents = 'auto';
+  html.style.overflow = 'auto';
+  
+  // Force clean any global scroll-locks
+  document.body.removeAttribute('data-scroll-locked');
+}
+
 export const PERMISSION_ORDER: PermissionLevel[] = ['none', 'read', 'edit', 'full'];

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -33,7 +34,7 @@ import {
   Loader2,
   AlertCircle
 } from 'lucide-react';
-import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
+import { cn, getFinancialYear, formatDocNumber, erpRecoveryProtocol } from '@/lib/utils';
 import { Customer, SystemUser as StaffMember, Order, UISettings, BillingRecord, BillingLineItem, DropdownOption } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -104,19 +105,16 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   const [orderItems, setOrderItems] = useState<BillingLineItem[]>([]);
   const [isCommitting, setIsCommitting] = useState(false);
 
-  // DROPDOWN MASTER INTEGRATION: Fetch dynamic work types
+  // DROPDOWN MASTER INTEGRATION
   const typeOfWorkQuery = useMemoFirebase(() => collection(db, 'dropdown_options'), [db]);
   const { data: dbOptions } = useCollection<DropdownOption>(typeOfWorkQuery);
 
   const mergedWorkTypes = useMemo(() => {
-    // 1. Initialize with source-controlled defaults
     const list = WORK_TYPES.map(label => ({
       label,
       code: WORK_TYPE_CODES[label],
       isSystem: true
     }));
-
-    // 2. Append authorized master dropdown nodes
     if (dbOptions) {
       const custom = dbOptions
         .filter(opt => opt.module === 'Production Hub' && opt.page === 'Work Orders' && opt.field === 'type_of_work' && opt.status === 'Active')
@@ -125,8 +123,6 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
           code: opt.value,
           isSystem: false
         }));
-
-      // 3. Prevent duplicate identity nodes (by value code)
       const seenCodes = new Set(list.map(l => l.code));
       custom.forEach(c => {
         if (!seenCodes.has(c.code)) {
@@ -135,30 +131,27 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
         }
       });
     }
-
     return list;
   }, [dbOptions]);
 
-  // PREVIEW NODE: Atomic counter lookup for ID preview
   const [nextSerialPreview, setNextSerialPreview] = useState<number | null>(null);
 
   const purchaseOrders = useMemo(() => {
     return (billing || []).filter(record => record.type === 'purchase_order');
   }, [billing]);
 
-  // PRIMARY DATA LOADER
   useEffect(() => {
     if (orderId) {
       const existing = orders.find(o => o.id === orderId);
       if (existing) {
         setDisplayId(existing.id);
-        setCustomer(existing.customer);
+        setCustomer(existing.customer ?? '');
         setCustomerId(existing.customerId || "");
         setCustomerCode(existing.customerCode || "");
         setLead(existing.owner || "");
         setProjectOwner(existing.projectOwner || "");
-        setPriority(existing.priority);
-        setStatus(existing.status);
+        setPriority(existing.priority || 'Medium');
+        setStatus(existing.status || 'Planning');
         setPoNumber(existing.poNumber || "");
         setPoId(existing.poId || "");
         setQuotationId(existing.quotationId || "");
@@ -198,7 +191,6 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     }
   }, [orderId, prefilledData, orders]);
 
-  // IDENTITY SYNC: 3-letter Short Code Lookup
   useEffect(() => {
     if (!orderId && (customerId || customer)) {
       const custRecord = customerId 
@@ -212,7 +204,6 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     }
   }, [customerId, customer, customers, orderId]);
 
-  // PREVIEW PROTOCOL: Fetch next sequence node for preview
   useEffect(() => {
     if (isNew && customerCode && customerCode.length === 3 && typeOfWork) {
       const matchedType = mergedWorkTypes.find(t => t.label === typeOfWork);
@@ -229,7 +220,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
   }, [isNew, customerCode, typeOfWork, db, mergedWorkTypes]);
 
   const handleCommitOrder = async () => {
-    if (readOnly) return;
+    if (readOnly || isCommitting) return;
     if (!isOnline) {
       toast({ variant: "destructive", title: "Offline Lock", description: "Work Order creation requires a live connection." });
       return;
@@ -258,22 +249,24 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
 
         const existingRef = doc(db, 'orders', finalId);
         const existingDoc = await transaction.get(existingRef);
-        if (existingDoc.exists()) throw new Error(`Document identifier conflict: ${finalId}.`);
+        if (existingDoc.exists() && isNew) throw new Error(`Document identifier conflict: ${finalId}.`);
 
         const orderToSave: Order = {
-          id: finalId,
+          id: isNew ? finalId : displayId,
           customer, customerId, customerCode,
           poNumber, poId, quotationId, jobWorkId, typeOfWork,
           startDate: formatDate(startDateStr), endDate: formatDate(endDateStr),
           priority, status, owner: lead || 'Unassigned', projectOwner: projectOwner || 'Not Assigned',
-          targetBudget, items: orderItems,
+          targetBudget: targetBudget || '0', items: orderItems,
           progress: isNew ? 0 : (orders.find(o => o.id === orderId)?.progress || 0),
           amountSpent: isNew ? '₹ 0.00' : (orders.find(o => o.id === orderId)?.amountSpent || '₹ 0.00'),
           routing: isNew ? [] : (orders.find(o => o.id === orderId)?.routing || [])
         };
 
-        transaction.set(existingRef, orderToSave, { merge: true });
-        transaction.set(counterRef, { current: nextSerial }, { merge: true });
+        transaction.set(isNew ? existingRef : doc(db, 'orders', displayId), orderToSave, { merge: true });
+        if (isNew) {
+           transaction.set(counterRef, { current: nextSerial }, { merge: true });
+        }
 
         if (jobWorkId) {
           const jwRef = doc(db, 'job_work', jobWorkId);
@@ -288,6 +281,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
       toast({ variant: "destructive", title: "Persistence Failure", description: err.message });
     } finally {
       setIsCommitting(false);
+      erpRecoveryProtocol();
     }
   };
 
@@ -308,7 +302,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
     <div className="space-y-8 max-w-[1300px] mx-auto pb-20 animate-in fade-in slide-in-from-bottom-2 duration-700">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 px-2">
         <div className="flex items-center gap-5">
-          <button type="button" onClick={onBack} className="h-12 w-12 text-slate-400 hover:bg-slate-100 rounded-2xl flex items-center justify-center transition-all">
+          <button type="button" onClick={() => { erpRecoveryProtocol(); onBack(); }} className="h-12 w-12 text-slate-400 hover:bg-slate-100 rounded-2xl flex items-center justify-center transition-all">
             <ChevronLeft className="h-7 w-7" />
           </button>
           <div className="flex flex-col">
@@ -326,7 +320,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
             variant="ghost"
             type="button"
             className="flex-1 md:flex-none h-12 font-bold text-[10px] uppercase tracking-widest rounded-xl" 
-            onClick={onBack}
+            onClick={() => { erpRecoveryProtocol(); onBack(); }}
           >
             {readOnly ? 'Close View' : 'Discard Changes'}
           </Button>
@@ -363,7 +357,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                   <Building2 className="h-3 w-3" /> Customer Master
                 </Label>
-                <Select disabled={readOnly || isCommitting} value={customerId} onValueChange={(id) => {
+                <Select disabled={readOnly || isCommitting} value={customerId ?? ''} onValueChange={(id) => {
                   const c = customers.find(x => x.id === id);
                   if (c) {
                     setCustomerId(id);
@@ -394,7 +388,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                     "h-12 bg-white border-2 rounded-xl text-center font-code font-black text-lg uppercase focus-visible:ring-primary/20",
                     isCodeMissing ? "border-red-500" : "border-primary/10"
                   )} 
-                  value={customerCode}
+                  value={customerCode ?? ''}
                   onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
                 />
               </div>
@@ -403,7 +397,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                   <Hammer className="h-3 w-3" /> Type of Work
                 </Label>
-                <Select disabled={readOnly || isCommitting} value={typeOfWork} onValueChange={setTypeOfWork}>
+                <Select disabled={readOnly || isCommitting} value={typeOfWork ?? ''} onValueChange={setTypeOfWork}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase shadow-inner">
                     <SelectValue placeholder="Identify work type..." />
                   </SelectTrigger>
@@ -424,7 +418,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 </Label>
                 <DatePicker 
                   disabled={readOnly || isCommitting}
-                  value={startDateStr}
+                  value={startDateStr ?? ''}
                   onChange={setStartDateStr}
                   placeholder="SELECT START DATE"
                   className="h-12"
@@ -437,7 +431,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                 </Label>
                 <DatePicker 
                   disabled={readOnly || isCommitting}
-                  value={endDateStr}
+                  value={endDateStr ?? ''}
                   onChange={setEndDateStr}
                   placeholder="SELECT DELIVERY DATE"
                   className="h-12"
@@ -466,7 +460,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                       disabled={readOnly || isCommitting}
                       placeholder="0.00" 
                       className="h-16 bg-slate-50 border-none rounded-2xl font-display font-bold text-2xl text-[#001F3D] shadow-inner pl-12 focus-visible:ring-primary/20"
-                      value={targetBudget}
+                      value={targetBudget ?? ''}
                       onChange={(e) => setTargetBudget(e.target.value)}
                     />
                     <span className="absolute left-6 top-1/2 -translate-y-1/2 font-display font-bold text-2xl text-slate-300">₹</span>
@@ -478,7 +472,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                     <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                       <UserCheck className="h-3 w-3" /> Project Owner
                     </Label>
-                    <Select disabled={readOnly || isCommitting} value={projectOwner} onValueChange={setProjectOwner}>
+                    <Select disabled={readOnly || isCommitting} value={projectOwner ?? ''} onValueChange={setProjectOwner}>
                       <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                         <SelectValue placeholder="Identify Project Owner..." />
                       </SelectTrigger>
@@ -494,7 +488,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
                     <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1 flex items-center gap-2">
                       <User className="h-3 w-3" /> Production Command Lead
                     </Label>
-                    <Select disabled={readOnly || isCommitting} value={lead} onValueChange={setLead}>
+                    <Select disabled={readOnly || isCommitting} value={lead ?? ''} onValueChange={setLead}>
                       <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                         <SelectValue placeholder="Assign Commander..." />
                       </SelectTrigger>
@@ -512,7 +506,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12 pt-6">
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Priority Protocol</Label>
-                <Select disabled={readOnly || isCommitting} value={priority} onValueChange={(val: any) => setPriority(val)}>
+                <Select disabled={readOnly || isCommitting} value={priority ?? 'Medium'} onValueChange={(val: any) => setPriority(val)}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                     <SelectValue />
                   </SelectTrigger>
@@ -525,7 +519,7 @@ export function OrderDetails({ orderId, prefilledData, onBack, customers, staff,
               </div>
               <div className="space-y-3">
                 <Label className="text-[10px] font-bold uppercase text-slate-500 tracking-widest ml-1">Operational State</Label>
-                <Select disabled={readOnly || isCommitting} value={status} onValueChange={(val: any) => setStatus(val)}>
+                <Select disabled={readOnly || isCommitting} value={status ?? 'Planning'} onValueChange={(val: any) => setStatus(val)}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase">
                     <SelectValue />
                   </SelectTrigger>

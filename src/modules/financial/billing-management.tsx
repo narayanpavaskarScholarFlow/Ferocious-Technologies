@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -498,7 +499,9 @@ const FullPageEditor = ({
   };
 
   const activeQuotationTemplates = useMemo(() => {
-    return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === activeTab && t.type === 'terms' && t.isActive !== false);
+    // Standardize tab mapping for terms lookup
+    let lookupTab = activeTab;
+    return (uiSettings.commercialTemplates || []).filter(t => t.documentGroup === lookupTab && t.type === 'terms' && t.isActive !== false);
   }, [uiSettings.commercialTemplates, activeTab]);
 
   const totalBaseVal = useMemo(() => {

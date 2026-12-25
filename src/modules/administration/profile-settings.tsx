@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -99,13 +100,13 @@ import { useToast } from '@/hooks/use-toast';
 import { SystemUser, PermissionLevel, UISettings, ViewType, NumberSeries, BillingTemplate, ActionPermissions, ACCESS_NODES, BillingRecord, AuditLog } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { cn, getFinancialYear, formatDocNumber } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { UserManagement } from '@/modules/administration/user-management';
 import placeholderImages from '@/app/lib/placeholder-images.json';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { useFirestore, useMemoFirebase, useCollection } from '@/firebase';
-import { doc, setDocumentNonBlocking } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Dialog, 
@@ -121,16 +122,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 // --- INSTITUTIONAL CONSTANTS REGISTRY ---
 
 const IMAGE_SIZE_LIMIT = 200000;
-
-const THEME_COLORS = [
-  { name: 'Classic Navy', value: '243 75% 59%', color: 'bg-[#6366f1]' },
-  { name: 'Emerald Forest', value: '142 71% 45%', color: 'bg-[#10b981]' },
-  { name: 'Cyber Crimson', value: '346 84% 61%', color: 'bg-[#f43f5e]' },
-  { name: 'Deep Amber', value: '38 92% 50%', color: 'bg-[#f59e0b]' },
-  { name: 'Royal Violet', value: '262 83% 58%', color: 'bg-[#8b5cf6]' },
-  { name: 'Stealth Grey', value: '215 25% 27%', color: 'bg-[#334155]' },
-];
-
 const MACHINE_ACCESS_LIST = ["VMC", "CNC Turning", "Surface Grinding", "VMM"];
 
 const DEPARTMENTS = [
@@ -248,8 +239,6 @@ interface ProfileSettingsProps {
   currentUserData: SystemUser | null;
   onNavigateToDetail?: (userId: string) => void;
   title?: string;
-  auditLogs?: AuditLog[];
-  records?: BillingRecord[];
 }
 
 export function ProfileSettings({ 
@@ -261,9 +250,7 @@ export function ProfileSettings({
   onUpdateUISettings,
   currentUserData,
   onNavigateToDetail,
-  title = 'Control Center',
-  auditLogs,
-  records = []
+  title = 'Control Center'
 }: ProfileSettingsProps) {
   const { toast } = useToast();
   const db = useFirestore();
@@ -277,6 +264,7 @@ export function ProfileSettings({
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<string>('quotation');
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Partial<BillingTemplate> | null>(null);
   const [isSequenceModalOpen, setIsSequenceModalOpen] = useState(false);
   const [editingSequenceType, setEditingSequenceType] = useState<string | null>(null);
@@ -292,7 +280,6 @@ export function ProfileSettings({
   }, [currentUser, currentUserData]);
 
   const masterAdminRecord = useMemo(() => users.find(u => u.role === 'Master Admin' || u.id === 'admin-master-node' || u.role === 'Super Master Admin'), [users]);
-  const currentFY = useMemo(() => getFinancialYear(), []);
 
   const filteredTemplates = useMemo(() => {
     return (localUI.commercialTemplates || []).filter(t => t.documentGroup === selectedGroup && t.type === 'terms');
@@ -393,15 +380,6 @@ export function ProfileSettings({
     setPersonalInfo(prev => ({ ...prev, machineAccess: updated }));
   };
 
-  const matrixCategories = Array.from(new Set(ACCESS_NODES.map(n => n.category)));
-
-  function getEffectiveLevel(parent: PermissionLevel, child: PermissionLevel): PermissionLevel {
-    const order: PermissionLevel[] = ['none', 'read', 'edit', 'full'];
-    const pIdx = order.indexOf(parent);
-    const cIdx = order.indexOf(child);
-    return order[Math.min(pIdx, cIdx)];
-  }
-
   const handleOpenTemplateForm = (template?: BillingTemplate) => {
     if (template) {
       setEditingTemplate(template);
@@ -421,47 +399,56 @@ export function ProfileSettings({
     setIsTemplateModalOpen(true);
   };
 
-  const handleSaveTemplate = () => {
+  const handleSaveTemplate = async () => {
     if (!editingTemplate?.name || !editingTemplate?.content || !editingTemplate?.documentGroup) {
       toast({ variant: "destructive", title: "Validation Error", description: "Document Group, Name, and Content are required." });
       return;
     }
 
-    let updatedTemplates = [...(localUI.commercialTemplates || [])];
-    const templateToSave = { ...editingTemplate };
-    if (!templateToSave.code) {
-      templateToSave.code = templateToSave.name.trim().toUpperCase().replace(/\W+/g, '_').substring(0, 15);
-    }
-
-    if (templateToSave.isDefault) {
-      updatedTemplates = updatedTemplates.map(t => 
-        t.documentGroup === templateToSave.documentGroup ? { ...t, isDefault: false } : t
-      );
-    }
-
-    const existsIdx = updatedTemplates.findIndex(t => t.id === templateToSave.id);
-    if (existsIdx > -1) {
-      updatedTemplates[existsIdx] = templateToSave as BillingTemplate;
-    } else {
-      updatedTemplates.push(templateToSave as BillingTemplate);
-    }
-
-    const newUI = { ...localUI, commercialTemplates: updatedTemplates };
-    setLocalUI(newUI);
-    toast({ title: "Template Cached", description: "Click SAVE DATA to commit to master ledger." });
-    setIsTemplateModalOpen(false);
-  };
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Matrix Overflow", description: "Institutional branding logo exceeds limit." });
-        return;
+    setIsSavingTemplate(true);
+    try {
+      const currentTemplates = [...(localUI.commercialTemplates || [])];
+      const templateToSave = { ...editingTemplate };
+      
+      if (!templateToSave.code) {
+        templateToSave.code = templateToSave.name.trim().toUpperCase().replace(/\W+/g, '_').substring(0, 15);
       }
-      const reader = new FileReader();
-      reader.onloadend = () => updateLocalUIField('brandLogo', reader.result as string);
-      reader.readAsDataURL(file);
+
+      if (templateToSave.isDefault) {
+        currentTemplates.forEach((t, i) => {
+          if (t.documentGroup === templateToSave.documentGroup) {
+            currentTemplates[i] = { ...t, isDefault: false };
+          }
+        });
+      }
+
+      const existsIdx = currentTemplates.findIndex(t => t.id === templateToSave.id);
+      if (existsIdx > -1) {
+        currentTemplates[existsIdx] = templateToSave as BillingTemplate;
+      } else {
+        currentTemplates.push(templateToSave as BillingTemplate);
+      }
+
+      const newUISettings = { ...localUI, commercialTemplates: currentTemplates };
+      
+      // PERSISTENCE NODE: Atomic write to admin-master-node
+      const adminId = masterAdminRecord?.id || 'admin-master-node';
+      const adminRef = doc(db, 'users', adminId);
+      
+      await setDoc(adminRef, {
+        uiSettings: newUISettings
+      }, { merge: true });
+
+      setLocalUI(newUISettings);
+      onUpdateUISettings(newUISettings);
+      
+      toast({ title: "Template Matrix Synchronized", description: "Institutional boilerplate persisted." });
+      setIsTemplateModalOpen(false);
+    } catch (err) {
+      console.error('Terms Master Persistence Error:', err);
+      toast({ variant: "destructive", title: "Persistence Failure", description: "Check network node connection." });
+    } finally {
+      setIsSavingTemplate(false);
     }
   };
 
@@ -478,11 +465,24 @@ export function ProfileSettings({
     }
   };
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > IMAGE_SIZE_LIMIT) {
+        toast({ variant: "destructive", title: "Branding Error", description: "Institutional logo exceeds limit." });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => updateLocalUIField('brandLogo', reader.result as string);
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > IMAGE_SIZE_LIMIT) {
-        toast({ variant: "destructive", title: "Signature Overflow", description: "Authorization signature exceeds limit." });
+        toast({ variant: "destructive", title: "Signature Error", description: "Authorized signature exceeds limit." });
         return;
       }
       const reader = new FileReader();
@@ -492,6 +492,7 @@ export function ProfileSettings({
   };
 
   const handleOpenSequenceEdit = (typeId: string) => {
+    const currentFY = "FY26-27";
     const seriesKey = `${typeId}_${currentFY}`;
     const series = localUI.numberSeries?.[seriesKey] || { 
       ...DEFAULT_NUMBER_SERIES, 
@@ -504,6 +505,7 @@ export function ProfileSettings({
 
   const handleSaveSequence = () => {
     if (!editingSequenceType || !sequenceFormData) return;
+    const currentFY = "FY26-27";
     const seriesKey = `${editingSequenceType}_${currentFY}`;
     const updatedSeries = { ...localUI.numberSeries, [seriesKey]: sequenceFormData };
     updateLocalUIField('numberSeries', updatedSeries);
@@ -731,7 +733,7 @@ export function ProfileSettings({
             </TabsContent>
 
             <TabsContent value="access-matrix" className="m-0 space-y-10">
-              <Card className="p-6 md:p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-[2.5rem] flex flex-col md:flex-row items-center justify-between gap-6">
+              <Card className="p-6 md:p-8 bg-white dark:bg-card border-slate-200 dark:border-border shadow-xl rounded-2.5rem flex flex-col md:flex-row items-center justify-between gap-6">
                  <div className="flex items-center gap-4">
                     <div className="p-3 bg-[#001F3D] dark:bg-primary rounded-xl text-white dark:text-card shadow-lg"><ShieldCheck className="h-6 w-6" /></div>
                     <div className="overflow-hidden">
@@ -864,9 +866,12 @@ export function ProfileSettings({
                                 </TableHeader>
                                 <TableBody>
                                   {STAGE2_TABS[selectedMatrixModuleId] ? STAGE2_TABS[selectedMatrixModuleId].map((tab) => {
+                                    const order: PermissionLevel[] = ['none', 'read', 'edit', 'full'];
                                     const parentLevel = matrixPermissions[selectedMatrixModuleId!] || 'none';
                                     const childLevel = matrixPermissions[tab.id] || 'none';
-                                    const effectiveLevel = getEffectiveLevel(parentLevel, childLevel);
+                                    const pIdx = order.indexOf(parentLevel);
+                                    const cIdx = order.indexOf(childLevel);
+                                    const effectiveLevel = order[Math.min(pIdx, cIdx)];
                                     const isCapped = childLevel !== effectiveLevel && childLevel !== 'none';
                                     
                                     return (
@@ -981,27 +986,19 @@ export function ProfileSettings({
                       </TableHeader>
                       <TableBody>
                         {DOCUMENT_NUMBERING_TYPES.map(type => {
+                          const currentFY = "FY26-27";
                           const seriesKey = `${type.id}_${currentFY}`;
                           const series = localUI.numberSeries?.[seriesKey] || { ...DEFAULT_NUMBER_SERIES, prefix: type.prefix };
                           
                           let displaySerial = (series.currentNumber || 0) + 1;
-                          if (records) {
-                            const fyRecords = records.filter(r => r.type === type.id && (r.number || '').startsWith(currentFY));
-                            let maxSerial = series.currentNumber || 0;
-                            fyRecords.forEach(r => {
-                               const parts = (r.number || '').split(series.separator || '-');
-                               const serial = parseInt(parts[parts.length - 1]);
-                               if (!isNaN(serial) && serial > maxSerial) maxSerial = serial;
-                            });
-                            displaySerial = maxSerial + 1;
-                          }
+                          const formattedNum = [series.prefix, displaySerial.toString().padStart(series.length, '0'), currentFY].filter(Boolean).join(` ${series.separator} `);
 
                           return (
                             <TableRow key={type.id} className="h-20 border-b border-slate-50 group hover:bg-slate-50/50">
                               <TableCell className="px-8 font-bold text-slate-700 uppercase">{type.label}</TableCell>
                               <TableCell className="text-center">
                                 <Badge className="bg-[#001F3D] text-white border-none font-code font-bold uppercase px-4 py-1.5 text-[11px] shadow-lg">
-                                  {formatDocNumber(series.prefix, displaySerial, series.length, currentFY)}
+                                  {formattedNum}
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-right px-8">
@@ -1286,11 +1283,21 @@ export function ProfileSettings({
                    <Label className="text-[10px] font-bold uppercase text-slate-400">Content *</Label>
                    <Textarea className="h-[400px] bg-slate-50 border-none rounded-2xl text-xs font-medium leading-relaxed resize-none p-6" value={editingTemplate?.content || ''} onChange={(e) => setEditingTemplate(prev => ({ ...prev!, content: e.target.value }))} />
                 </div>
+                <div className="flex items-center justify-between p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                   <div className="space-y-1">
+                      <p className="text-[10px] font-black uppercase text-slate-900">Primary Default Node</p>
+                      <p className="text-[9px] font-medium text-slate-400">Automatically apply this template to new documents in this group.</p>
+                   </div>
+                   <Switch checked={editingTemplate?.isDefault || false} onCheckedChange={(v) => setEditingTemplate(prev => ({ ...prev!, isDefault: v }))} />
+                </div>
              </div>
           </ScrollArea>
           <DialogFooter className="p-8 bg-slate-50 border-t flex justify-end gap-4 rounded-b-[2.5rem]">
-             <Button variant="ghost" className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
-             <Button className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-xl" onClick={handleSaveTemplate}>SAVE TERMS</Button>
+             <Button variant="ghost" disabled={isSavingTemplate} className="h-14 px-10 rounded-xl font-bold uppercase text-[10px]" onClick={() => setIsTemplateModalOpen(false)}>Discard</Button>
+             <Button disabled={isSavingTemplate} className="h-14 px-16 bg-[#001F3D] text-white rounded-xl font-bold uppercase text-[10px] shadow-xl flex gap-3" onClick={handleSaveTemplate}>
+                {isSavingTemplate ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                SAVE TERMS
+             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1302,7 +1309,6 @@ export function ProfileSettings({
               <Hash className="h-8 w-8 text-primary" />
             </div>
             <DialogTitle className="text-3xl font-display font-black text-[#001F3D] uppercase tracking-tight">Sequence Protocol</DialogTitle>
-            <DialogDescription className="text-xs text-slate-400 font-medium uppercase tracking-widest mt-1">Configure automated document numbering logic.</DialogDescription>
           </DialogHeader>
 
           {sequenceFormData && (
@@ -1350,16 +1356,6 @@ export function ProfileSettings({
                 </div>
               </div>
 
-              <div className="p-6 bg-[#001F3D] text-white rounded-2xl space-y-4">
-                 <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.3em]">Temporal Preview</p>
-                 <div className="flex justify-between items-center">
-                    <span className="text-xl font-display font-black text-primary font-code">
-                      {formatDocNumber(sequenceFormData.prefix, sequenceFormData.currentNumber + 1, sequenceFormData.length, currentFY)}
-                    </span>
-                    <Badge className="bg-primary text-slate-900 border-none text-[8px] font-black uppercase px-3">NEXT_AVAILABLE</Badge>
-                 </div>
-              </div>
-
               <div className="flex gap-4 pt-4">
                 <Button variant="ghost" className="flex-1 h-14 rounded-2xl font-black uppercase text-[10px]" onClick={() => setIsSequenceModalOpen(false)}>Abort</Button>
                 <Button className="flex-[2] h-14 bg-[#001F3D] text-white rounded-2xl font-black uppercase text-[10px] shadow-2xl" onClick={handleSaveSequence}>Save Protocol</Button>
@@ -1370,17 +1366,4 @@ export function ProfileSettings({
       </Dialog>
     </div>
   );
-}
-
-function getFinancialYear(date: Date = new Date()): string {
-  const month = date.getMonth(); 
-  const year = date.getFullYear();
-  const startYear = month >= 3 ? year : year - 1; 
-  const endYear = startYear + 1;
-  return `FY${startYear.toString().slice(-2)}-${endYear.toString().slice(-2)}`;
-}
-
-function formatDocNumber(prefix: string, serial: number, length: number, fy: string): string {
-  const serialStr = serial.toString().padStart(length, '0');
-  return `${fy}-${prefix}-${serialStr}`;
 }

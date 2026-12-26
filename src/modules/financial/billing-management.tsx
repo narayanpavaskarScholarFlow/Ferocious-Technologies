@@ -105,10 +105,8 @@ const DEFAULT_PREFIXES: Record<string, string> = {
 
 function numberToWords(num: number): string {
   if (num === 0) return "RUPEES ZERO ONLY";
-  
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
-  
   function convert(n: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
@@ -117,14 +115,10 @@ function numberToWords(num: number): string {
     if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
     return convert(Math.floor(n / 10000000)) + " CRORE" + (n % 10000000 !== 0 ? " " + convert(n % 10000000) : "");
   }
-
   const integerPart = Math.floor(num);
   const decimalPart = Math.round((num - integerPart) * 100);
-  
   let result = "RUPEES " + convert(integerPart);
-  if (decimalPart > 0) {
-    result += " AND " + convert(decimalPart) + " PAISE";
-  }
+  if (decimalPart > 0) result += " AND " + convert(decimalPart) + " PAISE";
   return (result + " ONLY").trim().replace(/\s+/g, ' ');
 }
 
@@ -133,7 +127,6 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   const isDraft = record.status === 'Draft';
   const showDiscount = isRevisedState && !isDraft;
   const isGstApplicable = record.taxMode !== 'WITHOUT_GST';
-
   const isDeliveryChallan = record.type === 'delivery_challan';
   const isPaymentDoc = record.type === 'inward_payment' || record.type === 'outward_payment';
 
@@ -1759,11 +1752,15 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <Tabs value={activeView} onValueChange={(v: any) => setActiveView(v)} className="w-full">
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
-                {enableReports && <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>}
-                <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Ledger Hub</TabsTrigger>
-                {initialTab === 'inward_payment' && <TabsTrigger value="outstanding" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Outstanding Matrix</TabsTrigger>}
-              </TabsList>
+              {/* ES-09: Remove redundant Ledger Hub tab for Quotations to streamline workspace, preserving right-alignment of action button */}
+              {(initialTab !== 'quotation' || enableReports) ? (
+                <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
+                  {enableReports && <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>}
+                  <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Ledger Hub</TabsTrigger>
+                  {initialTab === 'inward_payment' && <TabsTrigger value="outstanding" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Outstanding Matrix</TabsTrigger>}
+                </TabsList>
+              ) : <div />}
+              
               {activeView === 'ledger' && (
                 <Button onClick={() => handleOpenForm(initialTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black">
                   <PlusIcon className="h-4 w-4" /> NEW {initialTab.toUpperCase()}
@@ -2027,7 +2024,7 @@ export function BillingManagement({
                         {formData.type !== 'delivery_challan' && (
                           <>
                             <th className="p-2 text-right w-[24mm] pr-2">RATE</th>
-                            {(formData.taxMode !== 'WITHOUT_GST') && <th className="p-2 text-center w-[12mm]">GST</th>}
+                            {isGstApplicable && <th className="p-2 text-center w-[12mm]">GST</th>}
                             <th className="p-2 text-right w-[24mm] pr-4">TOTAL</th>
                           </>
                         )}
@@ -2044,7 +2041,7 @@ export function BillingManagement({
                          {formData.type !== 'delivery_challan' && (
                            <>
                              <td className="p-2 text-right pr-2 text-[#001F3D] font-bold">₹ {item.price?.toLocaleString()}</td>
-                             {(formData.taxMode !== 'WITHOUT_GST') && <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>}
+                             {isGstApplicable && <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>}
                              <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
                            </>
                          )}

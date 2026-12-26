@@ -74,6 +74,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { parseISO, isValid, format, isAfter, startOfToday, differenceInDays } from 'date-fns';
+import { calculateAgingBucket } from './reports/aging-utils';
 
 const DOCUMENT_TYPES = [
   { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
@@ -1754,7 +1755,7 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <Tabs value={activeView} onValueChange={(v: any) => setActiveView(v)} className="w-full">
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              {(initialTab !== 'quotation' || enableReports) ? (
+              {((initialTab !== 'quotation' && initialTab !== 'invoice' && initialTab !== 'purchase_order' && initialTab !== 'delivery_challan' && initialTab !== 'proforma' && initialTab !== 'purchase_invoice' && initialTab !== 'sale_order' && initialTab !== 'credit_note' && initialTab !== 'debit_note' && initialTab !== 'outward_payment' && initialTab !== 'inward_payment') || enableReports) ? (
                 <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
                   {enableReports && <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>}
                   <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Ledger Hub</TabsTrigger>

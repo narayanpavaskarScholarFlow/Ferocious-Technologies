@@ -55,7 +55,8 @@ import {
   Wallet,
   Truck,
   Box,
-  Package
+  Package,
+  ShoppingCart
 } from 'lucide-react';
 import { Customer, Vendor, BillingRecord, Order, SystemUser, PermissionLevel, UISettings, BillingLineItem, ProductMaster, AdditionalCharge, BillingTemplate, PrintLayout, JobWork, NumberSeries, InventoryItem } from '@/lib/types';
 import { cn, getFinancialYear, formatDocNumber, erpRecoveryProtocol } from '@/lib/utils';
@@ -90,6 +91,20 @@ const DOCUMENT_TYPES = [
   { id: 'inward_payment', label: 'INWARD PAY', icon: ArrowDownLeft, prefix: 'REC' },
   { id: 'outward_payment', label: 'OUTWARD PAY', icon: ArrowUpRight, prefix: 'PAY' },
 ];
+
+const DEFAULT_PREFIXES: Record<string, string> = {
+  quotation: 'QT',
+  invoice: 'INV',
+  proforma: 'PFI',
+  delivery_challan: 'DC',
+  purchase_order: 'PO',
+  sale_order: 'SO',
+  purchase_invoice: 'PI',
+  credit_note: 'CN',
+  debit_note: 'DN',
+  inward_payment: 'REC',
+  outward_payment: 'PAY'
+};
 
 function numberToWords(num: number): string {
   if (num === 0) return "ZERO RUPEES ONLY";
@@ -1144,8 +1159,8 @@ const FullPageEditor = ({
                      )}
                   </div>
                   <div className="space-y-1">
-                     <p className="text-[11px] font-black uppercase text-[#001F3D]">{isDeliveryChallan ? '' : (formData.signatoryName || uiSettings.signatoryName || 'UNSET')}</p>
-                     <p className="text-[8px] font-bold text-slate-400 uppercase">{isDeliveryChallan ? 'Authorized Signature & Stamp' : (formData.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory')}</p>
+                     <p className="text-[11px] font-black uppercase text-[#001F3D]">{isDeliveryChallan ? '' : (record.signatoryName || uiSettings.signatoryName || 'UNSET')}</p>
+                     <p className="text-[8px] font-bold text-slate-400 uppercase">{isDeliveryChallan ? 'Authorized Signature & Stamp' : (record.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory')}</p>
                   </div>
                </div>
             </Card>
@@ -1268,7 +1283,7 @@ export function BillingManagement({
   const { isOnline } = useFirebase();
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
-  const [activeView, setActiveView] = useState<'ledger' | 'reports'>(enableReports ? 'reports' : 'ledger');
+  const [activeView, setActiveView] = useState<'ledger' | 'reports' | 'outstanding'>(enableReports ? 'reports' : 'ledger');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordFormOpen, setIsRecordFormOpen] = useState(false);
   const [isViewMode, setIsViewMode] = useState(false);
@@ -1320,7 +1335,7 @@ export function BillingManagement({
     if (!formData.sourceDocId) return 0;
     const paymentType = formData.type;
     return (records || [])
-      .filter(r => r.type === paymentType && r.sourceDocId === formData.sourceDocId && r.id !== formData.id)
+      .filter(r => r.type === paymentType && r.sourceDocId === formData.sourceDocId && r.id !== formData.id && (r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed'))
       .reduce((acc, r) => acc + (r.amount || 0), 0);
   }, [formData.sourceDocId, formData.type, formData.id, records]);
 
@@ -1572,10 +1587,39 @@ export function BillingManagement({
     return Object.values(familyMap).filter(r => (r.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()));
   }, [records, initialTab, searchTerm]);
 
-  const purchaseOrders = useMemo(() => (records || []).filter(r => r.type === 'purchase_order'), [records]);
-  const quotations = useMemo(() => (records || []).filter(r => r.type === 'quotation'), [records]);
-  const salesInvoices = useMemo(() => (records || []).filter(r => r.type === 'invoice'), [records]);
-  const proformaInvoices = useMemo(() => (records || []).filter(r => r.type === 'proforma'), [records]);
+  const outstandingInvoices = useMemo(() => {
+    if (initialTab !== 'inward_payment') return [];
+    
+    return (records || [])
+      .filter(r => r.type === 'invoice')
+      .map(invoice => {
+        const totalReceived = (records || [])
+          .filter(r => r.type === 'inward_payment' && r.sourceDocId === invoice.id && (r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed'))
+          .reduce((acc, r) => acc + (r.amount || 0), 0);
+        
+        const pending = (invoice.amount || 0) - totalReceived;
+        const dueDate = invoice.dueDate ? parseISO(invoice.dueDate) : null;
+        const today = startOfToday();
+        const daysOverdue = (dueDate && pending > 0 && isAfter(today, dueDate)) ? differenceInDays(today, dueDate) : 0;
+        
+        let paymentStatus = 'UNPAID';
+        if (pending <= 0) paymentStatus = 'PAID';
+        else if (totalReceived > 0) paymentStatus = 'PARTIALLY PAID';
+
+        if (pending > 0 && daysOverdue > 0) paymentStatus = 'OVERDUE';
+
+        return { ...invoice, totalReceived, pending, daysOverdue, paymentStatus };
+      })
+      .filter(invoice => invoice.pending > 0 && (searchTerm === '' || invoice.customerName.toLowerCase().includes(searchTerm.toLowerCase()) || invoice.number.toLowerCase().includes(searchTerm.toLowerCase())));
+  }, [records, initialTab, searchTerm]);
+
+  const outstandingKPIs = useMemo(() => {
+    const totalOutstanding = outstandingInvoices.reduce((acc, i) => acc + i.pending, 0);
+    const totalOverdue = outstandingInvoices.filter(i => i.daysOverdue > 0).reduce((acc, i) => acc + i.pending, 0);
+    const unpaidCount = outstandingInvoices.filter(i => i.totalReceived === 0).length;
+    const partiallyPaidCount = outstandingInvoices.filter(i => i.totalReceived > 0).length;
+    return { totalOutstanding, totalOverdue, unpaidCount, partiallyPaidCount };
+  }, [outstandingInvoices]);
 
   const metrics = useMemo(() => {
     const tabFiltered = (records || []).filter(r => r.type === initialTab);
@@ -1586,7 +1630,7 @@ export function BillingManagement({
   }, [records, filteredRecords, initialTab]);
 
   return (
-    <div className="h-full flex flex-col gap-0 animate-in fade-in duration-500">
+    <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
       {isRecordFormOpen ? (
         <FullPageEditor 
           formData={formData} 
@@ -1629,12 +1673,11 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <Tabs value={activeView} onValueChange={(v: any) => setActiveView(v)} className="w-full">
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              {enableReports && (
-                <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
-                  <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Ledger Hub</TabsTrigger>
-                  <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>
-                </TabsList>
-              )}
+              <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
+                {enableReports && <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>}
+                <TabsTrigger value="ledger" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Ledger Hub</TabsTrigger>
+                {initialTab === 'inward_payment' && <TabsTrigger value="outstanding" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Outstanding Matrix</TabsTrigger>}
+              </TabsList>
               {activeView === 'ledger' && (
                 <Button onClick={() => handleOpenForm(initialTab)} className="rounded-none h-11 px-8 font-bold uppercase text-[10px] shadow-xl flex gap-3 bg-[#001F3D] text-white hover:bg-black">
                   <PlusIcon className="h-4 w-4" /> NEW {initialTab.toUpperCase()}
@@ -1730,14 +1773,104 @@ export function BillingManagement({
               </Card>
             </TabsContent>
 
-            {enableReports && (
-              <TabsContent value="reports" className="m-0">
-                 <div className="col-span-full py-20 text-center opacity-30">
-                    <FileBarChart className="h-16 w-16 mx-auto mb-4" />
-                    <p className="text-sm font-black uppercase">Reports Matrix Loading...</p>
+            <TabsContent value="outstanding" className="m-0 space-y-10 animate-in fade-in duration-500">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between group hover:border-rose-500 transition-all">
+                  <div className="flex justify-between items-start mb-4">
+                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total Outstanding</p>
+                     <div className="p-2 bg-rose-50 rounded-lg text-rose-600"><Landmark className="h-4 w-4" /></div>
+                  </div>
+                  <p className="text-2xl font-display font-black text-rose-600">₹ {outstandingKPIs.totalOutstanding.toLocaleString('en-IN')}</p>
+                </Card>
+                <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between group hover:border-red-600 transition-all">
+                  <div className="flex justify-between items-start mb-4">
+                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Overdue Protocol</p>
+                     <div className="p-2 bg-red-50 rounded-lg text-red-600"><ShieldAlert className="h-4 w-4" /></div>
+                  </div>
+                  <p className="text-2xl font-display font-black text-red-600">₹ {outstandingKPIs.totalOverdue.toLocaleString('en-IN')}</p>
+                </Card>
+                <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between group hover:border-orange-500 transition-all">
+                  <div className="flex justify-between items-start mb-4">
+                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Unpaid Nodes</p>
+                     <div className="p-2 bg-orange-50 rounded-lg text-orange-600"><Receipt className="h-4 w-4" /></div>
+                  </div>
+                  <p className="text-2xl font-display font-black text-orange-600">{outstandingKPIs.unpaidCount}</p>
+                </Card>
+                <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between group hover:border-blue-500 transition-all">
+                  <div className="flex justify-between items-start mb-4">
+                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Partial Settlement</p>
+                     <div className="p-2 bg-blue-50 rounded-lg text-blue-600"><TrendingUp className="h-4 w-4" /></div>
+                  </div>
+                  <p className="text-2xl font-display font-black text-blue-600">{outstandingKPIs.partiallyPaidCount}</p>
+                </Card>
+              </div>
+
+              <Card className="overflow-hidden border-slate-200 bg-white shadow-xl rounded-none">
+                 <div className="p-8 border-b bg-slate-50/50 flex justify-between items-center">
+                    <h3 className="text-xl font-display font-black text-[#001F3D] uppercase">Receivables Matrix</h3>
+                    <div className="relative w-80"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" /><Input placeholder="Filter Matrix..." className="pl-10 h-11 bg-white border-slate-200 rounded-none text-xs font-bold uppercase" value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} /></div>
                  </div>
-              </TabsContent>
-            )}
+                 <div className="overflow-x-auto">
+                    <Table>
+                       <TableHeader className="bg-slate-50/50">
+                          <TableRow>
+                             <TableHead className="px-8 py-5 text-[9px] font-bold uppercase text-slate-400">Identity Account</TableHead>
+                             <TableHead className="text-[9px] font-bold uppercase text-slate-400">Invoice Node</TableHead>
+                             <TableHead className="text-right text-[9px] font-bold uppercase text-slate-400">Grand Total</TableHead>
+                             <TableHead className="text-right text-[9px] font-bold uppercase text-slate-400">Total Received</TableHead>
+                             <TableHead className="text-right text-[9px] font-bold uppercase text-rose-500">Outstanding</TableHead>
+                             <TableHead className="text-center text-[9px] font-bold uppercase text-slate-400">Overdue</TableHead>
+                             <TableHead className="text-center text-[9px] font-bold uppercase text-slate-400">State</TableHead>
+                             <TableHead className="text-right px-8"></TableHead>
+                          </TableRow>
+                       </TableHeader>
+                       <TableBody>
+                          {outstandingInvoices.map(invoice => (
+                             <TableRow key={invoice.id} className="h-20 hover:bg-slate-50/50 transition-all group">
+                                <TableCell className="px-8 font-black text-sm text-[#001F3D] uppercase truncate max-w-[200px]">{invoice.customerName}</TableCell>
+                                <TableCell><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code uppercase">#{invoice.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{invoice.date}</span></div></TableCell>
+                                <TableCell className="text-right font-display font-bold">₹ {invoice.amount?.toLocaleString('en-IN')}</TableCell>
+                                <TableCell className="text-right font-display font-bold text-emerald-600">₹ {invoice.totalReceived?.toLocaleString('en-IN')}</TableCell>
+                                <TableCell className="text-right font-display font-black text-rose-600">₹ {invoice.pending?.toLocaleString('en-IN')}</TableCell>
+                                <TableCell className="text-center">
+                                   <Badge className={cn("text-[9px] font-bold uppercase px-3", invoice.daysOverdue > 0 ? "bg-red-50 text-red-600" : "bg-slate-50 text-slate-400")}>{invoice.daysOverdue > 0 ? `${invoice.daysOverdue} Days` : 'NOMINAL'}</Badge>
+                                </TableCell>
+                                <TableCell className="text-center">
+                                   <Badge variant="outline" className="text-[8px] font-bold uppercase">{invoice.paymentStatus}</Badge>
+                                </TableCell>
+                                <TableCell className="text-right px-8">
+                                   <DropdownMenu onOpenChange={(o) => !o && erpRecoveryProtocol()}>
+                                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-56 rounded-none shadow-2xl">
+                                         <DropdownMenuItem onSelect={() => { setSelectedOrderId(invoice.id); handleOpenForm('inward_payment'); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer"><PlusCircle className="h-4 w-4" /> Record Payment</DropdownMenuItem>
+                                         <DropdownMenuItem onSelect={() => { setHistoryBaseNumber(invoice.number); setIsHistoryOpen(true); }} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer"><History className="h-4 w-4" /> View Receipt History</DropdownMenuItem>
+                                         <DropdownMenuSeparator />
+                                         <DropdownMenuItem onSelect={() => handleOpenForm('invoice', invoice as BillingRecord, true)} className="text-[9px] font-bold uppercase py-3 gap-3 cursor-pointer"><Eye className="h-4 w-4" /> View Source Invoice</DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                   </DropdownMenu>
+                                </TableCell>
+                             </TableRow>
+                          ))}
+                          {outstandingInvoices.length === 0 && (
+                            <TableRow>
+                               <TableCell colSpan={8} className="h-64 text-center opacity-30">
+                                  <ShieldCheck className="h-16 w-16 mx-auto mb-4" />
+                                  <p className="text-xs font-bold uppercase">All Receivables Synchronized</p>
+                               </TableCell>
+                            </TableRow>
+                          )}
+                       </TableBody>
+                    </Table>
+                 </div>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="reports" className="m-0">
+               <div className="col-span-full py-20 text-center opacity-30">
+                  <FileBarChart className="h-16 w-16 mx-auto mb-4" />
+                  <p className="text-sm font-black uppercase">Reports Matrix Loading...</p>
+               </div>
+            </TabsContent>
           </Tabs>
         </div>
       )}
@@ -1847,3 +1980,4 @@ export function BillingManagement({
     </div>
   );
 }
+

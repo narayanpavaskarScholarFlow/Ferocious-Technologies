@@ -104,21 +104,21 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
         <div className="absolute top-0 right-0 w-32 h-full bg-[#E10600] opacity-10 -mr-16 transform skew-x-[-15deg] pointer-events-none" />
 
         {/* Top Branding Block */}
-        <div className="relative z-10 flex items-center gap-6 animate-in slide-in-from-left duration-700">
-           <div className="h-32 w-32 bg-white p-4 rounded-2xl shadow-2xl flex items-center justify-center">
+        <div className="relative z-10 flex items-center gap-4 animate-in slide-in-from-left duration-700">
+           <div className="h-24 w-24 bg-white p-3 rounded-xl shadow-2xl flex items-center justify-center shrink-0">
               <Image 
                 src={brandLogo || "https://picsum.photos/seed/datum-axis-v3/200/200"} 
                 alt="Datum Axis" 
-                width={128} 
-                height={128} 
+                width={96} 
+                height={96} 
                 className="object-contain" 
               />
            </div>
            <div className="space-y-0.5">
-              <h2 className="text-2xl font-display font-black text-white uppercase tracking-tighter leading-none">
+              <h2 className="text-xl font-display font-black text-white uppercase tracking-tighter leading-none">
                 DATUM AXIS <span className="text-[#E10600]">TECHNOLOGIES</span>
               </h2>
-              <p className="text-[10px] text-white/40 font-bold uppercase tracking-[0.4em]">Enterprise Manufacturing Node</p>
+              <h3 className="text-[10px] text-white/40 font-bold uppercase tracking-[0.4em]">Enterprise Manufacturing Node</h3>
            </div>
         </div>
 
@@ -204,20 +204,33 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
                     {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                   </button>
                 </div>
+                <div className="flex justify-end pt-1">
+                  <button type="button" className="text-[12px] font-bold text-[#0B3B73] hover:underline transition-all">
+                    Forgot Password?
+                  </button>
+                </div>
               </div>
             </div>
 
-            <Button 
-              type="submit"
-              disabled={isLoading}
-              className="w-full h-14 bg-[#0F2A4A] hover:bg-[#0b1b36] text-white rounded-xl font-bold uppercase tracking-[0.2em] text-[10px] shadow-2xl shadow-[#0F2A4A]/20 flex items-center justify-center gap-3 active:scale-[0.98] transition-all"
-            >
-              {isLoading ? (
-                <RefreshCw className="h-5 w-5 animate-spin" />
-              ) : (
-                <>SIGN IN TO ERP <ChevronRight className="h-4 w-4" /></>
-              )}
-            </Button>
+            <div className="space-y-6">
+              <Button 
+                type="submit"
+                disabled={isLoading}
+                className="w-full h-14 bg-[#0F2A4A] hover:bg-[#0b1b36] text-white rounded-xl font-bold uppercase tracking-[0.2em] text-[10px] shadow-2xl shadow-[#0F2A4A]/20 flex items-center justify-center gap-3 active:scale-[0.98] transition-all"
+              >
+                {isLoading ? (
+                  <RefreshCw className="h-5 w-5 animate-spin" />
+                ) : (
+                  <>SIGN IN TO ERP <ChevronRight className="h-4 w-4" /></>
+                )}
+              </Button>
+
+              <div className="text-center">
+                <p className="text-[12px] text-slate-500 font-medium">
+                  Don't have an account? <button type="button" className="text-[#0B3B73] font-bold hover:underline ml-1">Sign Up</button>
+                </p>
+              </div>
+            </div>
           </form>
 
           <div className="flex items-center justify-center gap-10 opacity-30 text-slate-400 pt-8 border-t border-slate-100">

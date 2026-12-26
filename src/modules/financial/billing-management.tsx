@@ -1106,10 +1106,38 @@ const FullPageEditor = ({
                     <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Settlement Matrix</h3>
                  </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankName ?? ''} onChange={(e)=>setFormData({...formData, erpBankName: e.target.value})} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase" value={formData.erpBankAccountHolder ?? ''} onChange={(e)=>setFormData({...formData, erpBankAccountHolder: e.target.value})} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code" value={formData.erpBankAccountNumber ?? ''} onChange={(e)=>setFormData({...formData, erpBankAccountNumber: e.target.value})} /></div>
-                    <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label><Input readOnly={readOnly} className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase" value={formData.erpBankIFSC ?? ''} onChange={(e)=>setFormData({...formData, erpBankIFSC: e.target.value})} /></div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label>
+                      <Input 
+                        readOnly 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase text-slate-600 cursor-not-allowed shadow-inner" 
+                        value={uiSettings.erpBankName || formData.erpBankName || '—'} 
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label>
+                      <Input 
+                        readOnly 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase text-slate-600 cursor-not-allowed shadow-inner" 
+                        value={uiSettings.erpBankAccountHolder || formData.erpBankAccountHolder || '—'} 
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label>
+                      <Input 
+                        readOnly 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code text-slate-600 cursor-not-allowed shadow-inner" 
+                        value={uiSettings.erpBankAccountNumber || formData.erpBankAccountNumber || '—'} 
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label>
+                      <Input 
+                        readOnly 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase text-slate-600 cursor-not-allowed shadow-inner" 
+                        value={uiSettings.erpBankIFSC || formData.erpBankIFSC || '—'} 
+                      />
+                    </div>
                  </div>
               </Card>
             )}
@@ -1513,13 +1541,44 @@ export function BillingManagement({
           }
           let nextSerial = (series!.currentNumber || 0) + 1;
           const finalDocNumber = formatDocNumber(series!.prefix, nextSerial, series!.length, fy);
-          const finalRecord = { ...formData, number: finalDocNumber, subTotal: totals.totalBase, discountTotal: totals.totalBase - totals.totalQuotation, taxableValue: totals.totalQuotation, taxTotal: totals.totalTaxAmt, amount: finalAmount, previouslyProcessedAmount, remainingBalance, updatedAt: new Date().toISOString() } as BillingRecord;
+          const finalRecord = { 
+            ...formData, 
+            number: finalDocNumber, 
+            subTotal: totals.totalBase, 
+            discountTotal: totals.totalBase - totals.totalQuotation, 
+            taxableValue: totals.totalQuotation, 
+            taxTotal: totals.totalTaxAmt, 
+            amount: finalAmount, 
+            previouslyProcessedAmount, 
+            remainingBalance, 
+            updatedAt: new Date().toISOString(),
+            erpBankName: uiSettings.erpBankName || formData.erpBankName,
+            erpBankAccountHolder: uiSettings.erpBankAccountHolder || formData.erpBankAccountHolder,
+            erpBankAccountNumber: uiSettings.erpBankAccountNumber || formData.erpBankAccountNumber,
+            erpBankIFSC: uiSettings.erpBankIFSC || formData.erpBankIFSC,
+            erpBankBranch: uiSettings.erpBankBranch || formData.erpBankBranch,
+          } as BillingRecord;
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
           transaction.update(adminRef, { [`uiSettings.numberSeries.${seriesKey}`]: { ...series, currentNumber: nextSerial } });
         });
         toast({ title: "Ledger Synchronized" });
       } else {
-        const finalRecord = { ...formData, subTotal: totals.totalBase, discountTotal: totals.totalBase - totals.totalQuotation, taxableValue: totals.totalQuotation, taxTotal: totals.totalTaxAmt, amount: finalAmount, previouslyProcessedAmount, remainingBalance, updatedAt: new Date().toISOString() } as BillingRecord;
+        const finalRecord = { 
+          ...formData, 
+          subTotal: totals.totalBase, 
+          discountTotal: totals.totalBase - totals.totalQuotation, 
+          taxableValue: totals.totalQuotation, 
+          taxTotal: totals.totalTaxAmt, 
+          amount: finalAmount, 
+          previouslyProcessedAmount, 
+          remainingBalance, 
+          updatedAt: new Date().toISOString(),
+          erpBankName: uiSettings.erpBankName || formData.erpBankName,
+          erpBankAccountHolder: uiSettings.erpBankAccountHolder || formData.erpBankAccountHolder,
+          erpBankAccountNumber: uiSettings.erpBankAccountNumber || formData.erpBankAccountNumber,
+          erpBankIFSC: uiSettings.erpBankIFSC || formData.erpBankIFSC,
+          erpBankBranch: uiSettings.erpBankBranch || formData.erpBankBranch,
+        } as BillingRecord;
         onSaveRecord(finalRecord);
         toast({ title: "Matrix Updated" });
       }
@@ -1840,7 +1899,7 @@ export function BillingManagement({
                           {outstandingInvoices.map(invoice => (
                              <TableRow key={invoice.id} className="h-20 border-slate-50 hover:bg-slate-50/30 transition-all group">
                                 <TableCell className="px-8 font-black text-sm text-[#001F3D] uppercase truncate max-w-[200px]">{invoice.customerName}</TableCell>
-                                <TableCell><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code uppercase">#{invoice.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{invoice.date}</span></div></TableCell>
+                                <TableCell><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code uppercase">#{invoice.number}</span><span className="text-[8px] text-slate-400 font-bold uppercase">{invoice.date}</span></div></TableCell>
                                 <TableCell className="text-right font-display font-bold">₹ {invoice.amount?.toLocaleString('en-IN')}</TableCell>
                                 <TableCell className="text-right font-display font-bold text-emerald-600">₹ {invoice.totalReceived?.toLocaleString('en-IN')}</TableCell>
                                 <TableCell className="text-right font-display font-black text-rose-600">₹ {invoice.pending?.toLocaleString('en-IN')}</TableCell>
@@ -1992,3 +2051,15 @@ export function BillingManagement({
     </div>
   );
 }
+
+const DynamicA4RendererWithStyles = (props: any) => {
+  return <DynamicA4Renderer {...props} />;
+};
+
+const FullPageEditorStyled = (props: any) => {
+  return <FullPageEditor {...props} />;
+};
+
+const RevisionHistoryDialogStyled = (props: any) => {
+  return <RevisionHistoryDialog {...props} />;
+};

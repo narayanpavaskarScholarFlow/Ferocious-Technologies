@@ -103,10 +103,6 @@ const DEFAULT_PREFIXES: Record<string, string> = {
   outward_payment: 'PAY'
 };
 
-/**
- * Standard Industrial Transcription Engine
- * Converts numeric valuation to Indian numbering system words.
- */
 function numberToWords(num: number): string {
   if (num === 0) return "RUPEES ZERO ONLY";
   
@@ -241,7 +237,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
               </div>
               <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500 uppercase">
                 <span>REMAINING BALANCE</span>
-                <span>₹ {record.remainingBalance?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                <span className="text-slate-700">₹ {record.remainingBalance?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
               </div>
               <div className="pt-2 text-left">
                 <p className="text-[7px] font-black text-slate-300 tracking-[0.2em]">Amount In Words</p>
@@ -871,7 +867,6 @@ const FullPageEditor = ({
                 </>
               )}
 
-              {/* ES-12: GST Applicability Node */}
               <div className="md:col-span-1 flex items-center"><Label className="text-[10px] font-black uppercase text-slate-400">GST Type</Label></div>
               <div className="md:col-span-3">
                 <Select disabled={readOnly} value={formData.taxMode ?? 'WITH_GST'} onValueChange={(val: any) => setFormData(prev => ({ ...prev, taxMode: val }))}>
@@ -1066,7 +1061,7 @@ const FullPageEditor = ({
                        <Label className="text-[10px] font-bold uppercase text-slate-400">{isAccountPayable ? 'Payment Amount' : 'Received Amount'}</Label>
                        <div className="relative">
                           <Input disabled={readOnly || formData.paymentType === 'FULL PAYMENT'} type="number" placeholder="0.00" className="h-12 bg-slate-50 border-none rounded-xl text-lg font-display font-bold text-emerald-600 pl-10 shadow-inner" value={formData.amount ?? 0} onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))} />
-                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
                        </div>
                     </div>
                  </div>
@@ -1248,7 +1243,6 @@ const FullPageEditor = ({
                       <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                       <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(grandTotal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
-                    {/* ES-09: Grand Total in Words Block */}
                     <div className="pt-4 space-y-1 animate-in fade-in duration-500">
                       <p className="text-[9px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount in Words</p>
                       <p className="text-[14px] font-bold uppercase text-slate-500 leading-relaxed whitespace-pre-wrap">
@@ -1877,7 +1871,7 @@ export function BillingManagement({
                 <Card className="p-8 bg-white border-slate-200 shadow-xl rounded-none flex flex-col justify-between group hover:border-red-600 transition-all">
                   <div className="flex justify-between items-start mb-4">
                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Overdue Protocol</p>
-                     <div className="p-2 bg-red-50 rounded-lg text-red-600"><ShieldAlert className="h-4 w-4" /></div>
+                     <div className="p-2 bg-red-50 rounded-lg text-red-600"><ShieldAlert className="h-5 w-5" /></div>
                   </div>
                   <p className="text-2xl font-display font-black text-red-600">₹ {outstandingKPIs.totalOverdue.toLocaleString('en-IN')}</p>
                 </Card>
@@ -2033,7 +2027,7 @@ export function BillingManagement({
                         {formData.type !== 'delivery_challan' && (
                           <>
                             <th className="p-2 text-right w-[24mm] pr-2">RATE</th>
-                            {isGstApplicable && <th className="p-2 text-center w-[12mm]">GST</th>}
+                            {(formData.taxMode !== 'WITHOUT_GST') && <th className="p-2 text-center w-[12mm]">GST</th>}
                             <th className="p-2 text-right w-[24mm] pr-4">TOTAL</th>
                           </>
                         )}
@@ -2050,7 +2044,7 @@ export function BillingManagement({
                          {formData.type !== 'delivery_challan' && (
                            <>
                              <td className="p-2 text-right pr-2 text-[#001F3D] font-bold">₹ {item.price?.toLocaleString()}</td>
-                             {isGstApplicable && <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>}
+                             {(formData.taxMode !== 'WITHOUT_GST') && <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>}
                              <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
                            </>
                          )}
@@ -2074,4 +2068,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-};
+}

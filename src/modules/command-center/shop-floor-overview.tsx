@@ -19,7 +19,15 @@ import {
   Maximize,
   Clock,
   ShieldCheck,
-  ChevronRight
+  ChevronRight,
+  Building2,
+  User,
+  CalendarDays,
+  Rocket,
+  Box,
+  Users,
+  Settings,
+  FileText
 } from 'lucide-react';
 import { Order, Machine, QualityReport, WorkLogEntry, InventoryItem, BillingRecord, PermissionLevel } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -101,7 +109,6 @@ export function ShopFloorOverview({ orders, machines, billing, permissions, isMa
     if (getPerm(permId) === 'none') return null;
     return (
       <Card className="p-8 bg-white border-t-2 border-slate-200 shadow-sm flex flex-col justify-between group hover:border-primary transition-all relative overflow-hidden">
-        {/* RED DATUM SQUARE */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#E10600] z-20" />
         
         <div className="flex justify-between items-start mb-4 relative z-10">
@@ -181,8 +188,6 @@ export function ShopFloorOverview({ orders, machines, billing, permissions, isMa
                          <div className={cn("h-2 w-2 rounded-full", m.status === 'active' || m.status === 'Running' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(34,197,94,0.4)]' : 'bg-slate-300')} />
                       </div>
                       <h4 className="text-sm font-bold text-slate-700 uppercase truncate relative z-10">{m.name}</h4>
-                      
-                      {/* MICRO-GRAPHIC MACHINE ICON */}
                       <div className="absolute bottom-2 right-2 text-slate-300/40 group-hover:text-primary/20 transition-colors">
                         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
@@ -207,7 +212,6 @@ export function ShopFloorOverview({ orders, machines, billing, permissions, isMa
                </div>
                
                <div className="space-y-6 flex flex-col items-center">
-                  {/* ISOMETRIC AI ILLUSTRATION */}
                   <div className="text-blue-900/10">
                     <svg width="120" height="120" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                       <path d="M50 10L90 30V70L50 90L10 70V30L50 10Z" stroke="#0B3B73" strokeWidth="1" strokeDasharray="2 2"/>
@@ -232,7 +236,6 @@ export function ShopFloorOverview({ orders, machines, billing, permissions, isMa
                </div>
                
                <div className="space-y-6 flex flex-col items-center">
-                  {/* CALIPER & SEAL ILLUSTRATION */}
                   <div className="text-slate-400/20">
                     <svg width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
@@ -248,7 +251,6 @@ export function ShopFloorOverview({ orders, machines, billing, permissions, isMa
         </div>
       </div>
 
-      {/* QUICK ACCESS TILES */}
       <div className="grid grid-cols-2 md:grid-cols-5 lg:grid-cols-10 gap-3 px-1 pb-4 relative z-10">
         {[
           { label: 'SALES', icon: ShoppingCart },

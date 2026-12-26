@@ -1,5 +1,3 @@
-'use client';
-
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -183,6 +181,11 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                       <div className="flex flex-col gap-1 items-start">
                         <span className="text-[#001F3D] font-black uppercase leading-tight">{item.description}</span>
                         {item.note && <span className="text-[7px] text-slate-500 font-medium normal-case whitespace-pre-wrap leading-relaxed">{item.note}</span>}
+                        {item.imageUrl && (
+                          <div className="mt-2 w-[30mm] h-[20mm] border border-slate-100 p-1 flex items-center justify-center">
+                            <img src={item.imageUrl} className="max-h-full max-w-full object-contain" alt="Product" />
+                          </div>
+                        )}
                       </div>
                    </td>
                    <td className="text-center font-code py-4 border-r border-slate-100 text-slate-500 align-top">{item.hsn}</td>
@@ -772,7 +775,7 @@ const FullPageEditor = ({
                           <SelectContent className="rounded-xl">
                              {availableSourceDocs.map(d => (
                                <SelectItem key={d.id} value={d.id} className="text-[10px] font-bold uppercase py-2">
-                                  {d.number} {d.amount > 0 ? `(₹${d.amount?.toLocaleString()})` : ''}
+                                  {d.number} {d.amount > 0 ? `(₹${d.amount?.toLocaleString('en-IN')})` : ''}
                                 </SelectItem>
                              ))}
                           </SelectContent>
@@ -788,7 +791,7 @@ const FullPageEditor = ({
                        {!isPurchaseInvoice && !isProforma && !isSalesInvoice && !isDeliveryChallan && (
                          <div className="flex flex-col text-right">
                             <span className="text-[8px] font-black text-slate-400 uppercase">{isAccountPayable ? 'Paid Till Date' : 'Received Till Date'}</span>
-                            <span className="text-xs font-black text-rose-500">₹ {(previouslyProcessedAmount ?? 0).toLocaleString()}</span>
+                            <span className="text-xs font-black text-rose-500">₹ {(previouslyProcessedAmount ?? 0).toLocaleString('en-IN')}</span>
                          </div>
                        )}
                     </div>
@@ -903,9 +906,62 @@ const FullPageEditor = ({
                         <SelectTrigger className="border-none bg-slate-50 h-10 text-[11px] font-black uppercase rounded-lg shadow-inner"><SelectValue placeholder="Identify Product..." /></SelectTrigger>
                         <SelectContent className="rounded-xl border-slate-100 shadow-2xl">{products.filter(p => p.name).map(p => <SelectItem key={p.id} value={p.id} className="text-[10px] font-bold uppercase py-2">{p.name}</SelectItem>)}</SelectContent>
                       </Select>
-                      <div className="space-y-2">
-                         <Input readOnly={readOnly || !!formData.sourceDocId} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description ?? ''} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
-                         <Textarea readOnly={readOnly || !!formData.sourceDocId} placeholder="Description" className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium resize-none" value={item.note ?? ''} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
+                      
+                      <div className="flex gap-4 items-start">
+                        <div className="flex-1 space-y-2">
+                           <Input readOnly={readOnly || !!formData.sourceDocId} placeholder="Part Name" className="h-9 bg-white border-slate-100 text-[10px] font-bold uppercase" value={item.description ?? ''} onChange={e => handleUpdateItem(idx, {description: e.target.value})} />
+                           <Textarea readOnly={readOnly || !!formData.sourceDocId} placeholder="Description" className="min-h-[60px] bg-white border-slate-100 text-[10px] font-medium resize-none" value={item.note ?? ''} onChange={e => handleUpdateItem(idx, {note: e.target.value})} />
+                        </div>
+                        
+                        <div className="shrink-0">
+                          <div className={cn(
+                            "w-[100px] h-[100px] border-2 border-dashed rounded-xl overflow-hidden relative group transition-all",
+                            item.imageUrl ? "border-slate-100 bg-white" : "border-slate-200 bg-slate-50 hover:border-primary/50"
+                          )}>
+                            {item.imageUrl ? (
+                              <>
+                                <img src={item.imageUrl} alt="Product" className="w-full h-full object-contain" />
+                                {!readOnly && !formData.sourceDocId && (
+                                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5">
+                                     <label htmlFor={`item-img-${item.id}`} className="cursor-pointer text-[8px] font-bold text-white uppercase hover:text-primary transition-colors">Replace</label>
+                                     <button type="button" onClick={() => handleUpdateItem(idx, {imageUrl: ''})} className="text-[8px] font-bold text-red-400 uppercase hover:text-red-300 transition-colors">Remove</button>
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <label htmlFor={`item-img-${item.id}`} className={cn(
+                                "w-full h-full flex flex-col items-center justify-center gap-1 cursor-pointer",
+                                (readOnly || !!formData.sourceDocId) && "cursor-default"
+                              )}>
+                                <ImageIcon className="h-5 w-5 text-slate-300" />
+                                <span className="text-[7px] font-bold text-slate-400 uppercase text-center px-1">Upload Image</span>
+                              </label>
+                            )}
+                            
+                            {!readOnly && !formData.sourceDocId && (
+                              <input 
+                                type="file" 
+                                id={`item-img-${item.id}`} 
+                                className="hidden" 
+                                accept="image/*" 
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) {
+                                    if (file.size > 5 * 1024 * 1024) {
+                                      toast({ variant: "destructive", title: "File too large", description: "Maximum allowed size is 5MB." });
+                                      return;
+                                    }
+                                    const reader = new FileReader();
+                                    reader.onloadend = () => {
+                                      handleUpdateItem(idx, { imageUrl: reader.result as string });
+                                    };
+                                    reader.readAsDataURL(file);
+                                  }
+                                }} 
+                              />
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="p-4 border-r dark:border-border"><Input readOnly className="border-none bg-transparent h-10 text-center text-[10px] font-code" value={item.hsn ?? ''} /></td>
@@ -1102,7 +1158,7 @@ const FullPageEditor = ({
                       <span>₹ {(previouslyProcessedAmount ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
                     <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
-                      <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">{isAccountReceivable ? 'RECEIVED AMOUNT' : 'PAID AMOUNT'}</span>
+                      <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">{isAccountReceivable ? 'RECEIVED AMOUNT' : 'PAYMENT AMOUNT'}</span>
                       <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(formData.amount ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
                     <div className="pt-4 border-t space-y-4">
@@ -1985,4 +2041,3 @@ export function BillingManagement({
     </div>
   );
 }
-

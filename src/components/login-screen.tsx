@@ -105,12 +105,12 @@ export function LoginScreen({ onLogin, users, brandLogo = '' }: LoginScreenProps
 
         {/* Top Branding Block */}
         <div className="relative z-10 flex items-center gap-6 animate-in slide-in-from-left duration-700">
-           <div className="h-16 w-16 bg-white p-2 rounded-xl shadow-2xl flex items-center justify-center">
+           <div className="h-32 w-32 bg-white p-4 rounded-2xl shadow-2xl flex items-center justify-center">
               <Image 
                 src={brandLogo || "https://picsum.photos/seed/datum-axis-v3/200/200"} 
                 alt="Datum Axis" 
-                width={64} 
-                height={64} 
+                width={128} 
+                height={128} 
                 className="object-contain" 
               />
            </div>

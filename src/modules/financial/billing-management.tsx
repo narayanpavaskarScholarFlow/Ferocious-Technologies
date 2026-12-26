@@ -116,7 +116,7 @@ function numberToWords(num: number): string {
   function convert(n: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
-    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " " + convert(n % 100) : "");
+    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
     if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
     if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
     return convert(Math.floor(n / 10000000)) + " CRORE" + (n % 10000000 !== 0 ? " " + convert(n % 10000000) : "");
@@ -931,7 +931,7 @@ const FullPageEditor = ({
                         
                         <div className="shrink-0">
                           <div className={cn(
-                            "w-[100px] h-[100px] border-2 border-dashed rounded-xl overflow-hidden relative group transition-all",
+                            "w-[140px] h-[140px] border-2 border-dashed rounded-xl overflow-hidden relative group transition-all",
                             item.imageUrl ? "border-slate-100 bg-white" : "border-slate-200 bg-slate-50 hover:border-primary/50"
                           )}>
                             {item.imageUrl ? (
@@ -1088,7 +1088,7 @@ const FullPageEditor = ({
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label><p className="text-xs font-bold text-slate-700 uppercase font-code">{vendors.find(v=>v.id===formData.customerId)?.bankAccountNumber || 'Not Available'}</p></div>
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label><p className="text-xs font-bold text-slate-700 uppercase font-code">{vendors.find(v=>v.id===formData.customerId)?.bankIFSC || 'Not Available'}</p></div>
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankBranch || 'Not Available'}</p></div>
-                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Type</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.accountType || 'Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.accountType || 'Not Available'}</Label></div>
                    </div>
                  ) : (
                    <div className="py-10 text-center opacity-30 flex flex-col items-center">
@@ -1120,35 +1120,35 @@ const FullPageEditor = ({
                     <h3 className="text-xs font-black uppercase text-slate-900 tracking-widest">Settlement Matrix</h3>
                  </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 w-fit">
                       <Label className="text-[9px] font-bold uppercase text-slate-400">Bank Name</Label>
                       <Input 
                         readOnly 
-                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase text-slate-600 cursor-not-allowed shadow-inner" 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase text-slate-600 cursor-not-allowed shadow-inner max-w-[300px] px-6" 
                         value={uiSettings.erpBankName || formData.erpBankName || '—'} 
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 w-fit">
                       <Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label>
                       <Input 
                         readOnly 
-                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase text-slate-600 cursor-not-allowed shadow-inner" 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold uppercase text-slate-600 cursor-not-allowed shadow-inner max-w-[300px] px-6" 
                         value={uiSettings.erpBankAccountHolder || formData.erpBankAccountHolder || '—'} 
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 w-fit">
                       <Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label>
                       <Input 
                         readOnly 
-                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code text-slate-600 cursor-not-allowed shadow-inner" 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code text-slate-600 cursor-not-allowed shadow-inner max-w-[300px] px-6" 
                         value={uiSettings.erpBankAccountNumber || formData.erpBankAccountNumber || '—'} 
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 w-fit">
                       <Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label>
                       <Input 
                         readOnly 
-                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase text-slate-600 cursor-not-allowed shadow-inner" 
+                        className="h-10 bg-slate-50 border-none rounded-xl text-xs font-bold font-code uppercase text-slate-600 cursor-not-allowed shadow-inner max-w-[300px] px-6" 
                         value={uiSettings.erpBankIFSC || formData.erpBankIFSC || '—'} 
                       />
                     </div>
@@ -1251,7 +1251,7 @@ const FullPageEditor = ({
                     {/* ES-09: Grand Total in Words Block */}
                     <div className="pt-4 space-y-1 animate-in fade-in duration-500">
                       <p className="text-[9px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount in Words</p>
-                      <p className="text-[11px] font-bold uppercase text-slate-500 leading-relaxed whitespace-pre-wrap">
+                      <p className="text-[14px] font-bold uppercase text-slate-500 leading-relaxed whitespace-pre-wrap">
                         {numberToWords(grandTotal || 0)}
                       </p>
                     </div>
@@ -1925,7 +1925,10 @@ export function BillingManagement({
                                 <TableCell className="text-right font-display font-bold text-emerald-600">₹ {invoice.totalReceived?.toLocaleString('en-IN')}</TableCell>
                                 <TableCell className="text-right font-display font-black text-rose-600">₹ {invoice.pending?.toLocaleString('en-IN')}</TableCell>
                                 <TableCell className="text-center">
-                                   <Badge className={cn("text-[9px] font-bold uppercase px-3", invoice.daysOverdue > 0 ? "bg-red-50 text-red-600" : "bg-slate-50 text-slate-400")}>{invoice.daysOverdue > 0 ? `${invoice.daysOverdue} Days` : 'NOMINAL'}</Badge>
+                                   <Badge className={cn(
+                                     "text-[8px] font-bold uppercase px-3",
+                                     calculateAgingBucket(invoice.dueDate, invoice.amount) === 'Not Due' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+                                   )}>{calculateAgingBucket(invoice.dueDate, invoice.amount)}</Badge>
                                 </TableCell>
                                 <TableCell className="text-center">
                                    <Badge variant="outline" className="text-[8px] font-bold uppercase">{invoice.paymentStatus}</Badge>
@@ -2071,4 +2074,4 @@ export function BillingManagement({
       </div>
     </div>
   );
-}
+};

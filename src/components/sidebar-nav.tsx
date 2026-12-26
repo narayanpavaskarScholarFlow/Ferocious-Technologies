@@ -199,8 +199,8 @@ export function SidebarNav({
         </div>
         {(!isSlim || isMobile) && (
           <div className="flex flex-col">
-            <span className="text-white font-bold text-xs tracking-tight uppercase">DATUM AXIS</span>
-            <span className="text-slate-400 text-[8px] font-bold uppercase tracking-widest mt-0.5">Enterprise Matrix</span>
+            <span className="text-white font-bold text-[10px] md:text-xs tracking-tight uppercase leading-tight">DATUM AXIS <br /> <span className="text-white/60">TECHNOLOGIES</span></span>
+            <span className="text-slate-400 text-[7px] font-bold uppercase tracking-widest mt-1 opacity-60">From Reference to Reality.</span>
           </div>
         )}
       </div>

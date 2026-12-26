@@ -795,7 +795,7 @@ const FullPageEditor = ({
                   {formData.sourceDocId && (
                     <div className="p-3 bg-primary/5 rounded-xl border border-primary/10 flex justify-between items-center">
                        <div className="flex flex-col">
-                          <span className="text-[8px] font-black text-slate-400 uppercase">Source Date</span>
+                          <span className="text-8px] font-black text-slate-400 uppercase">Source Date</span>
                           <span className="text-xs font-black text-[#001F3D]">{formData.sourceDocDate ?? '---'}</span>
                        </div>
                        {!isPurchaseInvoice && !isProforma && !isSalesInvoice && !isDeliveryChallan && (
@@ -1403,6 +1403,8 @@ export function BillingManagement({
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
+  const isGstApplicable = formData.taxMode !== 'WITHOUT_GST';
+
   const purchaseOrders = useMemo(() => (records || []).filter(r => r.type === 'purchase_order'), [records]);
   const quotations = useMemo(() => (records || []).filter(r => r.type === 'quotation'), [records]);
   const salesInvoices = useMemo(() => (records || []).filter(r => r.type === 'invoice'), [records]);
@@ -1752,7 +1754,6 @@ export function BillingManagement({
         <div className="p-8 space-y-8 no-print">
           <Tabs value={activeView} onValueChange={(v: any) => setActiveView(v)} className="w-full">
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              {/* ES-09: Remove redundant Ledger Hub tab for Quotations to streamline workspace, preserving right-alignment of action button */}
               {(initialTab !== 'quotation' || enableReports) ? (
                 <TabsList className="bg-slate-100 p-1.5 rounded-full h-12 inline-flex border border-slate-200 shadow-sm gap-1">
                   {enableReports && <TabsTrigger value="reports" className="rounded-full px-8 h-10 font-black uppercase text-[10px] tracking-widest data-[state=active]:bg-[#001F3D] data-[state=active]:text-white shadow-sm">Reports Hub</TabsTrigger>}

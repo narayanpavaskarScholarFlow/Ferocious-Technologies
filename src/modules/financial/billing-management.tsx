@@ -122,6 +122,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
   const isRevisedState = (parseInt(record.revisionNumber || '0', 10) > 0) || (record.status === 'Revised');
   const isDraft = record.status === 'Draft';
   const showDiscount = isRevisedState && !isDraft;
+  const isGstApplicable = record.taxMode !== 'WITHOUT_GST';
 
   const isDeliveryChallan = record.type === 'delivery_challan';
   const isPaymentDoc = record.type === 'inward_payment' || record.type === 'outward_payment';
@@ -168,7 +169,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                  {!isDeliveryChallan && (
                    <>
                      <th className="p-2 border-r border-white/10 text-right w-[24mm] pr-2">RATE (₹)</th>
-                     <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>
+                     {isGstApplicable && <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>}
                      {showDiscount && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
                      <th className="p-2 text-right w-[24mm] pr-4">TOTAL (₹)</th>
                    </>
@@ -196,7 +197,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    {!isDeliveryChallan && (
                      <>
                        <td className="text-right pr-2 py-4 border-r border-slate-100 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
-                       <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
+                       {isGstApplicable && <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>}
                        {showDiscount && <td className="text-center py-4 border-r border-slate-100 text-primary align-top">{item.discount}%</td>}
                        <td className="text-right pr-4 py-4 text-[#001F3D] align-top font-black">₹ {item.total?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
                      </>
@@ -251,10 +252,12 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span>TAXABLE VALUE</span>
             <span className="text-slate-700">₹ {record.taxableValue?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-          <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-500 uppercase">
-            <span>GST MATRIX TOTAL</span>
-            <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
-          </div>
+          {isGstApplicable && (
+            <div className="flex justify-between gap-10 text-[10px] font-bold text-slate-500 uppercase">
+              <span>GST MATRIX TOTAL</span>
+              <span className="text-slate-700">₹ {record.taxTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+            </div>
+          )}
           <div className="border-y-2 border-[#001F3D] py-2 flex justify-between gap-10 text-lg font-display font-black text-[#001F3D] bg-[#FFFDE7] px-4 -mx-4">
             <span>GRAND TOTAL</span>
             <span>₹ {record.amount?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
@@ -515,6 +518,7 @@ const FullPageEditor = ({
   const isProforma = activeTab === 'proforma';
   const isSalesInvoice = activeTab === 'invoice';
   const isDeliveryChallan = activeTab === 'delivery_challan';
+  const isGstApplicable = formData.taxMode !== 'WITHOUT_GST';
 
   const handleCloseAttempt = () => {
     erpRecoveryProtocol();
@@ -827,43 +831,24 @@ const FullPageEditor = ({
 
           <Card className="lg:col-span-4 p-6 bg-white dark:bg-card border-slate-200 dark:border-border shadow-sm rounded-xl">
             <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6">Document Metadata</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <Label className="text-[9px] font-bold uppercase text-slate-400">{isAccountPayable || isAccountReceivable ? 'Receipt DOC #' : isDeliveryChallan ? 'Challan DOC #' : 'Doc #'}</Label>
-                <Input readOnly className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs" value={formData.number ?? ''} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[9px] font-bold uppercase text-slate-400">Date</Label>
-                <DatePicker 
-                  disabled={readOnly} 
-                  value={formData.date ?? new Date().toISOString().split('T')[0]} 
-                  onChange={val => {
-                    const updates: any = { date: val };
-                    if (activeTab === 'purchase_order' || activeTab === 'purchase_invoice') {
-                      const d = new Date(val);
-                      if (!isNaN(d.getTime())) {
-                        d.setDate(d.getDate() + 30);
-                        updates.dueDate = d.toISOString().split('T')[0];
-                      }
-                    }
-                    setFormData(prev => ({ ...prev, ...updates }));
-                  }} 
-                  className="h-10" 
-                />
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-4">
+              <div className="md:col-span-1 flex items-center"><Label className="text-[9px] font-bold uppercase text-slate-400">{isAccountPayable || isAccountReceivable ? 'Receipt DOC #' : isDeliveryChallan ? 'Challan DOC #' : 'Doc #'}</Label></div>
+              <div className="md:col-span-3"><Input readOnly className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs" value={formData.number ?? ''} /></div>
+              
+              <div className="md:col-span-1 flex items-center"><Label className="text-[9px] font-bold uppercase text-slate-400">Date</Label></div>
+              <div className="md:col-span-3"><DatePicker disabled={readOnly} value={formData.date ?? new Date().toISOString().split('T')[0]} onChange={val => { const updates: any = { date: val }; if (activeTab === 'purchase_order' || activeTab === 'purchase_invoice') { const d = new Date(val); if (!isNaN(d.getTime())) { d.setDate(d.getDate() + 30); updates.dueDate = d.toISOString().split('T')[0]; } } setFormData(prev => ({ ...prev, ...updates })); }} className="h-10" /></div>
+              
               {isAccountPayable || isAccountReceivable || isPurchaseInvoice || isProforma || isSalesInvoice || isDeliveryChallan ? (
-                <div className="space-y-1 col-span-2">
-                  <Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label>
-                  <Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber ?? ''} />
-                </div>
+                <>
+                  <div className="md:col-span-1 flex items-center"><Label className="text-[9px] font-bold uppercase text-slate-400">Source Reference #</Label></div>
+                  <div className="md:col-span-3"><Input readOnly placeholder="Identify source doc..." className="h-10 bg-slate-50 border-none rounded-xl font-code text-xs text-primary" value={formData.referenceNumber ?? ''} /></div>
+                </>
               ) : (
                 <>
-                  <div className="space-y-1">
-                    <Label className="text-[9px] font-bold uppercase text-slate-400">Validity Date</Label>
-                    <DatePicker disabled={readOnly} value={formData.dueDate ?? ''} onChange={val => setFormData(prev => ({...prev, dueDate: val}))} className="h-10" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-[9px] font-bold uppercase text-slate-400">Status Node</Label>
+                  <div className="md:col-span-1 flex items-center"><Label className="text-[9px] font-bold uppercase text-slate-400">Validity Date</Label></div>
+                  <div className="md:col-span-3"><DatePicker disabled={readOnly} value={formData.dueDate ?? ''} onChange={val => setFormData(prev => ({...prev, dueDate: val}))} className="h-10" /></div>
+                  <div className="md:col-span-1 flex items-center"><Label className="text-[9px] font-bold uppercase text-slate-400">Status Node</Label></div>
+                  <div className="md:col-span-3">
                     <Select disabled={readOnly} value={formData.status ?? 'Draft'} onValueChange={val => setFormData(prev => ({...prev, status: val}))}>
                        <SelectTrigger className="h-10 bg-slate-50 border-none rounded-xl text-[10px] font-bold uppercase"><SelectValue /></SelectTrigger>
                        <SelectContent className="rounded-xl"><SelectItem value="Draft" className="text-[10px] font-bold uppercase">DRAFT</SelectItem><SelectItem value="Revised" className="text-[10px] font-bold uppercase">REVISED</SelectItem></SelectContent>
@@ -871,6 +856,20 @@ const FullPageEditor = ({
                   </div>
                 </>
               )}
+
+              {/* ES-12: GST Applicability Node */}
+              <div className="md:col-span-1 flex items-center"><Label className="text-[10px] font-black uppercase text-slate-400">GST Type</Label></div>
+              <div className="md:col-span-3">
+                <Select disabled={readOnly} value={formData.taxMode ?? 'WITH_GST'} onValueChange={(val: any) => setFormData(prev => ({ ...prev, taxMode: val }))}>
+                  <SelectTrigger className="h-10 bg-slate-50 dark:bg-slate-900 border-none rounded-xl text-[10px] font-bold uppercase shadow-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl shadow-2xl">
+                    <SelectItem value="WITH_GST" className="text-[10px] font-bold uppercase py-2">WITH GST (TAXABLE)</SelectItem>
+                    <SelectItem value="WITHOUT_GST" className="text-[10px] font-bold uppercase py-2">WITHOUT GST (NIL/EXEMPT)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </Card>
         </div>
@@ -891,7 +890,7 @@ const FullPageEditor = ({
                   {!isDeliveryChallan && (
                     <>
                       <th className="py-3 px-4 w-32 text-center border-r dark:border-border">RATE</th>
-                      <th className="py-3 px-4 w-20 text-center border-r dark:border-border">GST %</th>
+                      {isGstApplicable && <th className="py-3 px-4 w-20 text-center border-r dark:border-border">GST %</th>}
                       {showDiscount && <th className="py-3 px-4 w-24 text-center border-r dark:border-border">DISCOUNT</th>}
                       <th className="py-3 px-4 w-32 text-right">TOTAL</th>
                     </>
@@ -980,7 +979,14 @@ const FullPageEditor = ({
                     {!isDeliveryChallan && (
                       <>
                         <td className="p-4 border-r dark:border-border"><Input readOnly={readOnly || !!formData.sourceDocId} type="number" className="h-10 bg-slate-50 border-none rounded-lg text-center text-[11px] font-black" value={item.price ?? 0} onChange={e => handleUpdateItem(idx, {price: Number(e.target.value)})} /></td>
-                        <td className="p-4 border-r dark:border-border"><Select disabled={readOnly || !!formData.sourceDocId} value={(item.gstRate ?? 18).toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}><SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent></Select></td>
+                        {isGstApplicable && (
+                          <td className="p-4 border-r dark:border-border">
+                            <Select disabled={readOnly || !!formData.sourceDocId} value={(item.gstRate ?? 18).toString()} onValueChange={(val)=>handleUpdateItem(idx, {gstRate: Number(val)})}>
+                              <SelectTrigger className="h-9 border-none bg-slate-50 rounded-lg text-[10px] font-bold"><SelectValue /></SelectTrigger>
+                              <SelectContent><SelectItem value="0">0%</SelectItem><SelectItem value="5">5%</SelectItem><SelectItem value="12">12%</SelectItem><SelectItem value="18">18%</SelectItem><SelectItem value="28">28%</SelectItem></SelectContent>
+                            </Select>
+                          </td>
+                        )}
                         {showDiscount && (
                           <td className="p-4 border-r dark:border-border">
                             <div className="flex flex-col gap-1">
@@ -1190,10 +1196,12 @@ const FullPageEditor = ({
                       <span>TAXABLE VALUE (NET)</span>
                       <span>₹ {(totalQuotationVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
-                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
-                      <span>GST MATRIX</span>
-                      <span>₹ {(totalTax ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
-                    </div>
+                    {isGstApplicable && (
+                      <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                        <span>GST MATRIX</span>
+                        <span>₹ {(totalTax ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                      </div>
+                    )}
                     <div className="bg-[#FFFDE7] dark:bg-slate-800/80 p-6 -mx-8 flex justify-between items-center border-y-2 border-[#001F3D] dark:border-primary shadow-inner">
                       <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                       <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(grandTotal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
@@ -1271,7 +1279,7 @@ const FullPageEditor = ({
                         {formData.type !== 'delivery_challan' && (
                           <>
                             <th className="p-2 text-right w-[24mm] pr-2">RATE</th>
-                            <th className="p-2 text-center w-[12mm]">GST</th>
+                            {isGstApplicable && <th className="p-2 text-center w-[12mm]">GST</th>}
                             <th className="p-2 text-right w-[24mm] pr-4">TOTAL</th>
                           </>
                         )}
@@ -1288,7 +1296,7 @@ const FullPageEditor = ({
                          {formData.type !== 'delivery_challan' && (
                            <>
                              <td className="p-2 text-right pr-2 text-[#001F3D] font-bold">₹ {item.price?.toLocaleString()}</td>
-                             <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>
+                             {isGstApplicable && <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>}
                              <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
                            </>
                          )}
@@ -1302,7 +1310,7 @@ const FullPageEditor = ({
                <div className="w-64 text-center space-y-6">
                   {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
                   <div className="border-t-2 border-slate-900 pt-1">
-                     <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                     <p className="text-[9px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
                      <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{uiSettings?.signatoryName}</p>
                   </div>
                </div>
@@ -1367,11 +1375,8 @@ export function BillingManagement({
   const showDiscount = useMemo(() => {
     const type = formData.type || initialTab;
     const isApplicableType = ['quotation', 'invoice', 'proforma', 'purchase_invoice', 'purchase_order', 'sale_order'].includes(type);
-    
-    // AT-75 Visibility Logic
     const isRevisionState = (parseInt(formData.revisionNumber || '0', 10) > 0) || (formData.status === 'Revised');
     const isDraft = formData.status === 'Draft';
-    
     return isApplicableType && isRevisionState && !isDraft;
   }, [formData.type, formData.revisionNumber, formData.status, initialTab]);
 
@@ -1391,7 +1396,10 @@ export function BillingManagement({
       const net = base - disc;
       totalBase += base;
       totalQuotation += net;
-      totalTaxAmt += net * ((item.gstRate || 0) / 100);
+      
+      if (formData.taxMode !== 'WITHOUT_GST') {
+        totalTaxAmt += net * ((item.gstRate || 0) / 100);
+      }
     });
 
     const addCharges = (formData.additionalChargesList || []).reduce((acc, c) => acc + (c.amount || 0), 0);
@@ -1399,7 +1407,7 @@ export function BillingManagement({
     if (formData.isRoundOffActive) grand = Math.round(grand);
 
     return { totalBase, totalQuotation, totalTaxAmt, addCharges, grand };
-  }, [formData.items, formData.additionalChargesList, formData.isRoundOffActive, showDiscount]);
+  }, [formData.items, formData.additionalChargesList, formData.isRoundOffActive, formData.taxMode, showDiscount]);
 
   const previouslyProcessedAmount = useMemo(() => {
     if (!formData.sourceDocId) return 0;
@@ -1456,6 +1464,7 @@ export function BillingManagement({
         id: `REC-${Date.now()}`, type, customerName: '', customerId: '', date: initialDate,
         dueDate: initialDueDate,
         number: initialNumber, status: 'Draft', revisionNumber: '0',
+        taxMode: 'WITH_GST',
         items: [{ id: '1', description: '', note: '', hsn: '', qty: 1, unit: 'Nos', price: 0, discount: 0, discountType: 'percentage', gstRate: 18, total: 0 }],
         additionalChargesList: [], terms: '', companyName: uiSettings.erpCompanyName || '', 
         companyTagline: uiSettings.erpTagline || '', companyAddress: uiSettings.erpAddress || '', 
@@ -1474,9 +1483,8 @@ export function BillingManagement({
 
   const handleSave = async () => {
     if (!formData.customerId || !formData.number || isSaving) return;
-    
     if (!isOnline) {
-      toast({ variant: "destructive", title: "Offline Error", description: "Operation requires a live connection for sequential matrix allocation." });
+      toast({ variant: "destructive", title: "Offline Error", description: "Operation requires a live connection." });
       return;
     }
     setIsSaving(true);
@@ -1493,65 +1501,27 @@ export function BillingManagement({
         await runTransaction(db, async (transaction) => {
           const adminRef = doc(db, 'users', masterAdmin.id);
           const adminDoc = await transaction.get(adminRef);
-          
           let settings: UISettings = { ...uiSettings };
           if (adminDoc.exists()) {
              settings = { ...settings, ...(adminDoc.data()?.uiSettings || {}) };
           }
-          
           const currentNumberSeries = settings.numberSeries || {};
           let series = currentNumberSeries[seriesKey];
-          
           if (!series) {
             const defaultPrefix = DEFAULT_PREFIXES[formData.type || ''] || 'DOC';
-            series = {
-              prefix: defaultPrefix,
-              startingNumber: 1,
-              currentNumber: 0,
-              length: 3,
-              fyFormat: 'YY-YY',
-              separator: '-',
-              resetEveryFY: true,
-              manualOverride: false
-            } as any;
+            series = { prefix: defaultPrefix, startingNumber: 1, currentNumber: 0, length: 3, fyFormat: 'YY-YY', separator: '-', resetEveryFY: true, manualOverride: false } as any;
           }
-          
           let nextSerial = (series!.currentNumber || 0) + 1;
           const finalDocNumber = formatDocNumber(series!.prefix, nextSerial, series!.length, fy);
-          
-          const finalRecord = { 
-            ...formData, 
-            number: finalDocNumber, 
-            subTotal: totals.totalBase, 
-            discountTotal: totals.totalBase - totals.totalQuotation, 
-            taxableValue: totals.totalQuotation, 
-            taxTotal: totals.totalTaxAmt, 
-            amount: finalAmount, 
-            previouslyProcessedAmount,
-            remainingBalance,
-            updatedAt: new Date().toISOString() 
-          } as BillingRecord;
-          
+          const finalRecord = { ...formData, number: finalDocNumber, subTotal: totals.totalBase, discountTotal: totals.totalBase - totals.totalQuotation, taxableValue: totals.totalQuotation, taxTotal: totals.totalTaxAmt, amount: finalAmount, previouslyProcessedAmount, remainingBalance, updatedAt: new Date().toISOString() } as BillingRecord;
           transaction.set(doc(db, 'billing', finalRecord.id!), finalRecord, { merge: true });
-          transaction.update(adminRef, { 
-            [`uiSettings.numberSeries.${seriesKey}`]: { ...series, currentNumber: nextSerial } 
-          });
+          transaction.update(adminRef, { [`uiSettings.numberSeries.${seriesKey}`]: { ...series, currentNumber: nextSerial } });
         });
-        toast({ title: "Ledger Synchronized", description: "Document committed with atomic sequence." });
+        toast({ title: "Ledger Synchronized" });
       } else {
-        const finalRecord = { 
-          ...formData, 
-          subTotal: totals.totalBase, 
-          discountTotal: totals.totalBase - totals.totalQuotation, 
-          taxableValue: totals.totalQuotation, 
-          taxTotal: totals.totalTaxAmt, 
-          amount: finalAmount, 
-          previouslyProcessedAmount,
-          remainingBalance,
-          updatedAt: new Date().toISOString() 
-        } as BillingRecord;
+        const finalRecord = { ...formData, subTotal: totals.totalBase, discountTotal: totals.totalBase - totals.totalQuotation, taxableValue: totals.totalQuotation, taxTotal: totals.totalTaxAmt, amount: finalAmount, previouslyProcessedAmount, remainingBalance, updatedAt: new Date().toISOString() } as BillingRecord;
         onSaveRecord(finalRecord);
-        toast({ title: "Matrix Updated", description: "Document modifications committed." });
+        toast({ title: "Matrix Updated" });
       }
       setIsRecordFormOpen(false);
     } catch (err: any) {
@@ -1616,7 +1586,7 @@ export function BillingManagement({
     onSaveRecord(revisedRecord as BillingRecord);
     setEditingRecordId(newId);
     setFormData(revisedRecord);
-    toast({ title: "Revision Initialized", description: `R${nextRevNum} created.` });
+    toast({ title: "Revision Initialized" });
   };
 
   const handleVerifyPassword = () => {
@@ -1659,25 +1629,20 @@ export function BillingManagement({
 
   const outstandingInvoices = useMemo(() => {
     if (initialTab !== 'inward_payment') return [];
-    
     return (records || [])
       .filter(r => r.type === 'invoice')
       .map(invoice => {
         const totalReceived = (records || [])
           .filter(r => r.type === 'inward_payment' && r.sourceDocId === invoice.id && (r.status === 'Paid' || r.status === 'Authorized' || r.status === 'Completed'))
           .reduce((acc, r) => acc + (r.amount || 0), 0);
-        
         const pending = (invoice.amount || 0) - totalReceived;
         const dueDate = invoice.dueDate ? parseISO(invoice.dueDate) : null;
         const today = startOfToday();
         const daysOverdue = (dueDate && pending > 0 && isAfter(today, dueDate)) ? differenceInDays(today, dueDate) : 0;
-        
         let paymentStatus = 'UNPAID';
         if (pending <= 0) paymentStatus = 'PAID';
         else if (totalReceived > 0) paymentStatus = 'PARTIALLY PAID';
-
         if (pending > 0 && daysOverdue > 0) paymentStatus = 'OVERDUE';
-
         return { ...invoice, totalReceived, pending, daysOverdue, paymentStatus };
       })
       .filter(invoice => invoice.pending > 0 && (searchTerm === '' || invoice.customerName.toLowerCase().includes(searchTerm.toLowerCase()) || invoice.number.toLowerCase().includes(searchTerm.toLowerCase())));
@@ -1703,40 +1668,17 @@ export function BillingManagement({
     <div className="h-full flex flex-col gap-0 animate-in fade-in duration-700">
       {isRecordFormOpen ? (
         <FullPageEditor 
-          formData={formData} 
-          setFormData={setFormData} 
-          readOnly={isViewMode || permissions[initialTab] === 'read'} 
-          isGeneratingPDF={isGeneratingPDF} 
-          handleExportPDF={() => handleExportPDF()} 
-          handleSave={handleSave} 
-          handleSaveAndPrint={() => { handleSave().then(() => handleExportPDF()); }} 
-          onCreateRevision={handleCreateRevision} 
-          customers={customers} 
-          vendors={vendors}
-          products={products} 
-          uiSettings={uiSettings} 
-          activeTab={initialTab} 
-          isSaving={isSaving} 
-          totalBaseVal={totals.totalBase}
-          totalDiscountVal={totals.totalBase - totals.totalQuotation}
-          totalQuotationVal={totals.totalQuotation} 
-          totalTax={totals.totalTaxAmt} 
-          totalAdditionalChargesValue={totals.addCharges} 
-          grandTotal={totals.grand} 
-          showDiscount={showDiscount} 
-          setIsHistoryOpen={setIsHistoryOpen} 
-          setHistoryBaseNumber={setHistoryBaseNumber} 
-          printRef={printRef} 
-          activeDesignerTemplate={activeDesignerTemplate} 
-          onBack={() => setIsRecordFormOpen(false)} 
-          isExisting={!!editingRecordId}
-          billingRecords={records}
-          purchaseOrders={purchaseOrders}
-          quotations={quotations}
-          salesInvoices={salesInvoices}
-          proformaInvoices={proformaInvoices}
-          orders={orders}
-          previouslyProcessedAmount={previouslyProcessedAmount}
+          formData={formData} setFormData={setFormData} readOnly={isViewMode || permissions[initialTab] === 'read'} 
+          isGeneratingPDF={isGeneratingPDF} handleExportPDF={() => handleExportPDF()} handleSave={handleSave} 
+          handleSaveAndPrint={() => { handleSave().then(() => handleExportPDF()); }} onCreateRevision={handleCreateRevision} 
+          customers={customers} vendors={vendors} products={products} uiSettings={uiSettings} activeTab={initialTab} 
+          isSaving={isSaving} totalBaseVal={totals.totalBase} totalDiscountVal={totals.totalBase - totals.totalQuotation}
+          totalQuotationVal={totals.totalQuotation} totalTax={totals.totalTaxAmt} totalAdditionalChargesValue={totals.addCharges} 
+          grandTotal={totals.grand} showDiscount={showDiscount} setIsHistoryOpen={setIsHistoryOpen} 
+          setHistoryBaseNumber={setHistoryBaseNumber} printRef={printRef} activeDesignerTemplate={activeDesignerTemplate} 
+          onBack={() => setIsRecordFormOpen(false)} isExisting={!!editingRecordId} billingRecords={records}
+          purchaseOrders={purchaseOrders} quotations={quotations} salesInvoices={salesInvoices}
+          proformaInvoices={proformaInvoices} orders={orders} previouslyProcessedAmount={previouslyProcessedAmount}
           remainingBalance={remainingBalance}
         />
       ) : (
@@ -2008,7 +1950,7 @@ export function BillingManagement({
                         {formData.type !== 'delivery_challan' && (
                           <>
                             <th className="p-2 text-right w-[24mm] pr-2">RATE</th>
-                            <th className="p-2 text-center w-[12mm]">GST</th>
+                            {isGstApplicable && <th className="p-2 text-center w-[12mm]">GST</th>}
                             <th className="p-2 text-right w-[24mm] pr-4">TOTAL</th>
                           </>
                         )}
@@ -2025,7 +1967,7 @@ export function BillingManagement({
                          {formData.type !== 'delivery_challan' && (
                            <>
                              <td className="p-2 text-right pr-2 text-[#001F3D] font-bold">₹ {item.price?.toLocaleString()}</td>
-                             <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>
+                             {isGstApplicable && <td className="p-2 text-center text-[9px]">{item.gstRate}%</td>}
                              <td className="p-2 text-right pr-4 text-[10px] font-black text-[#001F3D]">₹ {item.total?.toLocaleString()}</td>
                            </>
                          )}

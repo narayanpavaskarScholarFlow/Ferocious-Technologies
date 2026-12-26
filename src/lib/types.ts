@@ -267,6 +267,7 @@ export interface BillingRecord {
   paymentRemarks?: string;
   dispatchType?: 'FINISHED_GOODS' | 'VENDOR_MATERIAL';
   recipientType?: 'CUSTOMER' | 'VENDOR';
+  taxMode?: 'WITH_GST' | 'WITHOUT_GST';
 }
 
 export interface BillingLineItem {

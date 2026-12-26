@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -76,7 +75,7 @@ import { jsPDF } from 'jspdf';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { parseISO, isValid, format, isAfter } from 'date-fns';
+import { parseISO, isValid, format, isAfter, startOfToday, differenceInDays } from 'date-fns';
 
 const DOCUMENT_TYPES = [
   { id: 'quotation', label: 'QUOTATION', icon: Box, prefix: 'QT' },
@@ -1159,8 +1158,8 @@ const FullPageEditor = ({
                      )}
                   </div>
                   <div className="space-y-1">
-                     <p className="text-[11px] font-black uppercase text-[#001F3D]">{isDeliveryChallan ? '' : (record.signatoryName || uiSettings.signatoryName || 'UNSET')}</p>
-                     <p className="text-[8px] font-bold text-slate-400 uppercase">{isDeliveryChallan ? 'Authorized Signature & Stamp' : (record.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory')}</p>
+                     <p className="text-[11px] font-black uppercase text-[#001F3D]">{isDeliveryChallan ? '' : (formData.signatoryName || uiSettings.signatoryName || 'UNSET')}</p>
+                     <p className="text-[8px] font-bold text-slate-400 uppercase">{isDeliveryChallan ? 'Authorized Signature & Stamp' : (formData.signatoryDesignation || uiSettings.signatoryDesignation || 'Authorized Signatory')}</p>
                   </div>
                </div>
             </Card>
@@ -1299,6 +1298,12 @@ export function BillingManagement({
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
   const [formData, setFormData] = useState<Partial<BillingRecord>>({});
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  const purchaseOrders = useMemo(() => (records || []).filter(r => r.type === 'purchase_order'), [records]);
+  const quotations = useMemo(() => (records || []).filter(r => r.type === 'quotation'), [records]);
+  const salesInvoices = useMemo(() => (records || []).filter(r => r.type === 'invoice'), [records]);
+  const proformaInvoices = useMemo(() => (records || []).filter(r => r.type === 'proforma'), [records]);
 
   const showDiscount = useMemo(() => {
     const type = formData.type || initialTab;

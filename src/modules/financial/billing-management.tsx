@@ -103,19 +103,33 @@ const DEFAULT_PREFIXES: Record<string, string> = {
   outward_payment: 'PAY'
 };
 
+/**
+ * Standard Industrial Transcription Engine
+ * Converts numeric valuation to Indian numbering system words.
+ */
 function numberToWords(num: number): string {
-  if (num === 0) return "ZERO RUPEES ONLY";
+  if (num === 0) return "RUPEES ZERO ONLY";
+  
   const single = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN"];
   const double = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"];
+  
   function convert(n: number): string {
     if (n < 20) return single[n];
     if (n < 100) return double[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + single[n % 10] : "");
-    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " AND " + convert(n % 100) : "");
+    if (n < 1000) return single[Math.floor(n / 100)] + " HUNDRED" + (n % 100 !== 0 ? " " + convert(n % 100) : "");
     if (n < 100000) return convert(Math.floor(n / 1000)) + " THOUSAND" + (n % 1000 !== 0 ? " " + convert(n % 1000) : "");
     if (n < 10000000) return convert(Math.floor(n / 100000)) + " LAKH" + (n % 100000 !== 0 ? " " + convert(n % 100000) : "");
-    return convert(Math.floor(num)) + " RUPEES ONLY";
+    return convert(Math.floor(n / 10000000)) + " CRORE" + (n % 10000000 !== 0 ? " " + convert(n % 10000000) : "");
   }
-  return (convert(Math.floor(num)) + " RUPEES ONLY").trim();
+
+  const integerPart = Math.floor(num);
+  const decimalPart = Math.round((num - integerPart) * 100);
+  
+  let result = "RUPEES " + convert(integerPart);
+  if (decimalPart > 0) {
+    result += " AND " + convert(decimalPart) + " PAISE";
+  }
+  return (result + " ONLY").trim().replace(/\s+/g, ' ');
 }
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
@@ -1234,6 +1248,13 @@ const FullPageEditor = ({
                       <span className="text-sm font-black uppercase text-[#001F3D] dark:text-primary ml-4">GRAND TOTAL</span>
                       <span className="text-2xl font-display font-black text-[#001F3D] dark:text-primary mr-4">₹ {(grandTotal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
+                    {/* ES-09: Grand Total in Words Block */}
+                    <div className="pt-4 space-y-1 animate-in fade-in duration-500">
+                      <p className="text-[9px] font-black uppercase text-slate-300 tracking-[0.2em]">Amount in Words</p>
+                      <p className="text-[11px] font-bold uppercase text-slate-500 leading-relaxed whitespace-pre-wrap">
+                        {numberToWords(grandTotal || 0)}
+                      </p>
+                    </div>
                   </div>
                 )}
               </Card>
@@ -1962,7 +1983,7 @@ export function BillingManagement({
                     {showDeletePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                <Button className="w-full h-14 bg-[#001F3D] text-white rounded-none" onClick={handleVerifyPassword} disabled={isVerifyingPassword}>
+                <Button className="w-full h-14 bg-[#001F3D] text-white rounded-none" onClick={handleVerifyPassword} disabled={isVerifyingPassword || !passwordAttempt}>
                   {isVerifyingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : 'VERIFY'}
                 </Button>
               </div>
@@ -2051,15 +2072,3 @@ export function BillingManagement({
     </div>
   );
 }
-
-const DynamicA4RendererWithStyles = (props: any) => {
-  return <DynamicA4Renderer {...props} />;
-};
-
-const FullPageEditorStyled = (props: any) => {
-  return <FullPageEditor {...props} />;
-};
-
-const RevisionHistoryDialogStyled = (props: any) => {
-  return <RevisionHistoryDialog {...props} />;
-};

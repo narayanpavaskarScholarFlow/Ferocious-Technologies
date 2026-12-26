@@ -65,7 +65,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { DatePicker } from '@/components/ui/date-picker';
-import { useFirestore, useFirebase } from '@/firebase';
+import { useFirestore, useFirebase, useMemoFirebase, useCollection } from '@/firebase';
 import { doc, runTransaction, setDoc } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import html2canvas from 'html2canvas';
@@ -119,7 +119,10 @@ function numberToWords(num: number): string {
 }
 
 const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<BillingRecord>, layout: PrintLayout, uiSettings: UISettings }) => {
-  const isRevised = (parseInt(record.revisionNumber || '0') > 0);
+  const isRevisedState = (parseInt(record.revisionNumber || '0', 10) > 0) || (record.status === 'Revised');
+  const isDraft = record.status === 'Draft';
+  const showDiscount = isRevisedState && !isDraft;
+
   const isDeliveryChallan = record.type === 'delivery_challan';
   const isPaymentDoc = record.type === 'inward_payment' || record.type === 'outward_payment';
 
@@ -166,7 +169,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                    <>
                      <th className="p-2 border-r border-white/10 text-right w-[24mm] pr-2">RATE (₹)</th>
                      <th className="p-2 border-r border-white/10 text-center w-[12mm]">GST %</th>
-                     {isRevised && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
+                     {showDiscount && <th className="p-2 border-r border-white/10 text-center w-[15mm]">DISCOUNT (%)</th>}
                      <th className="p-2 text-right w-[24mm] pr-4">TOTAL (₹)</th>
                    </>
                  )}
@@ -194,7 +197,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
                      <>
                        <td className="text-right pr-2 py-4 border-r border-slate-100 text-[#001F3D] align-top font-bold">₹ {item.price?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
                        <td className="text-center py-4 border-r border-slate-100 text-slate-500 align-top">{item.gstRate}%</td>
-                       {isRevised && <td className="text-center py-4 border-r border-slate-100 text-primary align-top">{item.discount}%</td>}
+                       {showDiscount && <td className="text-center py-4 border-r border-slate-100 text-primary align-top">{item.discount}%</td>}
                        <td className="text-right pr-4 py-4 text-[#001F3D] align-top font-black">₹ {item.total?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
                      </>
                    )}
@@ -238,7 +241,7 @@ const DynamicA4Renderer = ({ record, layout, uiSettings }: { record: Partial<Bil
             <span>SUBTOTAL (GROSS)</span>
             <span className="text-slate-700">₹ {record.subTotal?.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
           </div>
-          {isRevised && record.discountTotal && record.discountTotal > 0 && (
+          {showDiscount && record.discountTotal && record.discountTotal > 0 && (
             <div className="flex justify-between gap-10 text-[10px] font-bold text-rose-500">
               <span>DISCOUNT</span>
               <span>- ₹ {record.discountTotal.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
@@ -1064,7 +1067,7 @@ const FullPageEditor = ({
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Holder</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankAccountHolder || 'Not Available'}</p></div>
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Number</Label><p className="text-xs font-bold text-slate-700 uppercase font-code">{vendors.find(v=>v.id===formData.customerId)?.bankAccountNumber || 'Not Available'}</p></div>
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">IFSC Code</Label><p className="text-xs font-bold text-slate-700 uppercase font-code">{vendors.find(v=>v.id===formData.customerId)?.bankIFSC || 'Not Available'}</p></div>
-                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Branch Name</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankBranch || 'Not Available'}</p></div>
+                      <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.bankBranch || 'Not Available'}</p></div>
                       <div className="space-y-1.5"><Label className="text-[9px] font-bold uppercase text-slate-400">Account Type</Label><p className="text-xs font-bold text-slate-700 uppercase">{vendors.find(v=>v.id===formData.customerId)?.accountType || 'Not Available'}</p></div>
                    </div>
                  ) : (
@@ -1183,7 +1186,7 @@ const FullPageEditor = ({
                         <span>- ₹ {(totalDiscountVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                       </div>
                     )}
-                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase">
+                    <div className="flex justify-between items-center text-[11px] font-bold text-slate-50 uppercase">
                       <span>TAXABLE VALUE (NET)</span>
                       <span>₹ {(totalQuotationVal ?? 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
                     </div>
@@ -1363,8 +1366,14 @@ export function BillingManagement({
 
   const showDiscount = useMemo(() => {
     const type = formData.type || initialTab;
-    return ['quotation', 'invoice', 'proforma', 'purchase_invoice', 'purchase_order', 'sale_order'].includes(type);
-  }, [formData.type, initialTab]);
+    const isApplicableType = ['quotation', 'invoice', 'proforma', 'purchase_invoice', 'purchase_order', 'sale_order'].includes(type);
+    
+    // AT-75 Visibility Logic
+    const isRevisionState = (parseInt(formData.revisionNumber || '0', 10) > 0) || (formData.status === 'Revised');
+    const isDraft = formData.status === 'Draft';
+    
+    return isApplicableType && isRevisionState && !isDraft;
+  }, [formData.type, formData.revisionNumber, formData.status, initialTab]);
 
   const totals = useMemo(() => {
     const items = formData.items || [];
@@ -1375,7 +1384,7 @@ export function BillingManagement({
     items.forEach(item => {
       const base = (item.qty || 0) * (item.price || 0);
       let disc = 0;
-      if (item.discount > 0) {
+      if (showDiscount && item.discount > 0) {
         if (item.discountType === 'percentage') disc = base * (item.discount / 100);
         else disc = item.discount;
       }
@@ -1390,7 +1399,7 @@ export function BillingManagement({
     if (formData.isRoundOffActive) grand = Math.round(grand);
 
     return { totalBase, totalQuotation, totalTaxAmt, addCharges, grand };
-  }, [formData.items, formData.additionalChargesList, formData.isRoundOffActive]);
+  }, [formData.items, formData.additionalChargesList, formData.isRoundOffActive, showDiscount]);
 
   const previouslyProcessedAmount = useMemo(() => {
     if (!formData.sourceDocId) return 0;
@@ -1887,7 +1896,7 @@ export function BillingManagement({
                        </TableHeader>
                        <TableBody>
                           {outstandingInvoices.map(invoice => (
-                             <TableRow key={invoice.id} className="h-20 hover:bg-slate-50/50 transition-all group">
+                             <TableRow key={invoice.id} className="h-20 border-slate-50 hover:bg-slate-50/30 transition-all group">
                                 <TableCell className="px-8 font-black text-sm text-[#001F3D] uppercase truncate max-w-[200px]">{invoice.customerName}</TableCell>
                                 <TableCell><div className="flex flex-col"><span className="text-xs font-bold text-primary font-code uppercase">#{invoice.number}</span><span className="text-[9px] text-slate-400 font-bold uppercase">{invoice.date}</span></div></TableCell>
                                 <TableCell className="text-right font-display font-bold">₹ {invoice.amount?.toLocaleString('en-IN')}</TableCell>
@@ -2030,7 +2039,7 @@ export function BillingManagement({
                <div className="w-64 text-center space-y-6">
                   {uiSettings?.signatorySignature && <img src={uiSettings.signatorySignature} alt="Signature" className="h-16 mx-auto object-contain" />}
                   <div className="border-t-2 border-slate-900 pt-1">
-                     <p className="text-[10px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
+                     <p className="text-[9px] font-black uppercase text-[#001F3D] leading-none">Authorized Signatory</p>
                      <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{uiSettings?.signatoryName}</p>
                   </div>
                </div>
